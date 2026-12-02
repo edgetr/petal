@@ -1,6 +1,6 @@
 // What the page does beyond reading and downloading, which need none of this: the light/dark switch (theme.js
-// applied the choice before the first paint), the install line's Copy button, a line for a visitor who isn't on
-// a Mac, the dot under the dock's tile for where you are, views rising in once, and the film's play button.
+// applied the choice, and marked a visitor not on a Mac, before the first paint), the install line's Copy button,
+// the dot under the dock's tile for where you are, views rising in once, and the film's play button.
 ;(() => {
   'use strict'
   const root = document.documentElement
@@ -9,7 +9,6 @@
   const showTheme = () => {
     const dark = root.dataset.theme === 'dark'
     for (const button of toggles) {
-      button.hidden = false
       button.setAttribute('aria-pressed', String(dark))
       button.setAttribute('aria-label', dark ? 'Switch to light appearance' : 'Switch to dark appearance')
     }
@@ -37,11 +36,6 @@
       })
     }
   }
-
-  // An iPad says it is a Mac; it is the one with a touch screen.
-  const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || ''
-  const onMac = /mac/i.test(platform) && !(navigator.maxTouchPoints > 1)
-  if (!onMac) for (const line of document.querySelectorAll('[data-not-mac]')) line.hidden = false
 
   // The dot under a tile, as under a running app: the last part of the page whose top has passed mid-screen.
   const tiles = [...document.querySelectorAll('.dock a[href^="#"]')]
