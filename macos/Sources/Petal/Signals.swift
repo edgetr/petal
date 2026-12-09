@@ -139,8 +139,6 @@ final class Signals {
         }
     }
 
-    func clearBadge(_ id: String) { badges[id] = nil }
-
     // MARK: Stacks and the Trash
 
     private func trashRead(_ empty: Bool?, watching: Bool) {

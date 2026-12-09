@@ -2032,9 +2032,6 @@ enum VaultSite {
         return !read.isEmpty
     }
 
-    /// Starts reading the list now, so it's there by the time a field is filled.
-    static func preload() { _ = suffixes() }
-
     /// An address, or a bare host ("github.com", "localhost:3000", "::1"), in parts; `bare`: it had no scheme.
     private static func parts(_ text: String) -> (parts: URLComponents, bare: Bool)? {
         var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

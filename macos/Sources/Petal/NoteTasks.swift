@@ -49,9 +49,6 @@ enum NoteTasks {
         }
     }
 
-    /// The parts Open all opens, in order (a file still to be found by `located` and checked by `fileAction`).
-    static func openable(_ items: [NoteContract.TaskItem]) -> [URL] { items.compactMap(url) }
-
     /// What Open all (or a note dropped on an app) may do with a file, decided on what it really is once its aliases
     /// and symbolic links are resolved: opened only when it's a document (conforms to `UTType.content`) and nothing
     /// that runs or points elsewhere (an app, an executable or script of any kind, a `.command`, `.tool`, `.workflow`

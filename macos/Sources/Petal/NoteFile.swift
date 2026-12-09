@@ -1044,17 +1044,6 @@ enum NoteShelf {
         return disk == base ? .write : .keepBoth
     }
 
-    /// Where a picture's reference goes, once its bytes are (or aren't) in the note's pictures' folder: into its
-    /// open editor as ordinary text, else as a write of the note through its session; bytes that couldn't be
-    /// written by quit go to "Unsaved notes" with the note; not written yet and not quitting: nothing (tried again).
-    /// Bytes first, always: a reference never points at a picture that isn't there.
-    enum PictureReference: Equatable { case editor, write, unsaved, wait }
-
-    static func pictureReference(bytesWritten: Bool, editorOpen: Bool, quitting: Bool) -> PictureReference {
-        guard bytesWritten else { return quitting ? .unsaved : .wait }
-        return editorOpen && !quitting ? .editor : .write
-    }
-
     /// What launch does with a journal entry a Petal before left behind (NoteJournal), once the note is found by
     /// its id: the file holds the entry's text already (nothing); still holds what it was made on (write it, as
     /// quitting would have); else it changed elsewhere since (a conflict copy beside it, never over it). An edit
@@ -1961,13 +1950,6 @@ enum NoteShelf {
         }
         return out
     }
-
-    /// Each file of a paste, once its read is over: read (its picture goes in), not read but still there (an iCloud
-    /// file not downloaded yet: it waits, in the journal and on the paper's Try again line, until its picture and
-    /// link are stored), or gone (let go).
-    enum SourceEnd: Equatable { case taken, waiting, gone }
-
-    static func sourceEnd(read: Bool, exists: Bool) -> SourceEnd { read ? .taken : exists ? .waiting : .gone }
 
     /// The notes folder to switch to now: the latest one asked for, when it isn't the one in use and no switch is
     /// under way. A switch under way asks again when it's done, so a change made meanwhile is never forgotten.

@@ -928,11 +928,6 @@ enum NoteHelp {
         return String(out)
     }
 
-    /// A line's words as a helper is told them: picture and card marks out, spaces collapsed.
-    static func normalizedLine(_ line: String) -> String {
-        line.replacingOccurrences(of: "\u{FFFC}", with: "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    }
-
     /// The lines one change in an editor touched, as ranges of the text after it (`location` and the inserted text's
     /// length in UTF-16, as NSString counts), each without its line break, and whether each may get a new mark that
     /// can run (`marks`). Only the person's own change marks, and only the lines its inserted characters land on:

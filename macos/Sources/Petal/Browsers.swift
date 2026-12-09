@@ -461,91 +461,6 @@ final class Browsers {
         return TabElements.shared.number(for: after.element, pid: pid, window: window)
     }
 
-    /// What came of showing a note's tab: shown, not there (its tab closed while its window stayed open, or a Safari,
-    /// Firefox or Zen tab went to another window), or unsure (no answer, not allowed, cancelled, or a tab Petal can't
-    /// tell apart).
-    enum TabShown: Sendable { case shown, missing, unsure }
-
-    /// Shows a note's tab in its window (bringing the note back from its app's icon): a Chromium browser's by its id,
-    /// in whichever window it is now, that window coming to the browser's front (`bounds`: that window's, top-left
-    /// origin as Accessibility's, so Petal raises that one); Safari's, Firefox's and Zen's by pressing its own button
-    /// in the tab strip (no bounds: the button is in its window). Off the main thread. `still`: asked right before
-    /// the browser is told, so a bringing cancelled meanwhile switches no tab.
-    nonisolated static func select(_ tab: NoteTab, bundleID: String, still: () -> Bool) -> (shown: TabShown, bounds: CGRect?) {
-        switch kind(bundleID) {
-        case .chromium?:
-            guard let id = tab.id, access(bundleID) == .allowed, still() else { return (.unsure, nil) }
-            guard let answer = run("""
-                set sep to tab
-                tell application id "\(bundleID)"
-                repeat with w in windows
-                set i to 0
-                repeat with t in tabs of w
-                set i to i + 1
-                if ((id of t) as text) is \(quoted(id)) then
-                set active tab index of w to i
-                set index of w to 1
-                set b to bounds of w
-                return "ok" & sep & (item 1 of b) & "," & (item 2 of b) & "," & (item 3 of b) & "," & (item 4 of b)
-                end if
-                end repeat
-                end repeat
-                end tell
-                return "none"
-                """) else { return (.unsure, nil) }
-            if answer == "none" { return (.missing, nil) }
-            let parts = answer.components(separatedBy: "\t")
-            guard parts.first == "ok" else { return (.unsure, nil) }
-            return (.shown, parts.count > 1 ? bounds(parts[1]) : nil)
-        case .safari?, .gecko?:
-            guard let number = tab.element, Windows.trusted else { return (.unsure, nil) }
-            if TabElements.shared.gone(number) { return (.missing, nil) }
-            guard let element = TabElements.shared.element(number) else { return (.unsure, nil) }
-            AXUIElementSetMessagingTimeout(element, 0.3)
-            var role: CFTypeRef?
-            let alive = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
-            if alive == .invalidUIElement { return (.missing, nil) }
-            guard alive == .success, still() else { return (.unsure, nil) }
-            return (AXUIElementPerformAction(element, kAXPressAction as CFString) == .success ? .shown : .unsure, nil)
-        case nil:
-            return (.unsure, nil)
-        }
-    }
-
-    /// AppleScript's window bounds ("left,top,right,bottom") as a frame, top-left origin; nil when they don't read.
-    nonisolated private static func bounds(_ text: String) -> CGRect? {
-        let b = text.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
-        return b.count == 4 ? CGRect(x: b[0], y: b[1], width: b[2] - b[0], height: b[3] - b[1]) : nil
-    }
-    /// Where a Chromium browser's tab is, by its id: its window's bounds (top-left origin, as Accessibility's), or
-    /// `nil` bounds when no tab has that id. nil: no answer (not allowed, or the browser didn't say). Off the main thread.
-    nonisolated static func tabWindow(id: String, bundleID: String) -> (found: Bool, bounds: CGRect?)? {
-        guard kind(bundleID) == .chromium, access(bundleID) == .allowed else { return nil }
-        guard let answer = run("""
-            set sep to tab
-            tell application id "\(bundleID)"
-            repeat with w in windows
-            repeat with t in tabs of w
-            if ((id of t) as text) is \(quoted(id)) then
-            set b to bounds of w
-            return "found" & sep & (item 1 of b) & "," & (item 2 of b) & "," & (item 3 of b) & "," & (item 4 of b)
-            end if
-            end repeat
-            end repeat
-            end tell
-            return "none"
-            """) else { return nil }
-        if answer == "none" { return (false, nil) }
-        let parts = answer.components(separatedBy: "\t")
-        guard parts.first == "found" else { return nil }
-        return (true, parts.count > 1 ? bounds(parts[1]) : nil)
-    }
-
-    /// Text as an AppleScript string.
-    nonisolated private static func quoted(_ text: String) -> String {
-        "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
-    }
-
     /// Firefox's and Zen's front window (or `wanted`, one of its windows by the window server's number, none if it
     /// isn't there): the selected tab in its tab strip (its button, place, how many, its title) and the address
     /// field, through Accessibility, both read again at the end so they're the same tab's. Best effort: what each
@@ -687,7 +602,6 @@ final class TabElements: @unchecked Sendable {
     private let lock = NSLock()
     private var entries: [Int: Entry] = [:]
     private var byHash: [CFHashCode: [Int]] = [:]
-    private var released: Set<Int> = []
     private var next = 1
     private var clock = 0
 
@@ -718,23 +632,7 @@ final class TabElements: @unchecked Sendable {
         for (number, entry) in entries where entry.pid == pid && entry.window == window {
             guard !strip.tabs.contains(where: { CFEqual($0, entry.element) }) else { continue }
             remove(number)
-            released.insert(number)
         }
-        if released.count > 4096 { released.removeAll() }
-    }
-
-    /// The tab's button, while Petal keeps it.
-    func element(_ number: Int) -> AXUIElement? {
-        lock.lock()
-        defer { lock.unlock() }
-        return entries[number]?.element
-    }
-
-    /// Let go because its tab left its window's strip.
-    func gone(_ number: Int) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return released.contains(number)
     }
 
     /// Room for more: the buttons of browsers that quit go first, then those not seen for longest.

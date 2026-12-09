@@ -93,7 +93,7 @@ extension ClaudePanel {
         // An outside session's tile has no note to open: clicking it is Show me.
         guard let note = notes.first(where: { $0.id == id }) else { return showFromPreview(id) }
         if note.paper != nil { return PetalApp.shared.paper.helpers.show(note) }
-        if notesOn, note.attached, let place = note.place { go(to: note, place: place) } else { present(note) }
+        present(note)
     }
 
     /// Stop on a note in the preview: its reply ends where it is, and what it was doing in the app with it. One
@@ -262,7 +262,6 @@ struct ShowMeButton: View {
 /// On an open note, while it waits for the person or works in the background: one quiet line saying so.
 struct NoteActivityLine: View {
     @Environment(PetalApp.self) private var app
-    let panel: ClaudePanel
     let note: StickyNote
 
     var body: some View {
@@ -271,11 +270,7 @@ struct NoteActivityLine: View {
             if let needs = agent.needs {
                 Circle().fill(Color(nsColor: app.accent)).frame(width: 6, height: 6)
                 Text("Waiting for you: " + needs).font(.system(size: TextSize.small)).lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: 8)
-                if note.attached, let place = note.place {
-                    Button("Bring it forward") { panel.go(to: note, place: place) }
-                        .buttonStyle(.plain).font(.system(size: TextSize.small, weight: .medium)).foregroundStyle(Color(nsColor: app.accent))
-                }
+                Spacer(minLength: 0)
             } else {
                 Image(systemName: "moon.zzz").font(.system(size: TextSize.caption)).foregroundStyle(.secondary)
                 Text("In the background · " + NoteStatus.step(agent.activity.text)).font(.system(size: TextSize.small)).foregroundStyle(.secondary)

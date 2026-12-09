@@ -518,7 +518,6 @@ final class DockController {
     func activate(_ item: DockItem) {
         Windows.focusing.cancel()   // first, whatever this click turns out to be: an earlier one's focus stands down
         if Sites.isWeb(item.id) { Sites.open(item.id); return }
-        if app.claude.openReady(app: item.id) { return }   // its note is done: its window, and the note on it
         guard item.running, let running = NSRunningApplication.persons(withBundleIdentifier: item.id).first else {
             launch(item.id)
             return
@@ -1441,7 +1440,6 @@ struct FinderButton: View {
 
     var body: some View {
         let item = dock.finder
-        let noteReady = app.claude.readyApps.contains(item.id)   // a sticky note on a Finder window is done
         ZStack(alignment: DockEdge.alignment) {
             FinderMark().stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: max(1.4, size * 0.045), lineCap: .round, lineJoin: .round))
                 .frame(width: size * 0.5, height: size * 0.5)
@@ -1453,9 +1451,6 @@ struct FinderButton: View {
         }
         .frame(width: size, height: size)
         .clearGlass(in: .circle, pressed: pressed)
-        .overlay(alignment: .topTrailing) {
-            if noteReady { Badge(text: "✦", icon: size * 0.8).offset(x: size * 0.08, y: -size * 0.08) }
-        }
         // The hop goes inward, away from the screen's edge.
         .offset(x: app.config.position == "left" ? hop * size * 0.4 : app.config.position == "right" ? -hop * size * 0.4 : 0,
                 y: app.config.position == "bottom" ? -hop * size * 0.4 : 0)
@@ -1471,7 +1466,6 @@ struct FinderButton: View {
         .slotMouse(SlotMouse(left: {
                                  app.popups.closeAll()
                                  app.tooltips.hide()
-                                 if app.claude.openReady(app: item.id) { return }
                                  // Its windows forward; none open, a new one, as macOS's Dock does.
                                  if item.windows > 0 { app.docks.activate(item) } else { NSWorkspace.shared.open(URL(fileURLWithPath: NSHomeDirectory())) }
                              },
@@ -1610,8 +1604,7 @@ struct AppSlot: View {
                 .opacity((item.running || !item.pinned || Sites.isWeb(item.id) ? 1 : config.number("idleOpacity")) * (fileOver ? 0.6 : 1))
                 .modifier(Pulse(on: launching, floor: config.number("idleOpacity")))
                 .overlay(alignment: .topTrailing) {
-                    // A sticky note done while away shows over the app's own badge until it's opened.
-                    if let badge = app.claude.readyApps.contains(item.id) ? "✦" : config.bool("badges") ? app.signals.badges[item.id] : nil {
+                    if let badge = config.bool("badges") ? app.signals.badges[item.id] : nil {
                         Badge(text: badge, icon: icon).offset(x: icon * 0.12, y: -icon * 0.12)
                     }
                 }

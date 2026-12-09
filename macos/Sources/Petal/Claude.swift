@@ -392,8 +392,6 @@ final class Agent {
         }
         onDisk = true
         Chats.save(chat)
-        // A window's link to this chat holds it as it is now, never an older copy.
-        if PetalApp.started { PetalApp.shared.claude.chatSaved(chat) }
     }
 
     /// This chat as it's kept (nil before its first message).
@@ -797,23 +795,6 @@ final class Agent {
         """
         let notes = (try? String(contentsOf: app.config.instructionsFile, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !notes.isEmpty { prompt += "\n\nThe user's own instructions:\n" + notes }
-        if let place, app.claude.notesOn {
-            let quiet = app.assist.neverLook(place.app)
-            let window = quiet || place.title.isEmpty ? "\(place.appName)'s window" : "\(place.appName)'s window “\(place.title)”"
-            switch place.kind {
-            case .app:
-                prompt += "\n\nThis chat is a sticky note on all of \(place.appName): it shows on whichever of its windows is in front. When the user says this, here or what I'm looking at, they mean \(place.appName)'s window in front, even after they've gone to another app: petal_look looks at it (front: true looks at what's in front now instead). The user may read your reply later, from \(place.appName)."
-            case .tab:
-                let title = quiet ? "" : (place.tab?.title.isEmpty == false ? place.tab?.title ?? "" : place.title)
-                let tab = title.isEmpty ? "one tab in \(place.appName)" : "one tab in \(place.appName), “\(title)”"
-                prompt += "\n\nThis chat is a sticky note on \(tab). When the user says this, here or what I'm looking at, they mean that tab, even after they've gone elsewhere: petal_look looks at its window and says which tab the note is on (front: true looks at what's in front now instead). The user may read your reply later, from that tab."
-            case .window:
-                prompt += "\n\nThis chat is a sticky note on one window: \(window). When the user says this, here or what I'm looking at, they mean that window, even after they've gone to another app: petal_look looks at it (front: true looks at what's in front now instead). The user may read your reply later, from that window."
-            }
-            if app.config.bool("computerUse") {
-                prompt += " With petal_ui and petal_act you work in it in the background while the user does something else\(place.kind == .tab ? " (only while its tab is the one showing in its window)" : ""): you can take your time, research with your own tools, and fill in or press what's needed there. When petal_act says it needs the window in front, ask the user."
-            }
-        }
         // Hidden displays, while the person has them on: this chat opens on their screen unless it says otherwise.
         if app.displays.on {
             prompt += "\n\nHidden displays are on (runDisplays). In this chat the user is with you, so petal_apps opens on their screen as always. For work of your own that they needn't watch (looking something up in an app, filling something in while they do other things), pass on: \"display\" to petal_apps open: the window goes on a display of your own that they don't see, petal_ui (app, or display: true) and petal_act work in it with no pointer and nothing brought forward, and petal_look with screenshot: \"screen\" shows you that display. It goes when your reply is done: an app you started there that they never used, with nothing unsaved, is quit; an empty window you made is closed; anything else comes to their screen then (petal_windows with action: show hands them what they should keep). An app another helper is using on its display is its own until it's done: your open or act there waits its turn. Their questions, Buy and the vault's card show to them where they are. They can watch from the AI button's preview, where Show me brings the window to their screen. For the web in work of your own, petal_browser gives you a browser of your own on that display (a fresh one, signed in to nothing): open an address, read the page as text with an id on each control, then click, type, select and check by id; petal_vault fills logins and cards into it by those ids. When the user asks about the page they're looking at (this page, here), that's still petal_look and petal_ui on their own window, never your browser."
@@ -994,32 +975,9 @@ final class ClaudePanel {
     /// Quotes and files handed over while the panel was closed: they go to the note it opens on next.
     @ObservationIgnored private var incomingQuotes: [Quote] = []
     @ObservationIgnored private var incomingFiles: [URL] = []
-    /// Apps with a note that's done while the person was elsewhere (their nudges).
-    var readyApps: Set<String> = []
-    @ObservationIgnored var closeReason: CloseReason?
-    /// What was in front when Petal last looked (its tab too, in a browser).
-    @ObservationIgnored var lastFront: FrontPlace?
-    /// The tab in front can be told apart (a Safari window's tab strip showed up, say): the chip offers "This tab".
-    var frontTabKnown = false
-    /// A look at the front window waiting to happen (its title changed: maybe another tab) or under way.
-    @ObservationIgnored var lookAgain: DispatchWorkItem?
-    /// Counts the looks at what's in front: only the newest one's answer counts.
-    @ObservationIgnored var looks = 0
-    /// The looks again at an app whose focused window couldn't be read, while it stays unknown.
-    @ObservationIgnored var unknownLooks: (pid: pid_t, count: Int) = (0, 0)
-    @ObservationIgnored var pendingOpen: StickyNote?
-    @ObservationIgnored var pendingTicket = 0
-    /// Counts chats picked from the list: one picked after another (before its window was checked) wins.
-    @ObservationIgnored var restoreTicket = 0
-    /// The app a note's window is being brought forward in: another app coming forward stops its retries.
-    @ObservationIgnored var bringing: pid_t?
-    @ObservationIgnored var savedPlaces: [String: SavedChat] = [:]
-    /// Counts the person's choices of what the note sticks to: a tab read for an older one never sticks it.
-    @ObservationIgnored var stickTicket = 0
     /// The apps kept private (`aiNeverLook`) as notes last heard: a change drops tab reads under way.
     @ObservationIgnored var privateApps: [String] = []
-    @ObservationIgnored var listening = false
-    /// The one chat stuck to no window (no app in front, or sticky notes off).
+    /// The one chat stuck to no window.
     @ObservationIgnored var loose: StickyNote
 
     init() {
@@ -1050,31 +1008,27 @@ final class ClaudePanel {
     private(set) var isOpen = false
     @ObservationIgnored private var panel: InputPanel?
 
-    /// Opens the note of the window in front (a new one if it has none).
+    /// Opens the quick question chat.
     func open(asking text: String?, send: Bool = true, attaching files: [URL] = []) {
         let app = PetalApp.shared
         for file in files where !incomingFiles.contains(file) { incomingFiles.append(file) }
         Task { await app.usage.refresh() }
         // Codex's models, if they couldn't be read at launch (Codex installed or signed in since).
         if app.chatProvider == .codex && app.codexModels.isEmpty { app.loadCodexModels() }
-        cancelPending()
         // What's in front now is where Stick here puts the conversation.
         if !isOpen { app.paper.capture() }
-        let ticket = pendingTicket
-        // Shown only if nothing closed or opened the panel meanwhile (closing, any way, cancels: `closed`).
-        noteForFront { note in if ticket == self.pendingTicket { self.present(note, asking: text, send: send) } }
+        present(looseNote, asking: text, send: send)
     }
 
-    /// The AI button or its shortcut: opens the note in front, gives the keyboard to one showing without it, or closes.
+    /// The AI button or its shortcut: opens the chat, gives it the keyboard, or closes it.
     func toggle() {
         if isOpen, let panel, !panel.isKeyWindow { panel.makeKeyAndOrderFront(nil) }
         else if isOpen { close() }
         else { open(asking: nil) }
     }
 
-    /// Shows a note in the panel. `key: false` leaves the keyboard with the app in front (a note back with its window).
-    /// `fromIcon`: it comes out of its app's icon (back with its window) rather than the AI button.
-    func present(_ note: StickyNote, asking text: String? = nil, send: Bool = true, key: Bool = true, fromIcon: Bool = false) {
+    /// Shows a note in the panel.
+    func present(_ note: StickyNote, asking text: String? = nil, send: Bool = true, key: Bool = true) {
         let app = PetalApp.shared
         if panel == nil {
             let panel = InputPanel()
@@ -1082,7 +1036,6 @@ final class ClaudePanel {
                 self?.isOpen = false
                 self?.optionsOpen = false
                 self?.chatsOpen = false
-                self?.closed()
                 // A question still waiting goes to the dock, where it can be answered.
                 if PetalApp.shared.assist.pending != nil { PetalApp.shared.popups.showAsk() }
             }
@@ -1096,8 +1049,7 @@ final class ClaudePanel {
         for file in incomingFiles where !note.attachments.contains(file) { note.attachments.append(file) }
         incomingQuotes = []
         incomingFiles = []
-        note.away = false
-        if note.ready { note.ready = false; updateReady() }
+        if note.ready { note.ready = false }
         // Done, and now in front of the person: what it waited for them for is said in its reply.
         if !note.agent.running, note.agent.needs != nil { note.agent.needs = nil }
         isOpen = true
@@ -1116,7 +1068,7 @@ final class ClaudePanel {
             fit()
         } else {
             let button = app.docks.focusedDock?.panel?.screenFrame(of: "claude")
-            panel?.show(ClaudePanelView(panel: self), from: fromIcon ? anchor(for: note) ?? button : button, key: key)
+            panel?.show(ClaudePanelView(panel: self), from: button, key: key)
         }
     }
 
@@ -1140,11 +1092,7 @@ final class ClaudePanel {
         optionsOpen = true
     }
 
-    func close() {
-        if closeReason == nil { closeReason = .purpose }
-        panel?.close()
-        closeReason = nil
-    }
+    func close() { panel?.close() }
 
     func fit() { panel?.fit() }
 }
@@ -1168,10 +1116,8 @@ struct ClaudePanelView: View {
         // up to half the screen, then scrolls. The options open over what's below the header.
         VStack(alignment: .leading, spacing: 14) {
             header
-            // The window this note is stuck to.
-            if let place = agent.place { NotePlaceLine(panel: panel, place: place, gone: panel.current.windowGone).padding(.top, -6) }
             // Working in its window in the background, or waiting for the person to bring it forward.
-            if NoteActivityLine.shows(agent) { NoteActivityLine(panel: panel, note: panel.current).padding(.top, -8) }
+            if NoteActivityLine.shows(agent) { NoteActivityLine(note: panel.current).padding(.top, -8) }
             ZStack(alignment: .top) {
                 // A chat with only messages still to send (kept from before Petal quit) shows them, with Send now.
         Group { if agent.messages.isEmpty && agent.queued.isEmpty { empty } else { ConversationView(agent: agent) } }

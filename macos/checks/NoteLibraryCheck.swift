@@ -54,14 +54,14 @@ struct NoteLibraryCheck {
         let taskParts = NoteContract.taskItems(task)
         expect(taskParts.map(\.kind) == ["tab", "file", "mail", "window"] && taskParts[1].target == "/Users/someone/Quote B.pdf", "task items on one line", "\(taskParts)")
         expect(taskParts.map(NoteTasks.chip) == ["insure.example", "Quote B.pdf", "Mail · Agent", "Notes"], "its chips", "\(taskParts.map(NoteTasks.chip))")
-        let opens = NoteTasks.openable(taskParts)
+        let opens = taskParts.compactMap(NoteTasks.url)
         expect(opens.map(\.absoluteString) == ["https://insure.example/a", "file:///Users/someone/Quote%20B.pdf", "message://%3Cabc@mail.example%3E"],
                "Open all: the tab, the file and the mail by its message address; a window has nothing to open", "\(opens)")
         let blockTask = NoteContract.taskItems(file)
         expect(blockTask.map(\.title) == ["One", "Two"], "task items as a list on lines of their own")
         let unsafe = [NoteContract.TaskItem(kind: "tab", title: "", target: "file:///etc/passwd"), NoteContract.TaskItem(kind: "tab", title: "", target: "javascript:alert(1)"),
                       NoteContract.TaskItem(kind: "file", title: "", target: "relative/path"), NoteContract.TaskItem(kind: "mail", title: "", target: "https://evil.example")]
-        expect(NoteTasks.openable(unsafe).isEmpty, "a tab only at a web address, a file only at a full path, a mail only by its message address")
+        expect(unsafe.compactMap(NoteTasks.url).isEmpty, "a tab only at a web address, a file only at a full path, a mail only by its message address")
 
         // Open all's file rule, on real files in a throwaway folder: only documents open, as they really are.
         let fm = FileManager.default
@@ -145,8 +145,6 @@ struct NoteLibraryCheck {
         expect(NoteLibrary.footer(items[1].file, place: "example.com", now: now).text == "example.com", "else where it's stuck")
         expect(NoteLibrary.footer(items[1].file, place: nil, now: now).text == "Not stuck anywhere", "else that it's on no place")
         expect(NoteLibrary.footer(items[7].file, place: nil, now: now).text == "Petal needs you", "a helper waiting for the person")
-        expect(NoteLibrary.whereWords(root: "/Users/a/Library/Mobile Documents/com~apple~CloudDocs/Petal Notes", notebook: "Garden", home: "/Users/a")
-               == "iCloud Drive › Petal Notes › Garden", "where the files live, in words")
 
         // MARK: Private notebooks
 
@@ -380,10 +378,6 @@ struct NoteLibraryCheck {
         expect(!NotePrivacy.deliverable(notebooks: ["Garden", "health"], privateBooks: ["Health"], asker: nil),
                "one turned Private before it's handed over: not given")
         expect(NotePrivacy.deliverable(notebooks: ["Health"], privateBooks: ["Health"], asker: "Health"), "still from inside it: given")
-        // A note read in Garden and moved into Health before the answer is handed over: checked where it is now.
-        let movedNow = NotePrivacy.currentNotebooks(of: ["N1"], notes: [("N1", "Health"), ("N2", "Garden")])
-        expect(movedNow == ["Health"] && !NotePrivacy.deliverable(notebooks: Set(["Garden"]).union(movedNow), privateBooks: ["Health"], asker: nil),
-               "a note moved into a Private notebook mid-read: not given")
         // At delivery each note told of is followed the way tool requests are: an id-less note given its first id and
         // moved into another notebook meanwhile is found where it is now (by its file's instance and the alias); an
         // unrelated file now at its old path isn't, and nothing is found for a note that's gone (withheld).

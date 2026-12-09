@@ -186,14 +186,6 @@ enum NoteContract {
     }
 }
 
-extension Array where Element: Hashable {
-    /// The elements, each once, in order.
-    func uniqued() -> [Element] {
-        var seen: Set<Element> = []
-        return filter { seen.insert($0).inserted }
-    }
-}
-
 // MARK: - The window's views
 
 enum NoteLibrary {
@@ -335,22 +327,6 @@ enum NoteLibrary {
         format.dateFormat = "d MMM"
         return format.string(from: date) + " " + time
     }
-
-    /// Where a notebook's files live, in the person's words: "iCloud Drive › Petal Notes › Tokyo trip".
-    static func whereWords(root: String, notebook: String, home: String) -> String {
-        let drive = home + "/Library/Mobile Documents/com~apple~CloudDocs"
-        var parts: [String]
-        if root.hasPrefix(drive + "/") {
-            parts = ["iCloud Drive"] + root.dropFirst(drive.count + 1).split(separator: "/").map(String.init)
-        } else if root.hasPrefix(home + "/Library/Application Support/") {
-            parts = ["On this Mac", "Petal"] + [(root as NSString).lastPathComponent]
-        } else if root.hasPrefix(home + "/") {
-            parts = ["Home"] + root.dropFirst(home.count + 1).split(separator: "/").map(String.init)
-        } else {
-            parts = root.split(separator: "/").map(String.init)
-        }
-        return (parts + [notebook]).joined(separator: " › ")
-    }
 }
 
 // MARK: - Private notebooks
@@ -487,14 +463,6 @@ extension NotePrivacy {
     /// wait): every notebook it tells of is still readable by its asker as things are now.
     static func deliverable(notebooks: Set<String>, privateBooks: Set<String>, asker: String?) -> Bool {
         notebooks.allSatisfy { readable(notebook: $0, privateBooks: privateBooks, asker: asker) }
-    }
-}
-
-extension NotePrivacy {
-    /// The notebooks the notes an answer returns are in now, by each note's identity (its id): a note moved into a
-    /// Private notebook while the answer was made is checked where it is, not where it was.
-    static func currentNotebooks(of ids: Set<String>, notes: [(id: String, notebook: String)]) -> Set<String> {
-        Set(notes.filter { ids.contains($0.id) }.map(\.notebook))
     }
 }
 

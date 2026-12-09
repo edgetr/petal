@@ -181,10 +181,8 @@ struct NotesCheck {
         expect(NoteShelf.importEnd(read: false, quitting: false, sameRoot: true, taken: true) == .nothingRead, "nothing readable: let go, and said")
 
         // Each file of a paste on its own: read, waiting (still there, not downloaded), or gone.
-        expect(NoteShelf.sourceEnd(read: true, exists: false) == .taken && NoteShelf.sourceEnd(read: false, exists: true) == .waiting
-               && NoteShelf.sourceEnd(read: false, exists: false) == .gone, "a paste's files end one by one")
         expect(NoteShelf.importEnd(read: true, waiting: true, quitting: false, sameRoot: true, taken: true) == .accepted,
-               "one read, one waiting: the read one goes in (the waiting one stays, by SourceEnd)")
+               "one read, one waiting: the read one goes in")
         expect(NoteShelf.importEnd(read: false, waiting: true, quitting: false, sameRoot: true, taken: true) == .waiting,
                "none read yet but still there: kept for Try again, never let go")
 
@@ -689,14 +687,6 @@ struct NotesCheck {
         expect(NoteShelf.journalFolders(["Notes journal", "Notes journal, recovering 2", "Notes journal, recovering 1", "Other"])
                == ["Notes journal, recovering 1", "Notes journal, recovering 2"], "every recovery a launch before didn't finish is resumed, oldest first")
 
-        // Pictures: bytes first, then their reference, as ordinary text.
-        expect(NoteShelf.pictureReference(bytesWritten: true, editorOpen: true, quitting: false) == .editor, "bytes in, editor open: into the editor")
-        expect(NoteShelf.pictureReference(bytesWritten: true, editorOpen: false, quitting: false) == .write,
-               "folded before the import finished: a based write at the end of the note")
-        expect(NoteShelf.pictureReference(bytesWritten: false, editorOpen: true, quitting: false) == .wait, "bytes not in yet: no reference, tried again")
-        expect(NoteShelf.pictureReference(bytesWritten: true, editorOpen: true, quitting: true) == .write, "quitting with the bytes in: the reference is written")
-        expect(NoteShelf.pictureReference(bytesWritten: false, editorOpen: false, quitting: true) == .unsaved,
-               "quitting before the import: the pictures and the note go to Unsaved notes")
         expect(!NoteShelf.mayTrash(bodyEmpty: true, picturesPending: true, importing: false) && NoteShelf.mayTrash(bodyEmpty: true, picturesPending: false, importing: false)
                && !NoteShelf.mayTrash(bodyEmpty: false, picturesPending: false, importing: false), "a new note with a picture on its way is never trashed")
         expect(!NoteShelf.mayTrash(bodyEmpty: true, picturesPending: false, importing: true),
