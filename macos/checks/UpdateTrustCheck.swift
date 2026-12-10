@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 // Checks UpdateTrust.swift, which decides whether a downloaded Petal may be installed: a bundle signed as asked is
 // accepted; one signed as something else, one changed after it was signed and one never signed are refused;
@@ -85,8 +86,16 @@ struct UpdateTrustCheck {
         let pretender = bundle("Pretender", in: folder, identifier: "tech.edgetr.petal")
         expect(UpdateTrust.signed(pretender, as: #"identifier "tech.edgetr.petal""#), "the pretender does carry Petal's identifier")
         expect(!UpdateTrust.signed(pretender), "a bundle with Petal's identifier but not its certificate is refused")
-        expect(UpdateTrust.maker.contains(#"identifier "tech.edgetr.petal""#) && UpdateTrust.maker.contains("certificate root = H\""),
-               "the maker's requirement names Petal's identifier and a certificate")
+        expect(UpdateTrust.maker.contains(#"identifier "tech.edgetr.petal""#)
+               && UpdateTrust.maker.contains("anchor apple generic")
+               && UpdateTrust.maker.contains("certificate 1[field.1.2.840.113635.100.6.2.6]")
+               && UpdateTrust.maker.contains("certificate leaf[field.1.2.840.113635.100.6.1.13]")
+               && UpdateTrust.maker.contains("certificate leaf[subject.OU] = \"")
+               && UpdateTrust.maker.contains("certificate root = H\""),
+               "the maker's requirement names Petal's identifier, Developer ID Application chain, Team ID and legacy transition cert")
+        var parsedMaker: SecRequirement?
+        expect(SecRequirementCreateWithString(UpdateTrust.maker as CFString, [], &parsedMaker) == errSecSuccess && parsedMaker != nil,
+               "the maker's requirement parses as a valid code requirement")
 
         // A release's version: plain numbers only, before it's used for anything.
         for good in ["2.1.4", "2", "10.0", "2.1.4.1", "999999.0.1"] { expect(UpdateTrust.plainVersion(good), "\(good) is a plain version") }

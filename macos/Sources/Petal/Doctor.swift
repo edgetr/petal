@@ -34,8 +34,9 @@ enum Doctor {
 
         // The app and its signature.
         let signer = signature()
-        // A build of the person's own changes is signed with their own certificate (Personal.swift).
-        let stable = signer == "Petal (Edgetr)" || (signer == "Petal (Personal)" && Personal.inUse)
+        // A release is signed by Petal's maker (UpdateTrust.maker: Apple Developer ID, or legacy "Petal (Edgetr)"
+        // during transition); a build of the person's own changes uses their local certificate (Personal.swift).
+        let stable = UpdateTrust.signed(Bundle.main.bundleURL) || (signer == "Petal (Personal)" && Personal.inUse)
         note(stable ? "ok" : "warn", "app",
              "Petal \(version) at \(home(Bundle.main.bundlePath))" + (stable ? (signer == "Petal (Personal)" ? ", with your own changes." : ".")
                 : ", signed \(signer ?? "ad hoc"): macOS may ask for its permissions again after each update."))

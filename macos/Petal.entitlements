@@ -4,5 +4,7 @@
 <dict>
   <!-- Music, Spotify and Finder through Apple events (now playing, the Trash), under the hardened runtime. -->
   <key>com.apple.security.automation.apple-events</key><true/>
+  <!-- Adding an event when a note is dropped on Calendar in the dock (EventKit), under the hardened runtime. -->
+  <key>com.apple.security.personal-information.calendars</key><true/>
 </dict>
 </plist>

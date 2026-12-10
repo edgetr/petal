@@ -8,7 +8,7 @@ Petal is a Mac app. You need macOS 26 or later and Apple's command line tools wi
 
 ```sh
 git clone https://github.com/edgetr/petal && cd petal
-PETAL_ARCHS=arm64 macos/build.sh        # builds macos/build/Petal.app, signed ad hoc
+PETAL_ARCHS=arm64 macos/build.sh        # builds macos/build/Petal.app (ad hoc without a Developer ID cert)
 macos/checks/run.sh                     # the pure checks
 ```
 

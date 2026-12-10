@@ -3,18 +3,22 @@ import Security
 
 /// Whether a Petal that was downloaded is Petal's maker's. A checksum beside the download only says the download
 /// arrived whole: both come from the same release, so whoever could replace one could replace the other. The
-/// signature is what a release can't fake: every one is signed with Petal's own certificate, "Petal (Edgetr)",
-/// whose key is not in the repository. An update, or a release put back by `petal personal reset`, is installed
-/// only when it is signed with that certificate, whole, in every architecture; and an update rebuilt with the
+/// signature is what a release can't fake: every release is signed with Edgetr's Apple Developer ID Application
+/// certificate (and notarized by Apple), whose key is not in the repository. During the transition from Petal's
+/// earlier self-made certificate, "Petal (Edgetr)" (releases through 2.1.5), both identities are accepted so
+/// already-installed copies can bridge cleanly. An update, or a release put back by `petal personal reset`, is
+/// installed only when it satisfies that requirement, whole, in every architecture; and an update rebuilt with the
 /// person's own changes takes its source from the commit such a release says it was built from. It doesn't matter
 /// how the running Petal is signed (a personal build has the person's own certificate): what's trusted is the
-/// maker's, by its hash.
+/// maker's.
 enum UpdateTrust {
-    /// What every release satisfies: Petal's identifier, signed by the certificate with this hash (self-made, so
-    /// it is its own root). `get.sh` and the release workflow check the same words (`macos/checks/run.sh` holds
-    /// the three together). The certificate is never replaced: a release signed with another would be refused by
-    /// every Petal already installed.
-    static let maker = #"identifier "tech.edgetr.petal" and certificate root = H"29feb33bdddb5686cbc597ca9706b0b8a6f3b36d""#
+    /// What every release satisfies: Petal's identifier, signed by Edgetr's Apple Developer ID Application
+    /// certificate (Apple root, Developer ID CA `1.2.840.113635.100.6.2.6`, Developer ID Application
+    /// `1.2.840.113635.100.6.1.13`, Team ID `8QV7CWRK4U` — verify against Apple Developer Membership Details when
+    /// cutting the first Developer ID release), or the legacy self-made "Petal (Edgetr)" root hash during the
+    /// transition from 2.1.x. `get.sh` and the release workflow check the same words (`macos/checks/run.sh` holds
+    /// the three together).
+    static let maker = #"identifier "tech.edgetr.petal" and ((anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "8QV7CWRK4U") or certificate root = H"29feb33bdddb5686cbc597ca9706b0b8a6f3b36d")"#
 
     /// A version as a release's manifest says it: numbers with dots between them ("2.1.4"), nothing else. Anything
     /// else is refused before it's used, so a manifest can't name a folder on the disk or another download with it.

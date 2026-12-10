@@ -41,8 +41,8 @@ enum WhatsNew {
     /// "2.1" and "2.1.0" are the same version.
     static func same(_ a: String, _ b: String) -> Bool { !UpdateTrust.newer(a, than: b) && !UpdateTrust.newer(b, than: a) }
 
-    /// The line in a notes file after which everything is for the release page only (what someone downloading needs:
-    /// macOS 26, Open Anyway). The release page doesn't show it (an HTML comment); the app shows nothing from it on.
+    /// The line in a notes file after which everything is for the release page only (what someone downloading needs,
+    /// such as macOS 26). The release page doesn't show it (an HTML comment); the app shows nothing from it on.
     static let releasePageOnly = "<!-- Release page only: the app leaves out what follows. -->"
 
     /// What the app shows of a version's notes: everything before `releasePageOnly`, without blank lines at the end.

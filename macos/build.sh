@@ -1,19 +1,28 @@
 #!/usr/bin/env bash
 # Builds Petal.app for macOS 26 and later into macos/build/.
 #
-#   macos/build.sh                    a release build, signed with Petal's certificate if it's in a keychain
-#   PETAL_SIGN_IDENTITY=<hash> ...    signed with that certificate instead
+#   macos/build.sh                    a release build, signed with Developer ID Application if available
+#   PETAL_SIGN_IDENTITY=<hash> ...    signed with that certificate instead ("-" for ad hoc)
+#   PETAL_NOTARIZE=1 ...              notarize and staple the built app (uses PETAL_NOTARY_PROFILE, default "petal",
+#                                     or APPLE_NOTARY_KEY_PATH + APPLE_NOTARY_KEY_ID + APPLE_NOTARY_ISSUER_ID)
 #   PETAL_ARCHS=arm64 ...             only for these architectures (a personal build: this Mac's own, and quicker)
 #
-# Petal has no Apple Developer ID. Its own self-made certificate, "Petal (Edgetr)", signs every release (the release
-# workflow gets it from the repository's secrets), so macOS knows each update as the same app and keeps the
-# permissions people gave it (Accessibility, Screen Recording). Without it the build is signed ad hoc.
+# Releases are signed with Edgetr's Apple Developer ID Application certificate (hardened runtime + secure timestamp)
+# and notarized by Apple, so macOS opens downloads cleanly and preserves Accessibility/Screen Recording permissions
+# across updates. Locally, this prefers Developer ID Application, falls back to the legacy "Petal (Edgetr)"
+# certificate during transition, and signs ad hoc ("-") when neither is installed.
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="$(cd .. && pwd)"
 VERSION="$(cat VERSION)"
-IDENTITY="${PETAL_SIGN_IDENTITY:-$(security find-identity 2>/dev/null | awk '/"Petal \(Edgetr\)"/ {print $2; exit}')}"
-IDENTITY="${IDENTITY:--}"
+if [ -n "${PETAL_SIGN_IDENTITY:-}" ]; then
+  IDENTITY="$PETAL_SIGN_IDENTITY"
+else
+  IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Developer ID Application:.*\(8QV7CWRK4U\)"/ {print $2; exit}')"
+  [ -n "$IDENTITY" ] || IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Developer ID Application:/ {print $2; exit}')"
+  [ -n "$IDENTITY" ] || IDENTITY="$(security find-identity 2>/dev/null | awk '/"Petal \(Edgetr\)"/ {print $2; exit}')"
+  IDENTITY="${IDENTITY:--}"
+fi
 APP="build/Petal.app"
 
 ARCH_FLAGS=()
@@ -100,6 +109,48 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --options runtime --entitlements Petal.entitlements --sign "$IDENTITY" "$APP" 2>/dev/null
-codesign --verify --strict "$APP"
-echo "built $APP $VERSION ($( [ "$IDENTITY" = "-" ] && echo "signed ad hoc" || echo "signed by $(codesign -dvv "$APP" 2>&1 | sed -n 's/^Authority=//p' | head -1)"))"
+SIGN_FLAGS=(--force --options runtime --entitlements Petal.entitlements --sign "$IDENTITY")
+IS_DEVELOPER_ID=0
+if [ "$IDENTITY" != "-" ]; then
+  valid_ids="$(security find-identity -v -p codesigning 2>/dev/null || true)"
+  if printf '%s\n' "$valid_ids" | grep -Fq "$IDENTITY"; then
+    # Secure timestamp is required by Apple notarization (skipped for ad-hoc or self-signed builds).
+    SIGN_FLAGS+=(--timestamp)
+    if printf '%s\n' "$valid_ids" | grep -F "$IDENTITY" | grep -q '"Developer ID Application:'; then
+      IS_DEVELOPER_ID=1
+    fi
+  fi
+fi
+
+codesign "${SIGN_FLAGS[@]}" "$APP"
+codesign --verify --deep --strict "$APP"
+
+NOTARIZED=0
+if [ "${PETAL_NOTARIZE:-0}" = "1" ] || [ -n "${PETAL_NOTARY_PROFILE:-}" ]; then
+  if [ "$IS_DEVELOPER_ID" != "1" ]; then
+    echo "notarization requires a Developer ID Application signing identity (got: $IDENTITY)" >&2
+    exit 1
+  fi
+  notary_zip="$(mktemp -t petal-notarize).zip"
+  rm -f "$notary_zip"
+  trap 'rm -f "$notary_zip"' EXIT
+  ditto -c -k --keepParent "$APP" "$notary_zip"
+  if [ -n "${APPLE_NOTARY_KEY_PATH:-}" ] && [ -n "${APPLE_NOTARY_KEY_ID:-}" ] && [ -n "${APPLE_NOTARY_ISSUER_ID:-}" ]; then
+    xcrun notarytool submit "$notary_zip" \
+      --key "$APPLE_NOTARY_KEY_PATH" \
+      --key-id "$APPLE_NOTARY_KEY_ID" \
+      --issuer "$APPLE_NOTARY_ISSUER_ID" \
+      --wait
+  else
+    xcrun notarytool submit "$notary_zip" --keychain-profile "${PETAL_NOTARY_PROFILE:-petal}" --wait
+  fi
+  xcrun stapler staple "$APP"
+  xcrun stapler validate "$APP"
+  codesign --verify --deep --strict "$APP"
+  spctl --assess --type execute --verbose "$APP"
+  NOTARIZED=1
+fi
+
+summary="$([ "$IDENTITY" = "-" ] && echo "signed ad hoc" || echo "signed by $(codesign -dvv "$APP" 2>&1 | sed -n 's/^Authority=//p' | head -1)")"
+[ "$NOTARIZED" = "1" ] && summary="$summary, notarized & stapled"
+echo "built $APP $VERSION ($summary)"

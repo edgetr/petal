@@ -3,8 +3,7 @@
 #
 #   curl -fsSL https://petal.codes/install.sh | bash
 #
-# Once installed, Petal updates itself. A download by curl isn't quarantined, so macOS opens it without the
-# "unidentified developer" prompt. JSON is read with macOS's own JavaScript: a Mac needs nothing installed for this.
+# Once installed, Petal updates itself. JSON is read with macOS's own JavaScript: a Mac needs nothing installed for this.
 #
 #   PETAL_APPS=<folder>            install there instead of /Applications
 #   PETAL_NO_OPEN=1                don't open Petal afterwards
@@ -15,7 +14,7 @@ REPO="edgetr/petal"
 # The oldest Petal this installs: one that installs only updates Petal's maker signed, as the version they say.
 # Raised when a release changes how Petal checks its updates.
 OLDEST="2.1.4"
-MAKER='identifier "tech.edgetr.petal" and certificate root = H"29feb33bdddb5686cbc597ca9706b0b8a6f3b36d"'
+MAKER='identifier "tech.edgetr.petal" and ((anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = "8QV7CWRK4U") or certificate root = H"29feb33bdddb5686cbc597ca9706b0b8a6f3b36d")'
 
 fail() { echo "Petal: $1" >&2; exit 1; }
 
@@ -60,8 +59,9 @@ curl -fsSL --url "$url" -o "$tmp/Petal.zip" || fail "couldn't download Petal $ve
 [[ $(shasum -a 256 "$tmp/Petal.zip" | cut -d' ' -f1) == "$sha" ]] || fail "the download didn't match its checksum"
 ditto -x -k "$tmp/Petal.zip" "$tmp/unpacked" || fail "couldn't unpack Petal $version"
 [[ -d $tmp/unpacked/Petal.app ]] || fail "the download had no Petal.app"
-# The checksum came with the download. The signature can't be made by whoever made the download: every release is
-# signed with Petal's own certificate, by this hash (the same words as UpdateTrust.swift in the app).
+# The checksum came with the download. The signature can't be made by whoever made the download: releases are signed
+# with Edgetr's Apple Developer ID Application certificate (or the earlier self-made certificate during transition —
+# the same words as UpdateTrust.swift in the app).
 codesign --verify --deep --strict -R="$MAKER" "$tmp/unpacked/Petal.app" 2>/dev/null || fail "the download isn't signed by Petal's maker"
 # And it's the very version its release said, not another (older) build of the maker's under that number.
 [[ $(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$tmp/unpacked/Petal.app/Contents/Info.plist" 2>/dev/null) == "$version" ]] \
@@ -71,7 +71,6 @@ codesign --verify --deep --strict -R="$MAKER" "$tmp/unpacked/Petal.app" 2>/dev/n
 if pgrep -xq Petal; then osascript -e 'tell application id "tech.edgetr.petal" to quit' >/dev/null 2>&1 || true; sleep 1; fi
 rm -rf "$dest/Petal.app"
 ditto "$tmp/unpacked/Petal.app" "$dest/Petal.app"
-xattr -dr com.apple.quarantine "$dest/Petal.app" 2>/dev/null || true
 if [[ -n ${PETAL_NO_OPEN:-} ]]; then
   echo "Petal $version is in $dest."
 else

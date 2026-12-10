@@ -45,11 +45,10 @@ Without Claude Code or Codex, everything that isn't AI still works.
 
 ## Install
 
-Download **Petal for Mac** from [petal.codes](https://petal.codes) and open it. Petal has no Apple
-Developer ID, so the first time macOS won't open it: go to System Settings › Privacy & Security and
-choose **Open Anyway**.
+Download **Petal for Mac** from [petal.codes](https://petal.codes), unzip it, move `Petal.app` to
+Applications and open it.
 
-Or, in Terminal, which skips that step:
+Or install from Terminal:
 
 ```bash
 curl -fsSL https://petal.codes/install.sh | bash

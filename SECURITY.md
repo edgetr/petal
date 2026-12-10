@@ -39,9 +39,9 @@ With the person's permission: Accessibility (reading and operating windows), Scr
 
 ## Installs and updates
 
-Every release is signed with Petal's own certificate, "Petal (Edgetr)". It is not an Apple Developer ID and Petal is not notarized, so macOS asks once before opening a copy downloaded in a browser.
+Releases are signed with Edgetr's Apple Developer ID Application certificate (hardened runtime) and notarized by Apple. Earlier releases through 2.1.5 were signed with Petal's self-made "Petal (Edgetr)" certificate, which remains accepted during the transition so installed copies can update cleanly.
 
-Petal, and the installer at `petal.codes/install.sh`, install a download only when it matches its release's checksum and is signed, whole, with that certificate (from Petal 2.1.3). The signing key is not in this repository.
+Petal, and the installer at `petal.codes/install.sh`, install a download only when it matches its release's checksum and is signed, whole, by Petal's maker (from Petal 2.1.3). The signing keys are not in this repository.
 
 With changes of the person's own to Petal's code (`petal personal`), an update is built on their Mac from the source that signed release says it was built from.
 

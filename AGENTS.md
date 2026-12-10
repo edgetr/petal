@@ -63,7 +63,7 @@ A change that touches several rows reads every file they name.
 
 Add no Swift package and no other dependency without the owner. Python stays standard library.
 
-- **Never replace Petal's signing certificate** ("Petal (Edgetr)"): a new certificate makes everyone grant Accessibility and Screen Recording again, and every installed Petal and `get.sh` would refuse the release. Details: `docs/agents/repo.md` (Stack, Signing).
+- **Keep Petal's signing identity stable:** releases are signed with Edgetr's Apple `Developer ID Application` certificate (hardened runtime, notarized and stapled) and verified by `UpdateTrust.swift`, `get.sh` and `.github/workflows/release-macos.yml`. Don't swap teams or signing certificates casually: changing identity makes everyone re-grant Accessibility and Screen Recording, and older Petals refuse untrusted signers. Details: `docs/agents/repo.md` (Stack, Signing).
 
 ## Verification
 
