@@ -80,9 +80,15 @@ struct VaultFormView: View {
             actions.background(GeometryReader { Color.clear.preference(key: FormActionsHeight.self, value: $0.size.height) })
         }
         .onAppear {
+            answer = VaultForm.Answer()
+            showing = []
             answer.title = form.title
             answer.site = form.site
             if !form.username.isEmpty { answer.values[.username] = form.username }
+        }
+        .onDisappear {
+            answer = VaultForm.Answer()
+            showing = []
         }
     }
 
@@ -91,7 +97,7 @@ struct VaultFormView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(request.title).font(.system(size: TextSize.body, weight: .semibold))
                 Spacer(minLength: 8)
-                RoundButton(symbol: "xmark") { app.assist.choose(.no, for: request.id) }
+                RoundButton(symbol: "xmark") { cancel() }
             }
             if !request.detail.isEmpty {
                 Text(request.detail).font(.system(size: TextSize.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -113,11 +119,12 @@ struct VaultFormView: View {
         }
     }
 
-    /// Submit (or Save): never inside the scroll.
+    /// Cancel and Submit (or Save): never inside the scroll.
     private var actions: some View {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .center, spacing: 8) {
                 Text(form.footnote).font(.system(size: TextSize.small)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
+                Button("Cancel") { cancel() }.buttonStyle(.glass)
                 Button(form.fills ? "Fill it in" : "Save") { submit() }
                     .buttonStyle(.glassProminent).tint(Color(nsColor: app.accent))
                     .disabled(!form.complete(answer))
@@ -134,10 +141,18 @@ struct VaultFormView: View {
         }
     }
 
+    private func cancel() {
+        answer = VaultForm.Answer()
+        showing = []
+        app.assist.choose(.no, for: request.id)
+    }
+
     private func submit() {
         guard form.complete(answer) else { return }
         var typed = answer
         if !form.fills || form.kind != .login { typed.save = true }
+        answer = VaultForm.Answer()
+        showing = []
         app.assist.choose(.once, typed: typed, for: request.id)
     }
 

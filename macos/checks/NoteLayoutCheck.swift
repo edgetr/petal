@@ -144,6 +144,13 @@ struct NoteLayoutCheck {
         expect(NoteRules.scriptedWindow(title: "Mail - Aside", frame: full, rows: [small]) == nil, "a window elsewhere is never it")
         expect(NoteRules.scriptedWindow(title: "", frame: full, rows: [other, ScriptedWindow(id: "5", name: "", frame: full, tabTitle: "")]) == nil,
                "no title to go by among several: none")
+        // A browser whose AppleScript windows report no bounds (Ardia): matched uniquely by title, never guessed.
+        let ardiaA = ScriptedWindow(id: "a1", name: "RevenueCat", frame: .zero, tabTitle: "RevenueCat")
+        let ardiaB = ScriptedWindow(id: "a2", name: "Clerk", frame: .zero, tabTitle: "Clerk")
+        expect(NoteRules.scriptedWindow(title: "RevenueCat - Ardia", frame: full, rows: [ardiaA, ardiaB]) == 0,
+               "bounds-less browser matched uniquely by title")
+        expect(NoteRules.scriptedWindow(title: "RevenueCat - Ardia", frame: full, rows: [ardiaA, ardiaA]) == nil,
+               "bounds-less duplicate titles: none rather than a guess")
 
         // MARK: Its own tab, another, or can't tell
 

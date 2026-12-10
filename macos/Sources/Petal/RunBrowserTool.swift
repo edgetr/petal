@@ -11,7 +11,7 @@ import AppKit
 extension Assist {
     private static let browserOver = ComputerUse.stoppedText + " Don't carry on using the browser in this reply: say what's left and wait for them."
     private static let browserActions: Set<String> = ["open", "read", "click", "type", "select", "check", "key", "scroll", "wait", "tabs", "tab",
-                                                      "close_tab", "back", "forward", "reload"]
+                                                      "close_tab", "back", "forward", "reload", "download", "upload"]
     /// What an action that needs no page yet (there's no browser to ask) says.
     private static let browserNone = "You have no browser open in this run. petal_browser open (with an address) starts one."
 
@@ -24,12 +24,13 @@ extension Assist {
         let action = (args["action"] as? String ?? "").lowercased().replacingOccurrences(of: "-", with: "_")
         if ["picture", "screenshot"].contains(action) { return fail(RunBrowserRules.noPictures) }
         guard Self.browserActions.contains(action) else {
-            return fail("action is open, read, click, type, select, check, key, scroll, wait, tabs, tab, close_tab, back, forward or reload.")
+            return fail("action is open, read, click, type, select, check, key, scroll, wait, tabs, tab, close_tab, back, forward, reload, download or upload.")
         }
         // What can be refused without a browser is, before anything starts or anyone is asked.
         var address = ""
-        if action == "open" {
-            switch RunBrowserRules.address(args["address"] as? String ?? args["url"] as? String ?? args["open"] as? String ?? "") {
+        let rawAddress = args["address"] as? String ?? args["url"] as? String ?? args["open"] as? String ?? ""
+        if action == "open" || (action == "download" && !rawAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+            switch RunBrowserRules.address(rawAddress) {
             case .refuse(let why): return fail(why)
             case .go(let checked): address = checked
             }
@@ -42,6 +43,22 @@ extension Assist {
         let id = (args["id"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         if ["click", "type", "select", "check"].contains(action) {
             guard BrowserOutline.isID(id) else { return fail("Give the id of a control from petal_browser read (like b12).") }
+        }
+        if action == "download" {
+            if !id.isEmpty {
+                guard BrowserOutline.isID(id) else { return fail("Give the id of a download button or link from petal_browser read (like b12), or address.") }
+            } else if address.isEmpty {
+                return fail("Give id (the download button or link from petal_browser read) or address.")
+            }
+        }
+        var uploadFile: (real: String, display: String, name: String, size: Int64)?
+        if action == "upload" {
+            if !id.isEmpty, !BrowserOutline.isID(id) { return fail("Give the id of a file input from petal_browser read (like b12), or leave id empty after clicking an upload button.") }
+            let rawPath = args["path"] as? String ?? ""
+            switch RunBrowserRules.uploadFile(rawPath, home: NSHomeDirectory(), testing: runBrowsers.downloadFolderOverride != nil) {
+            case .refuse(let why): return fail(why)
+            case .ok(let real, let display, let name, let size): uploadFile = (real, display, name, size)
+            }
         }
         if action == "type", (args["text"] as? String ?? "").isEmpty { return fail("Give the text to type.") }
         if action == "select", (args["choice"] as? String ?? args["text"] as? String ?? "").isEmpty { return fail("Give choice: the option to pick, by what it says.") }
@@ -70,6 +87,12 @@ extension Assist {
         browserAdmit(caller, token: token, send: send, fail: fail) { [weak self] in
             guard let self else { return }
             let ready: (RunBrowser) -> Void = { browser in
+                if action == "download" {
+                    return self.browserDownload(args, address: address, id: id, bound: bound, browser: browser, caller: caller, token: token, send: send, fail: fail)
+                }
+                if action == "upload", let file = uploadFile {
+                    return self.browserUpload(args, file: file, bound: bound, browser: browser, caller: caller, token: token, send: send, fail: fail)
+                }
                 self.browserRun(action, args, address: address, key: key, id: id, bound: bound, direction: direction, browser: browser, caller: caller,
                                 token: token, send: send, fail: fail)
             }
@@ -117,6 +140,98 @@ extension Assist {
                     guard self.computer.live(caller, token) else { return fail(Self.browserOver) }
                     if let error = outcome.error { return fail(error) }
                     send(outcome.reply)
+                }
+            }
+        }
+    }
+
+    /// One person-approved download from the run's browser into `~/Downloads/Petal` (or a check's throwaway folder).
+    /// Always asks the person on Petal's card before anything is clicked or saved.
+    private func browserDownload(_ args: [String: Any], address: String, id: String, bound: RunBrowser.Bound?,
+                                 browser: RunBrowser, caller: String, token: Acting.Cancel, send: @escaping (Any) -> Void, fail: @escaping (String) -> Void) {
+        let override = runBrowsers.downloadFolderOverride
+        let testing = override != nil
+        guard let folder = RunBrowserRules.downloadFolder(home: NSHomeDirectory(), override: override, testing: testing) else {
+            return fail("Petal couldn't verify ~/Downloads/Petal as a safe folder for downloads.")
+        }
+        let wantsRead = args["read"] as? Bool != false
+        browser.queue.async {
+            let host = (!address.isEmpty ? URLComponents(string: address)?.host : nil) ?? BrowserActs.host(browser)
+            let label = bound.map { BrowserActs.controlName(browser, id, $0) } ?? ""
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard self.computer.live(caller, token) else { return fail(Self.browserOver) }
+                    let site = host.isEmpty ? "this page" : host
+                    let what = !label.isEmpty ? "Press “\(label)” and save" : !address.isEmpty ? "Download from \(site) and save" : "Save"
+                    let detail = "\(what) into ~/Downloads/Petal."
+                    self.ask("browser-download", "Allow download from \(site)?", wants: "download a file from \(site)",
+                             detail: detail, always: true, allow: "Allow download", owner: caller) { [weak self] allowed in
+                        guard let self else { return }
+                        guard self.computer.live(caller, token) else { return fail(Self.browserOver) }
+                        guard allowed else {
+                            return send(["declined": self.declined("The person didn't allow downloading from \(site). Don't find another way.")])
+                        }
+                        browser.queue.async {
+                            let outcome = BrowserActs.performDownload(bound: bound, address: address.isEmpty ? nil : address, folder: folder,
+                                                                      site: site, wantsRead: wantsRead, browser: browser, cancel: token)
+                            DispatchQueue.main.async {
+                                MainActor.assumeIsolated {
+                                    if let line = outcome.did { self.did(line) }
+                                    guard self.computer.live(caller, token) else { return fail(Self.browserOver) }
+                                    if let error = outcome.error { return fail(error) }
+                                    send(outcome.reply)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// One person-approved file upload in the run's browser (`bound` file input, or the page's intercepted file chooser).
+    /// Always asks the person on Petal's card with the file's real path, size, and the target site the browser reports.
+    private func browserUpload(_ args: [String: Any], file: (real: String, display: String, name: String, size: Int64), bound: RunBrowser.Bound?,
+                               browser: RunBrowser, caller: String, token: Acting.Cancel, send: @escaping (Any) -> Void, fail: @escaping (String) -> Void) {
+        let testing = runBrowsers.downloadFolderOverride != nil
+        let wantsRead = args["read"] as? Bool != false
+        browser.queue.async {
+            let target = browser.uploadTarget(bound: bound)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard self.computer.live(caller, token) else { return fail(Self.browserOver) }
+                    let info: (place: Vault.Place, chooser: RunBrowser.FileChooser?)
+                    switch target {
+                    case .failure(let problem): return fail(problem.words)
+                    case .success(let got): info = got
+                    }
+                    let site = info.place.host ?? info.place.where_
+                    let detail = "\(file.display) (\(RunBrowserRules.formatBytes(file.size)))"
+                    self.ask("browser-upload", "Upload “\(file.name)” to \(site)?", wants: "upload “\(file.name)” to \(site)",
+                             detail: detail, always: true, warn: true, allow: "Upload", owner: caller) { [weak self] allowed in
+                        guard let self else { return }
+                        guard self.computer.live(caller, token) else { return fail(Self.browserOver) }
+                        guard allowed else {
+                            return send(["declined": self.declined("The person didn't allow uploading “\(file.name)” to \(site). Don't find another way.")])
+                        }
+                        // Re-verify the file right before sending it to the browser.
+                        guard case .ok(let realNow, _, _, _) = RunBrowserRules.uploadFile(file.real, home: NSHomeDirectory(), testing: testing),
+                              realNow == file.real else {
+                            return fail("That file changed or disappeared while you were asked; nothing was uploaded.")
+                        }
+                        browser.queue.async {
+                            let outcome = BrowserActs.performUpload(bound: bound, chooser: info.chooser, file: file, expectedPlace: info.place,
+                                                                    site: site, wantsRead: wantsRead, browser: browser, cancel: token)
+                            DispatchQueue.main.async {
+                                MainActor.assumeIsolated {
+                                    if let line = outcome.did { self.did(line) }
+                                    guard self.computer.live(caller, token) else { return fail(Self.browserOver) }
+                                    if let error = outcome.error { return fail(error) }
+                                    send(outcome.reply)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -261,6 +376,7 @@ enum BrowserActs {
         guard !cancel.stopped else { return failed(ComputerUse.stoppedText) }
         var out = Outcome()
         let site = { host(browser) }
+        let wantsRead = args["read"] as? Bool
         switch action {
         case "open":
             if let problem = browser.go(address, newTab: args["new_tab"] as? Bool ?? false, cancel: cancel) { return failed(problem.words) }
@@ -273,14 +389,17 @@ enum BrowserActs {
         case "tab":
             if let problem = browser.pick(tab: args["tab"] as? String ?? id) { return failed(problem.words) }
             out.reply["tabs"] = tabs(browser)
+            if wantsRead != false, !cancel.stopped { return attachPage(browser, into: out) }
             out.reply["next"] = "read reads the tab you're in now."
         case "close_tab":
             if let problem = browser.close(tab: args["tab"] as? String ?? "") { return failed(problem.words) }
             out.reply["tabs"] = tabs(browser)
+            if wantsRead != false, !cancel.stopped { return attachPage(browser, into: out) }
             out.reply["next"] = "read reads the tab you're in now."
         case "back", "forward", "reload":
             if let problem = browser.history(action, cancel: cancel) { return failed(problem.words) }
             out.reply["done"] = action == "reload" ? "Loaded the page again" : action == "back" ? "Went back" : "Went forward"
+            if wantsRead != false, !cancel.stopped { return attachPage(browser, into: out) }
             out.reply["next"] = changed
             now(browser, into: &out)
         case "click":
@@ -296,6 +415,7 @@ enum BrowserActs {
             browser.settle(8, cancel: cancel)
             out.did = "Pressed \(quoted: name, else: "a control") on \(named: at, else: "a page") (a browser of its own)"
             out.reply["done"] = "Pressed \(name.isEmpty ? id : "“\(name)”")"
+            if wantsRead != false, !cancel.stopped { return attachPage(browser, into: out) }
             out.reply["next"] = changed
             now(browser, into: &out)
         case "type":
@@ -326,8 +446,11 @@ enum BrowserActs {
                 if case .failure(let problem) = browser.act(id, bound: bound, "submit", [:], gesture: true) { return failed("It was typed, not sent: " + problem.words, did: out.did) }
                 usleep(120_000)
                 browser.settle(8, cancel: cancel)
+                if wantsRead != false, !cancel.stopped { return attachPage(browser, into: out) }
                 out.reply["next"] = changed
                 now(browser, into: &out)
+            } else if wantsRead == true, !cancel.stopped {
+                return attachPage(browser, into: out)
             }
         case "select":
             let name = controlName(browser, id, bound)
@@ -347,6 +470,7 @@ enum BrowserActs {
             out.did = "Chose in \(quoted: name, else: "a menu") on \(named: at, else: "a page") (a browser of its own)"
             out.reply["done"] = "Chose “\(answer["chose"] as? String ?? "")”" + (name.isEmpty ? "" : " in “\(name)”")
             browser.settle(3, cancel: cancel)
+            if wantsRead == true, !cancel.stopped { return attachPage(browser, into: out) }
         case "check":
             let name = controlName(browser, id, bound)
             let at = site()
@@ -364,6 +488,7 @@ enum BrowserActs {
                 : "Turned off \(quoted: name, else: "a checkbox") on \(named: at, else: "a page") (a browser of its own)"
             out.reply["done"] = (name.isEmpty ? id : "“\(name)”") + " is \(isOn ? "on" : "off")"
             browser.settle(3, cancel: cancel)
+            if wantsRead == true, !cancel.stopped { return attachPage(browser, into: out) }
         case "key":
             guard let key else { return failed("key is \(RunBrowserRules.keyNames).") }
             let at = site()
@@ -380,6 +505,7 @@ enum BrowserActs {
             browser.settle(key.key == "Enter" ? 8 : 2, cancel: cancel)
             out.did = "Pressed \(named: key.key == " " ? "Space" : key.key, else: "a key") on \(named: at, else: "a page") (a browser of its own)"
             out.reply["done"] = "Pressed \(key.shift ? "Shift-" : "")\(key.key == " " ? "Space" : key.key)"
+            if wantsRead != false, !cancel.stopped { return attachPage(browser, into: out) }
             out.reply["next"] = changed
             now(browser, into: &out)
         case "scroll":
@@ -394,6 +520,7 @@ enum BrowserActs {
                 }
             }
             browser.settle(2, cancel: cancel)
+            if wantsRead != false, !cancel.stopped { return attachPage(browser, into: out) }
         case "wait":
             let seconds = min(30, max(0.5, (args["seconds"] as? NSNumber)?.doubleValue ?? 5))
             let words = (args["text"] as? String ?? args["for"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -403,10 +530,55 @@ enum BrowserActs {
                 out.reply["done"] = words.isEmpty ? (found ? "The page has settled." : "The page is still loading after \(Int(seconds)) s.")
                     : (found ? "The page shows that now." : "The page didn't show that within \(Int(seconds)) s.")
             }
+            if wantsRead != false, !cancel.stopped { return attachPage(browser, into: out) }
             now(browser, into: &out)
         default:
-            return failed("action is open, read, click, type, select, check, key, scroll, wait, tabs, tab, close_tab, back, forward or reload.")
+            return failed("action is open, read, click, type, select, check, key, scroll, wait, tabs, tab, close_tab, back, forward, reload, download or upload.")
         }
+        return finish(browser, out)
+    }
+
+    /// Approved download on the browser's queue, returning the saved path (never contents) and updated page.
+    static func performDownload(bound: RunBrowser.Bound?, address: String?, folder: String, site: String, wantsRead: Bool,
+                                browser: RunBrowser, cancel: Acting.Cancel) -> Outcome {
+        guard !VaultIndex.current().unreadable else {
+            return Outcome(error: VaultStore.unreadableText + " Petal can't check a page for your secrets, so it does nothing in the browser. Try again in a moment.")
+        }
+        var out = Outcome()
+        switch browser.download(bound: bound, address: address, destinationFolder: folder, cancel: cancel) {
+        case .failure(let problem): return Outcome(error: problem.words)
+        case .success(let downloaded?):
+            out.did = "Saved \(quoted: downloaded.filename, else: "a file") from \(named: site, else: "a page") to ~/Downloads/Petal"
+            out.reply["done"] = "Saved “\(downloaded.filename)” (\(RunBrowserRules.formatBytes(downloaded.size)))"
+            out.reply["downloaded"] = downloaded.filename
+            out.reply["path"] = downloaded.path
+            out.reply["size"] = downloaded.size
+        case .success(nil):
+            out.reply["done"] = "No download started."
+        }
+        if wantsRead, !cancel.stopped { return attachPage(browser, into: out) }
+        now(browser, into: &out)
+        return finish(browser, out)
+    }
+
+    /// Approved upload on the browser's queue, returning confirmation and updated page.
+    static func performUpload(bound: RunBrowser.Bound?, chooser: RunBrowser.FileChooser?,
+                              file: (real: String, display: String, name: String, size: Int64), expectedPlace: Vault.Place,
+                              site: String, wantsRead: Bool, browser: RunBrowser, cancel: Acting.Cancel) -> Outcome {
+        guard !VaultIndex.current().unreadable else {
+            return Outcome(error: VaultStore.unreadableText + " Petal can't check a page for your secrets, so it does nothing in the browser. Try again in a moment.")
+        }
+        if let problem = browser.upload(bound: bound, chooser: chooser, path: file.real, expectedPlace: expectedPlace, cancel: cancel) {
+            return Outcome(error: problem.words)
+        }
+        var out = Outcome()
+        out.did = "Uploaded \(quoted: file.name, else: "a file") to \(named: site, else: "a page") (a browser of its own)"
+        out.reply["done"] = "Uploaded “\(file.name)”"
+        out.reply["uploaded"] = file.name
+        out.reply["path"] = file.display
+        out.reply["site"] = site
+        if wantsRead, !cancel.stopped { return attachPage(browser, into: out) }
+        now(browser, into: &out)
         return finish(browser, out)
     }
 
@@ -418,15 +590,33 @@ enum BrowserActs {
             out.error = problem.words
             return out
         case .success(let read):
-            out.reply["title"] = read.title
-            out.reply["address"] = read.address
-            out.reply["tab"] = read.tabs > 1 ? "\(read.tab) of \(read.tabs)" : read.tab
-            out.reply["page"] = read.text.isEmpty ? "(The page shows nothing Petal can read as text.)" : read.text
-            out.reply["controls"] = read.count
-            if !read.left.isEmpty { out.reply["left"] = read.left }
-            if read.count > 0 { out.reply["note"] = "Ids (b1…) are for click, type, select, check, key and scroll, and for petal_vault's fields; they last until the page changes or it's read again." }
+            fill(read, into: &out)
         }
         return finish(browser, out)
+    }
+
+    /// Attaches the updated page after a succeeded action so the AI gets fresh ids without a second read; if the tab
+    /// landed on a page a run's browser won't read (e.g. an error page), keeps the action's reply and notes why.
+    private static func attachPage(_ browser: RunBrowser, into outcome: Outcome) -> Outcome {
+        var out = outcome
+        switch browser.read(find: "") {
+        case .success(let read):
+            fill(read, into: &out)
+        case .failure(let problem):
+            now(browser, into: &out)
+            out.reply["pageNote"] = problem.words
+        }
+        return finish(browser, out)
+    }
+
+    private static func fill(_ read: RunBrowser.Read, into out: inout Outcome) {
+        out.reply["title"] = read.title
+        out.reply["address"] = read.address
+        out.reply["tab"] = read.tabs > 1 ? "\(read.tab) of \(read.tabs)" : read.tab
+        out.reply["page"] = read.text.isEmpty ? "(The page shows nothing Petal can read as text.)" : read.text
+        out.reply["controls"] = read.count
+        if !read.left.isEmpty { out.reply["left"] = read.left }
+        if read.count > 0 { out.reply["note"] = "Ids (b1…) are fresh for this page; use them for click, type, select, check, key, scroll, download, upload and petal_vault." }
     }
 
     /// What happened by itself meanwhile (a message closed, a download refused, a new tab), and every word redacted.
@@ -470,13 +660,13 @@ enum BrowserActs {
         }
     }
 
-    private static func host(_ browser: RunBrowser) -> String {
+    static func host(_ browser: RunBrowser) -> String {
         let url = browser.whereNow()?.address ?? browser.tabList().first(where: \.current)?.tab.url ?? ""
         return URLComponents(string: url)?.host ?? ""
     }
 
     /// A control's name as it was read, for an answer and the history (both redacted before they're kept or told).
-    private static func controlName(_ browser: RunBrowser, _ id: String, _ bound: RunBrowser.Bound?) -> String {
+    static func controlName(_ browser: RunBrowser, _ id: String, _ bound: RunBrowser.Bound?) -> String {
         guard let node = bound?.ref.node ?? (try? browser.ref(id).get())?.ref.node else { return "" }
         guard !node.secure, !node.filled else { return node.secure ? "the password field" : "" }
         return UIMap.truncate([node.text, node.label, node.placeholder, node.hint].map(UIMap.tidy).first { !$0.isEmpty } ?? "", 80)

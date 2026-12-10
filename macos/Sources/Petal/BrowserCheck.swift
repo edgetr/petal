@@ -376,6 +376,15 @@ private final class BrowserChecker {
                 return html("Second page", "<h1>Second page</h1><p>You got here.</p><a href=\"/\">Home</a>")
             case "/file":
                 return ("application/octet-stream", "not for saving", ["Content-Disposition: attachment; filename=\"check.bin\""])
+            case "/upload":
+                return html("Upload", """
+                <h1>Upload</h1>
+                <label for="f">Direct file</label><input id="f" type="file" onchange="document.getElementById('u1').textContent = 'Direct: ' + (this.files[0] ? this.files[0].name : '')">
+                <p id="u1"></p>
+                <input id="hf" type="file" style="display:none" onchange="document.getElementById('u2').textContent = 'Chooser: ' + (this.files[0] ? this.files[0].name : '')">
+                <button id="ub" onclick="document.getElementById('hf').click()">Pick a file</button>
+                <p id="u2"></p>
+                """)
             case "/keys":
                 return html("Keys", "<h1>Keys</h1><form action=\"/two\" method=\"get\"><label for=\"k\">Word</label><input id=\"k\" name=\"k\" onkeydown=\"document.getElementById('log').textContent += ' ' + event.key\"></form><p id=\"log\">Keys:</p>")
             case "/alert":
@@ -595,18 +604,20 @@ private final class BrowserChecker {
         step("click") {
             let pressed = browser("click", ["id": id("button \"Press me\"", in: home)])
             expect(error(pressed).isEmpty && (pressed["done"] as? String)?.contains("Press me") == true, "it pressed (\(pressed))")
-            expect(page(browser("read")).contains("Pressed once."), "the page changed as its button says")
+            expect(page(pressed).contains("Pressed once."), "click returns the updated page directly (\(page(pressed).prefix(120)))")
             let stale = browser("click", ["id": "b999"])
             expect(error(stale).contains("no b999"), "an id that isn't there says so")
-            home = page(browser("read"))
+            home = page(pressed)
             let went = browser("click", ["id": id("link \"Second page\" → 127.0.0.1/two", in: home)])
             expect((went["address"] as? String)?.hasSuffix("/two") == true, "a link goes to its page (\(went["address"] ?? "none"))")
+            expect(page(went).contains("You got here."), "following a link returns the new page with fresh ids")
+            // Navigating without a fresh read (read: false) invalidates old ids as before.
+            let backNoRead = browser("back", ["read": false])
+            expect((backNoRead["address"] as? String) == base() + "/", "back goes back (\(backNoRead["address"] ?? "none"))")
             let old = browser("click", ["id": "b1"])
-            expect(error(old).contains("changed since that read"), "ids from the page before are no use (\(error(old)))")
-            let back = browser("back")
-            expect((back["address"] as? String) == base() + "/", "back goes back (\(back["address"] ?? "none"))")
+            expect(error(old).contains("changed since that read"), "ids from the page before are no use without a fresh read (\(error(old)))")
             home = page(browser("read"))
-            return "a button pressed, a link followed, old ids refused, back"
+            return "a button pressed and a link followed each returned the updated page; old ids refused after un-read navigation"
         }
 
         step("type, select, check") {
@@ -683,6 +694,48 @@ private final class BrowserChecker {
             let picture = browser("picture")
             expect(error(picture) == RunBrowserRules.noPictures, "no pictures yet, said plainly")
             return "a second tab, switched and closed; a tab the page opened; a download refused; a message closed"
+        }
+
+        step("download and upload (approved per use)") {
+            let dlDir = root.appending(path: "downloads").path
+            app.runBrowsers.downloadFolderOverride = dlDir
+            defer { app.runBrowsers.downloadFolderOverride = nil }
+            let openedHome = browser("open", ["address": base() + "/"])
+            let linkID = id("link \"Get the file\"", in: page(openedHome))
+            let beforeCards = cards.count
+            // Don't: nothing clicked, nothing saved.
+            let refusedDL = browser("download", ["id": linkID], answer: [.no])
+            expect(refusedDL["declined"] != nil && cards.count == beforeCards + 1 && cards.last?.kind == "browser-download",
+                   "download asks on its own card and Don't saves nothing (\(refusedDL))")
+            expect(((try? fm.contentsOfDirectory(atPath: dlDir)) ?? []).isEmpty, "nothing saved after Don't")
+            // Allow: saves to approved folder and returns path, never contents.
+            let allowedDL = browser("download", ["id": linkID], answer: [.once])
+            let savedPath = allowedDL["path"] as? String ?? ""
+            expect(error(allowedDL).isEmpty && (allowedDL["downloaded"] as? String) == "check.bin" && savedPath.hasPrefix(dlDir + "/"),
+                   "approved download saved to approved folder (\(allowedDL))")
+            expect(fm.fileExists(atPath: savedPath) && (try? String(contentsOfFile: savedPath, encoding: .utf8)) == "not for saving",
+                   "downloaded file on disk matches")
+            expect(!(answers.last ?? "").contains("not for saving"), "file contents are never returned")
+            // Upload: direct <input type="file"> and intercepted file chooser.
+            let uploadPage = browser("open", ["address": base() + "/upload"])
+            let fileInputID = id("file chooser \"Direct file\"", in: page(uploadPage))
+            let badUpload = browser("upload", ["id": fileInputID, "path": "/etc/hosts"])
+            expect(!error(badUpload).isEmpty, "upload outside home/temp refused before asking (\(badUpload))")
+            let uploadCards = cards.count
+            let refusedUp = browser("upload", ["id": fileInputID, "path": savedPath], answer: [.no])
+            expect(refusedUp["declined"] != nil && cards.count == uploadCards + 1 && cards.last?.kind == "browser-upload" && cards.last?.warn == true,
+                   "upload asks on a warn card and Don't uploads nothing (\(refusedUp))")
+            let directUp = browser("upload", ["id": fileInputID, "path": savedPath], answer: [.once])
+            expect(error(directUp).isEmpty && page(directUp).contains("Direct: check.bin"),
+                   "approved direct upload delivered file and returned updated page (\(directUp))")
+            // Hidden input triggered via button -> Page.fileChooserOpened -> upload without id.
+            let picked = browser("click", ["id": id("button \"Pick a file\"", in: page(directUp))])
+            expect((picked["happened"] as? [String])?.contains { $0.contains("file chooser") } == true,
+                   "clicking upload button captured file chooser (\(picked))")
+            let chooserUp = browser("upload", ["path": savedPath], answer: [.once])
+            expect(error(chooserUp).isEmpty && page(chooserUp).contains("Chooser: check.bin"),
+                   "approved chooser upload delivered file and returned updated page (\(chooserUp))")
+            return "approved download saved into approved folder; direct and chooser uploads asked per use and delivered the file"
         }
 
         step("the vault: a login on its own site, never told") {

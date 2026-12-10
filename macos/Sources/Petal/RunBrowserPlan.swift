@@ -437,13 +437,115 @@ enum RunBrowserRules {
         return key
     }
 
-    // MARK: Downloads
+    // MARK: Downloads and uploads
 
-    /// A run's browser saves nothing to the Mac: every download is refused, and the AI is told which one.
+    /// The one folder approved downloads from a run's browser go into, inside the person's home folder.
+    static let downloadSubfolder = "Downloads/Petal"
+    /// The largest file a run's browser will download or upload (100 MB).
+    static let fileLimit: Int64 = 100 * 1024 * 1024
+
+    /// An unrequested download (during a normal click or load): refused, and the AI is told how to ask for one.
     static func downloadRefused(_ name: String, from address: String) -> String {
         let what = name.isEmpty ? "a file" : "“\(name)”"
         let host = URLComponents(string: address)?.host ?? ""
-        return "The page tried to download \(what)\(host.isEmpty ? "" : " from \(host)"). A run's browser saves nothing to the Mac: it was refused. Tell the person the address if they'd want the file."
+        return "The page tried to download \(what)\(host.isEmpty ? "" : " from \(host)"). Unrequested downloads are refused: call petal_browser with action: download (and the button or link's id) so Petal can ask the person first."
+    }
+
+    /// A safe plain filename from a browser's suggested name: no path parts, no leading dots, no control characters,
+    /// bounded length, never empty.
+    static func safeFilename(_ suggested: String) -> String {
+        let last = suggested.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? ""
+        let cleaned = String(last.unicodeScalars.filter { scalar in
+            guard scalar.value != 0 else { return false }
+            switch scalar.properties.generalCategory {
+            case .control, .lineSeparator, .paragraphSeparator: return false
+            default: return true
+            }
+        }).trimmingCharacters(in: .whitespacesAndNewlines)
+        let noLeadingDots = String(cleaned.drop { $0 == "." || $0.isWhitespace }).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !noLeadingDots.isEmpty else { return "download" }
+        if noLeadingDots.count <= 180 { return noLeadingDots }
+        let ext = (noLeadingDots as NSString).pathExtension
+        if !ext.isEmpty, ext.count <= 16 {
+            let stem = String((noLeadingDots as NSString).deletingPathExtension.prefix(180 - ext.count - 1))
+            return stem.isEmpty ? "download." + ext : stem + "." + ext
+        }
+        return String(noLeadingDots.prefix(180))
+    }
+
+    /// A path inside `folder` for `name` that doesn't overwrite an existing file (`file.p8`, `file (2).p8`, …).
+    static func uniqueDestination(folder: String, name: String, exists: (String) -> Bool) -> String {
+        let first = (folder as NSString).appendingPathComponent(name)
+        if !exists(first) { return first }
+        let ext = (name as NSString).pathExtension
+        let stem = ext.isEmpty ? name : (name as NSString).deletingPathExtension
+        for n in 2...1000 {
+            let candidate = ext.isEmpty ? "\(stem) (\(n))" : "\(stem) (\(n)).\(ext)"
+            let path = (folder as NSString).appendingPathComponent(candidate)
+            if !exists(path) { return path }
+        }
+        let fallback = ext.isEmpty ? "\(stem)-\(UUID().uuidString.prefix(8))" : "\(stem)-\(UUID().uuidString.prefix(8)).\(ext)"
+        return (folder as NSString).appendingPathComponent(fallback)
+    }
+
+    /// Where an approved download goes: `~/Downloads/Petal` (or a check's throwaway folder when `testing`), only
+    /// when every link resolved still lands somewhere Petal may write (`RoutineRules.reaches`) and the folder itself
+    /// isn't a symlink escaping home.
+    static func downloadFolder(home: String, override: String? = nil, testing: Bool = false) -> String? {
+        let candidate = (testing ? override : nil) ?? (home as NSString).appendingPathComponent(downloadSubfolder)
+        guard !RoutineRules.isLink(candidate) else { return nil }
+        let parent = (candidate as NSString).deletingLastPathComponent
+        guard !RoutineRules.isLink(parent) else { return nil }
+        guard let realHome = RoutineRules.real(home), let resolved = RoutineRules.real(candidate),
+              RoutineRules.reaches(resolved, home: realHome, testing: testing) else { return nil }
+        return resolved
+    }
+
+    /// Checked result of a file path an AI asks to upload in a run's browser.
+    enum UploadFile: Equatable {
+        case ok(real: String, display: String, name: String, size: Int64)
+        case refuse(String)
+    }
+
+    /// Checks a file path for `petal_browser` upload: must be an existing regular file whose resolved real path
+    /// (every link followed) sits inside the person's home folder (or cloud storage), never in ~/Library, never a
+    /// hidden file or inside a hidden folder (~/.ssh, ~/.config, .env…), and within `fileLimit`.
+    static func uploadFile(_ raw: String, home: String, testing: Bool = false) -> UploadFile {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains("\0") else { return .refuse("Give the full path of the file to upload.") }
+        let expanded: String
+        if trimmed == "~" {
+            expanded = home
+        } else if trimmed.hasPrefix("~/") {
+            expanded = (home as NSString).appendingPathComponent(String(trimmed.dropFirst(2)))
+        } else if trimmed.hasPrefix("/") {
+            expanded = trimmed
+        } else {
+            return .refuse("Give a full path (starting with / or ~/).")
+        }
+        guard let realHome = RoutineRules.real(home) else { return .refuse("Petal couldn't verify the home folder.") }
+        guard let resolved = realpath(expanded, nil).map({ ptr -> String in defer { free(ptr) }; return String(cString: ptr) }) else {
+            return .refuse("That file doesn't exist (or its link leads nowhere).")
+        }
+        var info = stat()
+        guard stat(resolved, &info) == 0 else { return .refuse("Petal couldn't read that file.") }
+        guard (info.st_mode & S_IFMT) == S_IFREG else { return .refuse("Only a regular file can be uploaded (not a folder or special file).") }
+        let size = Int64(info.st_size)
+        guard size <= fileLimit else { return .refuse("That file is larger than 100 MB, which a run's browser won't upload.") }
+        guard RoutineRules.reaches(resolved, home: realHome, testing: testing) else {
+            return .refuse("A run's browser only uploads files from your home folder (never ~/Library, system folders, or hidden files/folders).")
+        }
+        let name = (resolved as NSString).lastPathComponent
+        guard !name.isEmpty, !name.hasPrefix(".") else { return .refuse("Hidden files can't be uploaded from a run's browser.") }
+        let display = resolved.hasPrefix(realHome + "/") ? "~/" + resolved.dropFirst(realHome.count + 1) : resolved
+        return .ok(real: resolved, display: display, name: name, size: size)
+    }
+
+    static func formatBytes(_ bytes: Int64) -> String {
+        if bytes < 1024 { return "\(bytes) byte\(bytes == 1 ? "" : "s")" }
+        let kb = Double(bytes) / 1024
+        if kb < 1024 { return String(format: "%.1f KB", kb) }
+        return String(format: "%.1f MB", kb / 1024)
     }
 
     // MARK: The clipboard
@@ -814,7 +916,7 @@ struct BrowserOutline {
             out += "link" + named + (to.isEmpty ? "" : " → " + to)
         case "button": out += "button" + named
         case "item": out += (node.type.isEmpty ? "item" : node.type) + named
-        case "file": out += "file chooser" + named + " (choosing a file isn't built)"
+        case "file": out += "file chooser" + named + " (use upload with path)"
         case "field", "area", "editor":
             let what = node.secure ? "password field" : node.kind == "area" ? "text area" : node.kind == "editor" ? "editor"
                 : ["", "text"].contains(node.type) ? "field" : node.type + " field"

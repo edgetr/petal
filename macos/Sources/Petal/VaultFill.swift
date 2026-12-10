@@ -254,7 +254,7 @@ enum VaultReader {
         "org.mozilla.nightly": "43AQ936H96", "com.microsoft.edgemac": "UBF8T346G9", "com.brave.Browser": "KL8N8XSYF4",
         "com.brave.Browser.beta": "KL8N8XSYF4", "company.thebrowser.Browser": "S6N382Y83G", "com.vivaldi.Vivaldi": "4XF3XNRN6Y",
         "com.operasoftware.Opera": "A2P9LX4JPN", "net.imput.helium": "S4Q33XPHB4", "com.t3tools.t3code": "ARK85ZXQ4Z",
-        "at.studio.AsideBrowser": "8CPD4K4TBB", "com.phibrowser.Mac": "87DQ3HMK5G",
+        "at.studio.AsideBrowser": "8CPD4K4TBB", "com.phibrowser.Mac": "87DQ3HMK5G", "com.ardia.browser": "U5L5T3NGVV",
     ]
 
     /// Every browser Petal knows of, trusted or not (Browsers.swift's, the ones above, and a few more people use):
@@ -825,7 +825,7 @@ extension Assist {
                 self.vaultAnswered(answer, kind: kind, place: read, mapped: mapped, places: places, targets: targets, warned: warning,
                                    window: window, caller: caller, token: token, gone: gone, send: send)
             }) { allowed in
-                if !allowed { send(["declined": "The person closed it. Don't ask for it in the chat."]) }
+                if !allowed { send(["declined": self.declined("The person cancelled it. Don't ask for it in the chat.")]) }
             }
         }
         guard let window else { return show([], [], nil) }

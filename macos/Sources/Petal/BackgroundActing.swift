@@ -410,18 +410,42 @@ extension Acting {
 }
 
 /// Electron apps (T3 Code, Slack, VS Code) build their Accessibility tree only once something asks for it, through
-/// `AXManualAccessibility` on the app; Chromium browsers turn theirs on for anything that reads them. Asked once per
-/// process, before Petal reads one of its windows; apps that don't know it ignore it.
+/// `AXManualAccessibility` on the app; Chromium and Gecko browsers (Chrome, Ardia, Arc, Brave, Edge, Helium, Firefox…)
+/// expose web page content (`AXWebArea` children) only once `AXEnhancedUserInterface` is set. Asked once per process,
+/// before Petal reads one of its windows; apps that don't know an attribute ignore it.
 enum AccessibilityTree {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var asked: Set<pid_t> = []
+    nonisolated(unsafe) private static var enhancedAsked: Set<pid_t> = []
 
-    /// True when it was just turned on: the tree takes a moment to fill.
-    nonisolated static func wake(_ pid: pid_t) -> Bool {
-        let first = lock.withLock { asked.insert(pid).inserted }
-        guard first else { return false }
+    /// Known Chromium and Gecko browsers need `AXEnhancedUserInterface` to build their web page accessibility trees;
+    /// Safari builds its tree natively without it.
+    nonisolated static func needsEnhanced(_ bundle: String?) -> Bool {
+        guard let bundle, !bundle.isEmpty else { return false }
+        return VaultReader.known.contains(bundle) && !Browsers.safari.contains(bundle)
+    }
+
+    /// True when manual or enhanced accessibility was just turned on: the tree takes a moment to fill.
+    nonisolated static func wake(_ pid: pid_t, bundle: String? = nil) -> Bool {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
-        return AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success
+        var woke = false
+        if lock.withLock({ asked.insert(pid).inserted }) {
+            if AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success {
+                woke = true
+            }
+        }
+        let id = bundle ?? NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
+        if needsEnhanced(id), wakeEnhanced(pid) { woke = true }
+        return woke
+    }
+
+    /// Turns on `AXEnhancedUserInterface` once per process (for browsers, or any app that exposes an empty
+    /// `AXWebArea`). True when it was just turned on.
+    nonisolated static func wakeEnhanced(_ pid: pid_t) -> Bool {
+        guard lock.withLock({ enhancedAsked.insert(pid).inserted }) else { return false }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        return AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) == .success
     }
 }

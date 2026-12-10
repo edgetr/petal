@@ -1782,7 +1782,10 @@ final class NoteDesk {
         // The keyboard handed back on a fold (Escape) isn't a click away: the other open papers stay open.
         if handingBack { handingBack = false; return }
         keyboardWanted.cancelAll()
-        for (key, face) in faces where face == .open || face == .back { fold(key) }
+        for (key, face) in faces where face == .open || face == .back {
+            if let id = store.paper(key)?.id, helpers.card(id)?.form != nil { continue }
+            fold(key)
+        }
     }
 
     func measured(_ key: String, _ height: CGFloat) {

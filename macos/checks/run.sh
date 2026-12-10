@@ -150,7 +150,7 @@ swiftc -parse-as-library -O -o "$out/rundisplay" Sources/Petal/RunDisplayPlan.sw
 # page reads to an AI (ids, caps, what's hidden, as petal_ui hides it), the vault's decisions fed with what the
 # browser says of a page's frames, and what goes into a page going in as a value, never as code (RunBrowserPlan,
 # RunBrowserScript; no browser is ever started: Petal --browser-check does that, headless).
-swiftc -parse-as-library -O -o "$out/runbrowser" Sources/Petal/RunBrowserPlan.swift Sources/Petal/RunBrowserScript.swift Sources/Petal/Vault.swift Sources/Petal/UIMap.swift checks/RunBrowserCheck.swift
+swiftc -parse-as-library -O -o "$out/runbrowser" Sources/Petal/RunBrowserPlan.swift Sources/Petal/RunBrowserScript.swift Sources/Petal/RoutineRules.swift Sources/Petal/Vault.swift Sources/Petal/UIMap.swift checks/RunBrowserCheck.swift
 "$out/runbrowser"
 # A run's browser is never taken for one of the person's apps: nothing in the sources asks macOS for the running
 # copies of an app by its id, or for every running app, but through the person's own lists (RunApps.swift's

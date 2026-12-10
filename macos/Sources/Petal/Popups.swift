@@ -19,12 +19,17 @@ final class GlassPanel: NSPanel {
         hasShadow = false
         hidesOnDeactivate = false
         becomesKeyOnlyIfNeeded = true
-        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
     }
 
     /// Takes typing (a card asking for a secret), without bringing Petal forward.
     var takesKeys = false
     override var canBecomeKey: Bool { takesKeys }
+
+    /// The Edit menu's keys (⌘C, ⌘V, ⌘X, ⌘A, ⌘Z…) in vault cards and popups that take typing.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        EditMenu.keyEquivalent(event, window: self, viewsHandled: super.performKeyEquivalent(with: event))
+    }
 
     func show<Content: View>(_ content: Content, over slot: CGRect, dock: DockPanel?, gap: CGFloat = 8) {
         hosting.rootView = AnyView(content.environment(PetalApp.shared))
@@ -92,8 +97,11 @@ final class GlassPanel: NSPanel {
         releaseKeys()
     }
 
-    /// Gives typing back to the app in front, if this has it.
+    /// Gives typing back to the app in front, if this has it, and clears the window's field editor so nothing typed
+    /// for one card ever lingers in the next.
     func releaseKeys() {
+        endEditing(for: nil)
+        makeFirstResponder(nil)
         takesKeys = false
         guard isKeyWindow else { return }
         resignKey()
@@ -198,12 +206,13 @@ final class Popups {
             }
             return event
         }
-        // Escape answers the question Don't, and closes an open stack (it never takes the keyboard from the app in
-        // front).
+        // Escape answers a non-form question Don't, and closes an open stack (it never takes the keyboard from the app
+        // in front). A vault form card stays open until the person clicks Cancel or × so clicking or pressing Escape in
+        // another app (e.g. a password manager) never dismisses it by accident.
         keys = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated {
                 guard event.keyCode == 53, let self else { return }
-                self.closeAsk()
+                if PetalApp.shared.assist.pending?.form == nil { self.closeAsk() }
                 if self.kind == "stack" { self.closeAll() }
             }
         }

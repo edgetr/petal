@@ -252,10 +252,12 @@ enum NoteRules {
     static func scriptedWindow(title: String, frame: CGRect, rows: [ScriptedWindow]) -> Int? {
         let there = rows.indices.filter { sameFrame(rows[$0].frame, frame) }
         if there.count == 1 { return there[0] }
-        let named = there.filter { index in
+        let pool = there.isEmpty && !rows.isEmpty && rows.allSatisfy({ $0.frame.isEmpty }) ? Array(rows.indices) : there
+        let named = pool.filter { index in
             [rows[index].name, rows[index].tabTitle].contains { !$0.isEmpty && title.hasPrefix($0) }
         }
-        return named.count == 1 ? named[0] : nil
+        if named.count == 1 { return named[0] }
+        return there.isEmpty && pool.count == 1 && !rows[0].tabTitle.isEmpty && title.contains(rows[0].tabTitle) ? 0 : nil
     }
 
     /// What a tab note's own window shows, from the browser's answer (`front`: that window, its tab as the browser

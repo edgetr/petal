@@ -39,6 +39,7 @@ struct RunBrowserCheck {
         browserChecks()
         addressChecks()
         landedCheck()
+        fileTransferChecks()
         outlineChecks()
         vaultChecks()
         scriptChecks()
@@ -210,6 +211,60 @@ struct RunBrowserCheck {
         expect(R.key("esc")?.key == "Escape" && R.key("down")?.key == "ArrowDown" && R.key("page down")?.key == "PageDown", "the keys a page is driven with")
         expect(R.key("cmd-q") == nil && R.key("a") == nil && R.key("shift-enter") == nil && R.key("") == nil, "and no others")
         expect(R.downloadRefused("report.pdf", from: "https://files.example.com/a/report.pdf").contains("“report.pdf” from files.example.com"), "a refused download is named")
+    }
+
+    // MARK: Downloads and uploads
+
+    static func fileTransferChecks() {
+        typealias R = RunBrowserRules
+        expect(R.safeFilename("AuthKey_ABC.p8") == "AuthKey_ABC.p8", "plain filename kept")
+        expect(R.safeFilename("../../etc/passwd") == "passwd", "path traversal stripped")
+        expect(R.safeFilename("..\\secret\\.env") == "env", "backslash and leading dot stripped")
+        expect(R.safeFilename("...") == "download" && R.safeFilename("") == "download", "empty or dots fallback to download")
+        expect(R.safeFilename("a\u{0}b\nc.txt") == "abc.txt", "control chars removed")
+        expect(R.safeFilename(String(repeating: "a", count: 220) + ".p8").count <= 180, "long filename bounded")
+        expect(R.safeFilename(String(repeating: "a", count: 220) + ".p8").hasSuffix(".p8"), "extension preserved when truncating")
+
+        let existing: Set<String> = ["/dl/key.p8", "/dl/key (2).p8"]
+        expect(R.uniqueDestination(folder: "/dl", name: "fresh.p8", exists: existing.contains) == "/dl/fresh.p8", "unused name kept")
+        expect(R.uniqueDestination(folder: "/dl", name: "key.p8", exists: existing.contains) == "/dl/key (3).p8", "colliding name gets unique suffix")
+        expect(R.formatBytes(1) == "1 byte" && R.formatBytes(257) == "257 bytes" && R.formatBytes(2048) == "2.0 KB", "byte formatting")
+
+        // Upload path validation on a throwaway temp folder.
+        let fm = FileManager.default
+        let tmp = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: "petal-rb-check-\(getpid())")
+        let fakeHome = tmp.appending(path: "home")
+        let docs = fakeHome.appending(path: "Downloads/Petal")
+        let lib = fakeHome.appending(path: "Library")
+        let ssh = fakeHome.appending(path: ".ssh")
+        let outside = tmp.appending(path: "outside.txt")
+        defer { try? fm.removeItem(at: tmp) }
+        try? fm.createDirectory(at: docs, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: lib, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: ssh, withIntermediateDirectories: true)
+        let good = docs.appending(path: "AuthKey.p8")
+        try? Data("key-data".utf8).write(to: good)
+        let dotfile = docs.appending(path: ".env")
+        try? Data("SECRET=1".utf8).write(to: dotfile)
+        let inLib = lib.appending(path: "secret.txt")
+        try? Data("x".utf8).write(to: inLib)
+        let inSSH = ssh.appending(path: "id_ed25519")
+        try? Data("x".utf8).write(to: inSSH)
+        try? Data("x".utf8).write(to: outside)
+        let escapeLink = docs.appending(path: "escape.p8")
+        try? fm.createSymbolicLink(atPath: escapeLink.path, withDestinationPath: outside.path)
+
+        if case .ok(_, let display, let name, let size) = R.uploadFile("~/Downloads/Petal/AuthKey.p8", home: fakeHome.path, testing: false) {
+            expect(name == "AuthKey.p8" && display == "~/Downloads/Petal/AuthKey.p8" && size == 8, "valid home file allowed")
+        } else { expect(false, "valid home file allowed") }
+        if case .refuse = R.uploadFile("Downloads/Petal/AuthKey.p8", home: fakeHome.path, testing: false) { expect(true, "") } else { expect(false, "relative path refused") }
+        if case .refuse = R.uploadFile(docs.path, home: fakeHome.path, testing: false) { expect(true, "") } else { expect(false, "directory refused") }
+        if case .refuse = R.uploadFile(dotfile.path, home: fakeHome.path, testing: false) { expect(true, "") } else { expect(false, "hidden file refused") }
+        if case .refuse = R.uploadFile(inLib.path, home: fakeHome.path, testing: false) { expect(true, "") } else { expect(false, "~/Library file refused") }
+        if case .refuse = R.uploadFile(inSSH.path, home: fakeHome.path, testing: false) { expect(true, "") } else { expect(false, "hidden folder file refused") }
+        if case .refuse = R.uploadFile(outside.path, home: fakeHome.path, testing: false) { expect(true, "") } else { expect(false, "outside home refused") }
+        if case .refuse = R.uploadFile(escapeLink.path, home: fakeHome.path, testing: false) { expect(true, "") } else { expect(false, "symlink escaping home refused") }
+        expect(R.downloadFolder(home: fakeHome.path, testing: false)?.hasSuffix("/Downloads/Petal") == true, "download folder resolves under home")
     }
 
     // MARK: Addresses

@@ -89,7 +89,7 @@ final class Assist {
            let grant = NoteHelp.autoGrant(kind: kind, fullAccess: config.string("claudeAccess") == "full", allowed: config.strings("aiAllowed"), asker: asker) {
             return done(app.paper.helpers.authorized(owner, grant))
         }
-        settle(false)   // one question at a time: a newer one replaces an older one, which is declined
+        settle(false, dismissal: .dismissed)   // one question at a time: a newer one replaces an older one
         formTyped = typed
         keptAlways = keep == nil ? nil : kept
         // Who asks, when it isn't Petal AI: as Petal read it off the socket with this caller's request.
@@ -113,19 +113,33 @@ final class Assist {
             else if !app.claude.isOpen { app.claude.open(asking: nil) }
         }
         // A helper's card waits on its note for as long as it takes (the run holds its place; Stop ends it). Anyone
-        // else's goes after two minutes, told as unanswered, not as a no.
+        // else's goes after two minutes (five minutes for a vault form, since looking up a login takes longer), told
+        // as timed out rather than a refusal.
         if let owner, app.paper.helpers.owns(owner) { return }
-        let work = DispatchWorkItem { [weak self] in self?.settle(false, unanswered: true) }
+        let wait: TimeInterval = form != nil ? 300 : 120
+        let work = DispatchWorkItem { [weak self] in self?.settle(false, dismissal: .timedOut) }
         giveUp = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
     }
 
-    /// The last card closed with nobody answering it (two minutes went by), rather than with Don't.
-    @ObservationIgnored private(set) var unanswered = false
+    /// Why the last card closed without a yes: explicit Cancel/Don't, timed out, or dismissed without an answer.
+    enum Dismissal: Equatable { case declined, timedOut, dismissed }
 
-    /// What the AI is told when its card came back without a yes: `words` for a Don't, or that nobody answered.
+    @ObservationIgnored private(set) var dismissal: Dismissal = .declined
+    /// The last card closed without an explicit Don't/Cancel.
+    var unanswered: Bool { dismissal != .declined }
+
+    /// What the AI is told when its card came back without a yes: `words` for a real Don't/Cancel, or a clear note
+    /// when it timed out or closed without an answer (so the AI can distinguish an accidental dismissal from "no").
     func declined(_ words: String) -> String {
-        unanswered ? "The person hasn't answered yet (the card closed after two minutes). Say in one line what you need, and stop." : words
+        switch dismissal {
+        case .declined:
+            return words
+        case .timedOut:
+            return "The card timed out before the person answered (not a refusal). Ask if they'd like you to reopen it, and stop."
+        case .dismissed:
+            return "The card closed without an answer (it may have been dismissed by accident, not a refusal). Offer to reopen it if they still want to answer."
+        }
     }
 
     @ObservationIgnored private var formTyped: ((VaultForm.Answer) -> Void)?
@@ -152,11 +166,11 @@ final class Assist {
             var allowed = config.strings("aiAllowed")
             if !allowed.contains(pending.kind) { allowed.append(pending.kind); config.set("aiAllowed", allowed) }
         }
-        settle(choice != .no)
+        settle(choice != .no, dismissal: .declined)
     }
 
-    private func settle(_ allowed: Bool, unanswered: Bool = false) {
-        self.unanswered = unanswered
+    private func settle(_ allowed: Bool, dismissal: Dismissal = .declined) {
+        self.dismissal = dismissal
         formTyped = nil
         keptAlways = nil
         giveUp?.cancel()
@@ -196,9 +210,9 @@ final class Assist {
         decline(owner: caller)
     }
 
-    /// The card went away without an answer (×, Escape, another card): that's Don't.
+    /// The card went away without an explicit Don't/Cancel (Escape on a non-form card, dock switch): not a refusal.
     func cardClosed() {
-        if pending != nil { settle(false) }
+        if pending != nil { settle(false, dismissal: .dismissed) }
     }
 
     // MARK: The tools
@@ -829,6 +843,59 @@ final class Assist {
         let name = args["app"] as? String ?? ""
         let target = args["open"] as? String ?? ""
         switch action {
+        case "open_tab":
+            let raw = (args["address"] as? String ?? args["url"] as? String ?? target).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !raw.isEmpty else { return fail("Give an address (https://…) to open in a new tab in the user's browser.") }
+            guard case .web(let url) = RoutineRules.asked(raw) else {
+                return fail("open_tab only opens web addresses (https:// or http://).")
+            }
+            let background = args["background"] as? Bool ?? false
+            // Pick the named browser, else the frontmost app if it's a browser, else macOS's default browser for https.
+            let frontBrowser: (url: URL, bundle: String, name: String)? = {
+                guard name.isEmpty, let front = NSWorkspace.shared.frontmostApplication,
+                      let bundle = front.bundleIdentifier, VaultReader.known.contains(bundle),
+                      let appURL = front.bundleURL else { return nil }
+                return (appURL, bundle, front.localizedName ?? Apps.name(bundle))
+            }()
+            let opener = OpenedOnDisplay()
+            Self.off(live, {
+                let appURL: URL?
+                if !name.isEmpty {
+                    appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.bundleID(name))
+                } else if let frontBrowser {
+                    appURL = frontBrowser.url
+                } else {
+                    appURL = NSWorkspace.shared.urlForApplication(toOpen: url)
+                }
+                guard let appURL else { return }
+                let bundle = Bundle(url: appURL)?.bundleIdentifier ?? ""
+                opener.appURL = appURL
+                opener.bundle = bundle
+                opener.app = Bundle(url: appURL)?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+                    ?? Bundle(url: appURL)?.object(forInfoDictionaryKey: "CFBundleName") as? String
+                    ?? appURL.deletingPathExtension().lastPathComponent
+            }) { [weak self] ran in
+                guard let self, ran, live() else { return }
+                guard let appURL = opener.appURL else {
+                    return fail(name.isEmpty ? "No browser on this Mac can open that address." : "No app called \(name) is installed.")
+                }
+                if self.neverLook(opener.bundle) {
+                    return fail("The user keeps \(opener.app) private: Petal doesn't open tabs in it.")
+                }
+                let bundle = opener.bundle, browserName = opener.app
+                Self.off(live, {
+                    guard live() else { return }
+                    let configuration = NSWorkspace.OpenConfiguration()
+                    configuration.activates = !background
+                    if RunApps.running(bundle: bundle) { configuration.createsNewApplicationInstance = true }
+                    NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: configuration)
+                }) { [weak self] opened in
+                    guard let self, opened else { return }
+                    self.app.displays.handedOver(bundle: bundle)
+                    self.did("Opened \(named: url.host ?? "", else: "a page") in \(named: browserName, else: "the browser")")
+                    send(["opened": url.absoluteString, "app": browserName, "tab": true])
+                }
+            }
         case "open":
             // A run with hidden displays on opens on a display of its own (RunDisplays), unless it says the person's screen.
             let asked = args["on"] as? String
@@ -923,7 +990,7 @@ final class Assist {
                 }
             }
         default:
-            fail("action is open, quit, hide or focus")
+            fail("action is open, open_tab, quit, hide or focus")
         }
     }
 

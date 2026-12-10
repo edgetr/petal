@@ -389,6 +389,32 @@ final class RunBrowser: @unchecked Sendable {
     /// count from right before it, for whoever watches what the page copies on it (RunBrowsers).
     var onPress: (@Sendable (Acting.CopyMark) -> Void)?
 
+    /// A file chooser the page just opened (`Page.fileChooserOpened`), ready for `upload`.
+    struct FileChooser {
+        var session: String
+        var frameId: String
+        var backendNodeId: Int
+        var mode: String
+        var target: String
+        var stamp: Int
+    }
+
+    /// One completed approved download, already moved into the approved folder.
+    struct Downloaded {
+        let path: String
+        let filename: String
+        let size: Int64
+    }
+
+    private struct ActiveDownload {
+        var active = false
+        var started = false
+        var guid = ""
+        var filename = ""
+        var url = ""
+        var state = ""
+    }
+
     private let lock = NSLock()
     private var tabs: [String: Tab] = [:]
     private var numbers = 0
@@ -407,6 +433,8 @@ final class RunBrowser: @unchecked Sendable {
     /// Each frame's origin as the browser's inspector reports it, while one session is being asked.
     private var reported: [String: [String: String]] = [:]
     private var kept: Kept?
+    private var pendingChooser: FileChooser?
+    private var activeDownload = ActiveDownload()
     private var over = false
     private var mine: Set<String> = []
 
@@ -583,6 +611,7 @@ final class RunBrowser: @unchecked Sendable {
                 if current == id {
                     current = tabs.values.max { $0.number < $1.number }?.id
                     stamp += 1
+                    pendingChooser = nil
                 }
                 moves += 1
                 return true
@@ -635,7 +664,10 @@ final class RunBrowser: @unchecked Sendable {
             let page: Bool = lock.withLock {
                 activity = Date()
                 guard top, sessions.values.contains(session) else { return false }
-                if method == "Page.frameNavigated" { stamp += 1 }
+                if method == "Page.frameNavigated" {
+                    stamp += 1
+                    pendingChooser = nil
+                }
                 moves += 1
                 return true
             }
@@ -650,10 +682,42 @@ final class RunBrowser: @unchecked Sendable {
                 lock.withLock { remember("The page showed a message\(said.isEmpty ? "" : ": “\(said)”") (\(accept ? "closed" : "answered Cancel")).") }
             }
         case "Page.fileChooserOpened":
-            lock.withLock { remember("The page asked for a file to upload: choosing a file isn't built in a run's browser, so none was given.") }
+            let frameId = params["frameId"] as? String ?? ""
+            let backendNodeId = (params["backendNodeId"] as? NSNumber)?.intValue ?? 0
+            let mode = params["mode"] as? String ?? "selectSingle"
+            lock.withLock {
+                if let session, backendNodeId > 0, let target = current {
+                    pendingChooser = FileChooser(session: session, frameId: frameId, backendNodeId: backendNodeId, mode: mode, target: target, stamp: stamp)
+                    remember("The page opened a file chooser. Call petal_browser with action: upload and path to choose a file (the person is asked first).")
+                } else {
+                    remember("The page asked for a file to upload, but no file input was available.")
+                }
+            }
         case "Browser.downloadWillBegin":
-            let note = RunBrowserRules.downloadRefused(params["suggestedFilename"] as? String ?? "", from: params["url"] as? String ?? "")
-            lock.withLock { remember(note) }
+            let guid = params["guid"] as? String ?? ""
+            let filename = params["suggestedFilename"] as? String ?? ""
+            let url = params["url"] as? String ?? ""
+            let accepted: Bool = lock.withLock {
+                guard activeDownload.active, !activeDownload.started else { return false }
+                activeDownload.started = true
+                activeDownload.guid = guid
+                activeDownload.filename = filename
+                activeDownload.url = url
+                activeDownload.state = "inProgress"
+                return true
+            }
+            if !accepted {
+                let note = RunBrowserRules.downloadRefused(filename, from: url)
+                lock.withLock { remember(note) }
+            }
+        case "Browser.downloadProgress":
+            let guid = params["guid"] as? String ?? ""
+            let state = params["state"] as? String ?? ""
+            lock.withLock {
+                if activeDownload.active, activeDownload.guid == guid {
+                    activeDownload.state = state
+                }
+            }
         case "Inspector.targetCrashed":
             lock.withLock { remember("The page crashed. reload loads it again.") }
         default: onOther?(method, params, session)
@@ -727,7 +791,10 @@ final class RunBrowser: @unchecked Sendable {
         guard let tab = tab(named: name) else { return Problem("There's no tab \(name). tabs lists them (t1, t2…).") }
         guard attach(tab.id) != nil else { return .closed }
         lock.withLock {
-            if current != tab.id { stamp += 1 }
+            if current != tab.id {
+                stamp += 1
+                pendingChooser = nil
+            }
             current = tab.id
             moves += 1
         }
@@ -1291,6 +1358,193 @@ final class RunBrowser: @unchecked Sendable {
         }
         return nil
     }
+
+    // MARK: Approved downloads and uploads
+
+    /// Where an upload would land (`bound`: a `<input type="file">` from `read`; nil: the file chooser the page
+    /// opened via `Page.fileChooserOpened`), as the browser itself reports it. Refuses isolated/unverified pages.
+    func uploadTarget(bound: Bound?) -> Result<(place: Vault.Place, chooser: FileChooser?), Problem> {
+        guard alive else { return .failure(.closed) }
+        if let bound {
+            guard bound.ref.node.kind == "file" else {
+                return .failure(Problem("That control isn't a file upload field. Click the page's upload button first (which opens a file chooser), or pass a file input's id."))
+            }
+            guard let now = spot(bound) else { return .failure(.stale) }
+            guard now.place.web, !now.place.isolated, !now.place.unverified else {
+                return .failure(Problem("Petal can't verify which site this upload field belongs to, so it won't upload there."))
+            }
+            return .success((now.place, nil))
+        }
+        guard let chooser: FileChooser = lock.withLock({
+            guard let c = pendingChooser, c.target == current, c.stamp == stamp else { return nil }
+            return c
+        }) else {
+            return .failure(Problem("No file chooser is open. Give id of a file input from read, or click the page's upload button first."))
+        }
+        guard let frames = frameList(chooser.session, withOrigins: true), let top = frames.first else { return .failure(.closed) }
+        let frame = frames.first { $0.id == chooser.frameId } ?? top
+        let info = (try? pipe.call("Target.getTargetInfo", ["targetId": chooser.target], timeout: 5).get())?["targetInfo"] as? [String: Any]
+        let place = RunBrowserRules.place(frame: RunBrowserRules.Document(url: frame.url, origin: frame.origin),
+                                          top: RunBrowserRules.Document(url: top.url, origin: top.origin),
+                                          tab: info?["url"] as? String, target: chooser.target, loader: top.loader,
+                                          trusted: verified, bundle: spec.bundle, name: spec.name)
+        guard place.web, !place.isolated, !place.unverified else {
+            return .failure(Problem("Petal can't verify which site opened this file chooser, so it won't upload there."))
+        }
+        return .success((place, chooser))
+    }
+
+    /// Gives `path` (already validated and approved by the person on Petal's card) to `bound` or `chooser`, only
+    /// while the page and frame still match `expectedPlace`. Off the main thread.
+    func upload(bound: Bound?, chooser: FileChooser?, path: String, expectedPlace: Vault.Place, cancel: Acting.Cancel) -> Problem? {
+        guard alive else { return .closed }
+        guard !cancel.stopped else { return Problem(ComputerUse.stoppedText) }
+        if let bound {
+            guard let now = spot(bound) else { return .stale }
+            if Vault.moved(from: expectedPlace, to: now.place, samePage: false) != nil || now.place.isolated || now.place.unverified {
+                return Problem("The page moved on while you were asked; nothing was uploaded.")
+            }
+            // Resolve the exact element in Petal's isolated world to a CDP RemoteObjectId.
+            let expr = "(function(h, g){ var S = globalThis.__petal; if (!S || S.gen !== g) return null; var el = S.els[h]; if (!el || !el.isConnected || el.localName !== 'input' || String(el.getAttribute('type') || '').toLowerCase() !== 'file') return null; return el; })(\(bound.ref.handle), \(bound.frame.generation))"
+            let eval = pipe.call("Runtime.evaluate", ["expression": expr, "contextId": bound.frame.context, "returnByValue": false], session: bound.frame.session, timeout: 10)
+            guard case .success(let res) = eval, let obj = res["result"] as? [String: Any], let objectId = obj["objectId"] as? String else {
+                return .stale
+            }
+            guard !cancel.stopped else { return Problem(ComputerUse.stoppedText) }
+            let set = pipe.call("DOM.setFileInputFiles", ["files": [path], "objectId": objectId], session: bound.frame.session, timeout: 10)
+            _ = pipe.call("Runtime.releaseObject", ["objectId": objectId], session: bound.frame.session, timeout: 3)
+            guard case .success = set else { return Problem("The page didn't accept the file.") }
+        } else if let chooser {
+            let stillThere = lock.withLock {
+                pendingChooser?.backendNodeId == chooser.backendNodeId && current == chooser.target && stamp == chooser.stamp
+            }
+            guard stillThere else { return Problem("The page changed before the file could be chosen; nothing was uploaded.") }
+            guard let frames = frameList(chooser.session, withOrigins: true), let top = frames.first else { return .closed }
+            let frame = frames.first { $0.id == chooser.frameId } ?? top
+            let info = (try? pipe.call("Target.getTargetInfo", ["targetId": chooser.target], timeout: 5).get())?["targetInfo"] as? [String: Any]
+            let nowPlace = RunBrowserRules.place(frame: RunBrowserRules.Document(url: frame.url, origin: frame.origin),
+                                                 top: RunBrowserRules.Document(url: top.url, origin: top.origin),
+                                                 tab: info?["url"] as? String, target: chooser.target, loader: top.loader,
+                                                 trusted: verified, bundle: spec.bundle, name: spec.name)
+            if Vault.moved(from: expectedPlace, to: nowPlace, samePage: false) != nil || nowPlace.isolated || nowPlace.unverified {
+                return Problem("The page moved on while you were asked; nothing was uploaded.")
+            }
+            guard !cancel.stopped else { return Problem(ComputerUse.stoppedText) }
+            let set = pipe.call("DOM.setFileInputFiles", ["files": [path], "backendNodeId": chooser.backendNodeId], session: chooser.session, timeout: 10)
+            guard case .success = set else { return Problem("The page didn't accept the file.") }
+            lock.withLock { pendingChooser = nil }
+        } else {
+            return Problem("No file input or file chooser to upload into.")
+        }
+        usleep(150_000)
+        settle(5, cancel: cancel)
+        return nil
+    }
+
+    /// Triggers one person-approved download (`bound`: click a control; or `address`: navigate to a URL), stages it
+    /// inside this run's profile folder, and moves the completed file into `destinationFolder` with a safe unique name.
+    /// Always switches CDP downloads back to `"deny"` before returning. Off the main thread.
+    func download(bound: Bound?, address: String?, destinationFolder: String, cancel: Acting.Cancel) -> Result<Downloaded?, Problem> {
+        guard alive else { return .failure(.closed) }
+        guard !cancel.stopped else { return .failure(Problem(ComputerUse.stoppedText)) }
+        let fm = FileManager.default
+        let staging = (profile as NSString).appendingPathComponent("dl-" + UUID().uuidString.prefix(8))
+        do {
+            try fm.createDirectory(atPath: staging, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        } catch {
+            return .failure(Problem("Petal couldn't prepare a temporary folder for the download."))
+        }
+        defer {
+            lock.withLock { activeDownload = ActiveDownload() }
+            _ = pipe.call("Browser.setDownloadBehavior", ["behavior": "deny", "eventsEnabled": true], timeout: 5)
+            try? fm.removeItem(atPath: staging)
+        }
+        lock.withLock { activeDownload = ActiveDownload(active: true) }
+        guard case .success = pipe.call("Browser.setDownloadBehavior", ["behavior": "allowAndName", "downloadPath": staging, "eventsEnabled": true], timeout: 10) else {
+            return .failure(Problem("The browser wouldn't allow downloads."))
+        }
+        if let bound {
+            switch act(bound.ref, in: bound.frame, "click", [:], gesture: true) {
+            case .failure(let problem): return .failure(problem)
+            case .success(let answer):
+                if answer["off"] != nil { return .failure(Problem("That control is greyed out: it can't be pressed now.")) }
+            }
+        } else if let address, !address.isEmpty {
+            let session: String
+            switch working() {
+            case .failure(let problem): return .failure(problem)
+            case .success(let at): session = at.session
+            }
+            lock.withLock { activity = Date() }
+            if case .failure(let failure) = pipe.call("Page.navigate", ["url": address], session: session, timeout: 30) {
+                return .failure(failure == .closed ? .closed : Problem("The download didn't start: \(failure.words)"))
+            }
+        } else {
+            return .failure(Problem("Give id (the download button or link from read) or address."))
+        }
+        // Wait up to 4 seconds for the download to begin.
+        let startBy = Date().addingTimeInterval(4)
+        while Date() < startBy {
+            if !alive { return .failure(.closed) }
+            if cancel.stopped { return .failure(Problem(ComputerUse.stoppedText)) }
+            if lock.withLock({ activeDownload.started }) { break }
+            usleep(50_000)
+        }
+        let began = lock.withLock { activeDownload }
+        guard began.started else {
+            settle(3, cancel: cancel)
+            return .success(nil)
+        }
+        // Wait up to 30 seconds for completion.
+        let finishBy = Date().addingTimeInterval(30)
+        while Date() < finishBy {
+            if !alive { return .failure(.closed) }
+            if cancel.stopped {
+                if !began.guid.isEmpty { _ = pipe.call("Browser.cancelDownload", ["guid": began.guid], timeout: 3) }
+                return .failure(Problem(ComputerUse.stoppedText))
+            }
+            let state = lock.withLock { activeDownload.state }
+            if state == "completed" { break }
+            if state == "canceled" { return .failure(Problem("The download was canceled.")) }
+            usleep(50_000)
+        }
+        let final = lock.withLock { activeDownload }
+        guard final.state == "completed" else {
+            if !final.guid.isEmpty { _ = pipe.call("Browser.cancelDownload", ["guid": final.guid], timeout: 3) }
+            return .failure(Problem("The download didn't finish within 30 seconds."))
+        }
+        // Locate the staged file (allowAndName writes it as `guid` inside `staging`).
+        let byGuid = final.guid.isEmpty ? "" : (staging as NSString).appendingPathComponent(final.guid)
+        let staged: String?
+        if !byGuid.isEmpty, fm.fileExists(atPath: byGuid) {
+            staged = byGuid
+        } else {
+            let names = ((try? fm.contentsOfDirectory(atPath: staging)) ?? []).filter { !$0.hasPrefix(".") && !$0.hasSuffix(".crdownload") }
+            staged = names.count == 1 ? (staging as NSString).appendingPathComponent(names[0]) : nil
+        }
+        guard let staged else { return .failure(Problem("The downloaded file wasn't found after it finished.")) }
+        var info = stat()
+        guard lstat(staged, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
+            return .failure(Problem("The download wasn't a regular file, so it wasn't saved."))
+        }
+        let size = Int64(info.st_size)
+        guard size <= RunBrowserRules.fileLimit else {
+            return .failure(Problem("The download was larger than 100 MB, so it wasn't saved."))
+        }
+        do {
+            try fm.createDirectory(atPath: destinationFolder, withIntermediateDirectories: true)
+        } catch {
+            return .failure(Problem("Petal couldn't create \(destinationFolder) for the download."))
+        }
+        let safeName = RunBrowserRules.safeFilename(final.filename)
+        let dest = RunBrowserRules.uniqueDestination(folder: destinationFolder, name: safeName, exists: { fm.fileExists(atPath: $0) })
+        do {
+            try fm.moveItem(atPath: staged, toPath: dest)
+        } catch {
+            return .failure(Problem("Petal couldn't save the downloaded file into \(destinationFolder)."))
+        }
+        return .success(Downloaded(path: dest, filename: (dest as NSString).lastPathComponent, size: size))
+    }
 }
 
 extension RunBrowser {
@@ -1343,6 +1597,8 @@ final class RunBrowsers {
     /// clicked: a check gives both, so it never reads or changes the person's clipboard.
     var clipboard: NSPasteboard = .general
     var copyHands: (@Sendable () -> Bool)?
+    /// Where approved downloads land in a check (nil: the person's `~/Downloads/Petal`).
+    var downloadFolderOverride: String?
     /// The watches under way.
     private(set) var copyWatches = 0
     private var watching: NSObjectProtocol?

@@ -18,7 +18,7 @@ final class Browsers {
         "com.google.Chrome.dev": "Chrome Dev", "com.google.Chrome.canary": "Chrome Canary", "company.thebrowser.Browser": "Arc",
         "com.brave.Browser": "Brave", "com.brave.Browser.beta": "Brave Beta", "com.microsoft.edgemac": "Edge",
         "com.vivaldi.Vivaldi": "Vivaldi", "com.operasoftware.Opera": "Opera", "org.chromium.Chromium": "Chromium",
-        "at.studio.AsideBrowser": "Aside",
+        "at.studio.AsideBrowser": "Aside", "com.ardia.browser": "Ardia",
     ]
     nonisolated static let safari: Set<String> = ["com.apple.Safari", "com.apple.SafariTechnologyPreview"]
     nonisolated static let gecko: Set<String> = ["org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly", "app.zen-browser.zen"]
@@ -191,7 +191,10 @@ final class Browsers {
             tell application id "\(id)"
             repeat with w in windows
             try
+            set b to {0, 0, 0, 0}
+            try
             set b to bounds of w
+            end try
             set t to \(tab) of w
             set i to ""
             set n to ""
@@ -359,7 +362,10 @@ final class Browsers {
             tell application id "\(bundleID)"
             repeat with w in windows
             try
+            set b to {0, 0, 0, 0}
+            try
             set b to bounds of w
+            end try
             set t to \(chromium ? "active tab" : "current tab") of w
             set u to ""
             set n to ""

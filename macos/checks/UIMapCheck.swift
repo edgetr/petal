@@ -179,6 +179,15 @@ struct UIMapCheck {
         let tight = UIMap.select([node("AXButton", "Off", order: 0, enabled: false), node("AXButton", "On", at: 40, order: 1)], window: window, cap: 1)
         expect(tight.shown.map(\.title) == ["On"], "enabled beats greyed out", "\(tight.shown.map(\.title))")
 
+        // Visible web page controls beat browser toolbar/sidebar chrome when capped.
+        var browserNodes: [UINode] = []
+        for i in 0..<10 { browserNodes.append(node("AXButton", "Tab \(i)", at: CGFloat(i) * 20, order: i)) }
+        var pageButton = node("AXButton", "Submit", at: 200, order: 10)
+        pageButton.web = true
+        browserNodes.append(pageButton)
+        let webFirst = UIMap.select(browserNodes, window: window, cap: 3)
+        expect(webFirst.shown.contains(where: { $0.title == "Submit" }), "visible web control kept over toolbar chrome when capped", "\(webFirst.shown.map(\.title))")
+
         // Hidden inside a scroll area's clip.
         let clipped = node("AXButton", "Below", at: 400, order: 0, clip: CGRect(x: 0, y: 0, width: 800, height: 300))
         expect(!UIMap.isVisible(clipped, window: window), "outside its scroll area is hidden")

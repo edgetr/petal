@@ -66,6 +66,8 @@ enum Sensitive {
     /// Every part of `window` that may show a secret within `visible` (the picture's part of the screen), read
     /// before `deadline`. What lies wholly outside the picture isn't walked into.
     static func scan(window: AXUIElement, pid: pid_t, visible: CGRect, deadline: Date) -> Scan {
+        let woke = AccessibilityTree.wake(pid)
+        if woke, Date() < deadline { usleep(350_000) }
         let names = attributes as CFArray
         let around = visible.insetBy(dx: -40, dy: -40)
         var scan = Scan()
@@ -148,10 +150,21 @@ enum Sensitive {
             // A list's rows showing (what's scrolled away isn't in the picture), else every child. Children that
             // couldn't be read, or that lie deeper than the scan goes, leave the window not read whole.
             let names = Reader.listRoles.contains(role) ? ["AXVisibleRows", "AXVisibleChildren", kAXChildrenAttribute] : [kAXChildrenAttribute]
-            let (read, children) = Self.children(element, names)
+            var (read, children) = Self.children(element, names)
             guard UIMap.covered(read, depth: depth, maxDepth: Self.maxDepth) else { scan.complete = false; return scan }
-            // A page that shows nothing of itself to Accessibility can't be checked.
-            if role == "AXWebArea", children.isEmpty, frame.width > 40, frame.height > 40 { scan.complete = false; return scan }
+            // A page that shows nothing of itself to Accessibility yet: wake `AXEnhancedUserInterface` and wait briefly
+            // before refusing the picture.
+            if role == "AXWebArea", children.isEmpty, frame.width > 40, frame.height > 40 {
+                let turnedOn = AccessibilityTree.wakeEnhanced(pid)
+                if turnedOn || woke {
+                    for _ in 0..<4 where children.isEmpty && Date() < deadline {
+                        usleep(100_000)
+                        (read, children) = Self.children(element, names)
+                        guard UIMap.covered(read, depth: depth, maxDepth: Self.maxDepth) else { scan.complete = false; return scan }
+                    }
+                }
+                if children.isEmpty { scan.complete = false; return scan }
+            }
             for (index, child) in children.enumerated().reversed() { stack.append((child, depth + 1, me, index)) }
         }
         // A secret only the pieces show together: every piece of it is covered.

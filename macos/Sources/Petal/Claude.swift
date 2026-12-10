@@ -865,6 +865,11 @@ final class InputPanel: NSPanel {
 
     override func resignKey() {
         super.resignKey()
+        // Keep the panel open while a vault form card is shown in it: clicking another app (e.g. a password manager)
+        // to copy a login must not close the card until the person clicks Cancel or submits.
+        if let pending = PetalApp.shared.assist.pending, pending.form != nil, PetalApp.shared.assist.showsInChat(pending) {
+            return
+        }
         close()
     }
 

@@ -142,7 +142,11 @@ enum UIMap {
             if node.frame != .zero, !name(node).isEmpty, !seen.insert(key).inserted { continue }
             picked.append((node, isVisible(node, window: window)))
         }
-        func rank(_ item: (node: UINode, visible: Bool)) -> Int { (item.visible ? 0 : 2) + (item.node.enabled ? 0 : 1) }
+        // Visible before offscreen, enabled before greyed out, web page controls before browser toolbar/sidebar chrome
+        // so a big tab strip never crowds out the page itself.
+        func rank(_ item: (node: UINode, visible: Bool)) -> Int {
+            (item.visible ? 0 : 4) + (item.node.enabled ? 0 : 2) + (item.node.web ? 0 : 1)
+        }
         let kept = picked.enumerated().sorted { a, b in
             rank(a.element) != rank(b.element) ? rank(a.element) < rank(b.element) : a.offset < b.offset
         }.prefix(max(0, cap)).map(\.element)
