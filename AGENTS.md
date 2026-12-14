@@ -25,7 +25,7 @@ The owner, the repository, status, business model, and what Petal does, part by 
 | Petal AI using apps, a run's display or a run's browser: `ComputerUse.swift`, `Background*.swift`, `ActingCancel.swift`, `RunActions.swift`, `UIMap.swift`, `RunDisplay*.swift`, `Screens.swift`, `RunApps.swift`, `RunBrowser*.swift`, `DisplayCheck.swift`, `BrowserCheck.swift` | `docs/agents/app-computer-use.md`, and `docs/agents/app-vault.md` for anything that fills or hides a secret |
 | Petal Notes, helpers in notes or Petal's viewer: `Note*.swift`, `PaperNotes.swift`, `NotesWindow.swift`, `NotesBench.swift`, `NotesDeskCheck.swift`, `HelpersCheck.swift`, `Viewer*.swift` | `docs/agents/app-notes.md`, then the part of `docs/petal-notes.md` you're changing |
 | how anything in the app looks or is worded (a view, a card, a settings row, `Scale.swift`, colors, glass) | `docs/agents/design.md` (The app) |
-| `site/`, `brand/site-views.py`, `brand/og.html`, `brand/og.sh`, the promotional video, `site/vercel.json` | `docs/agents/design.md` (Marketing site) |
+| `site/`, `brand/site-views.py`, `brand/og.html`, `brand/og.sh`, `brand/dmg.html`, `brand/dmg.sh`, the promotional video, `site/vercel.json` | `docs/agents/design.md` (Marketing site) |
 | a check, a bench or a snapshot (`macos/checks/`, `macos/bench/`, `Bench*.swift`, any `Petal --…-check`), or proving that a change works | `docs/agents/verification.md` |
 | `AGENTS.md`, `CLAUDE.md` or `docs/agents/` | `docs/agents/documentation.md`, and Documentation rules, below |
 

@@ -45,8 +45,8 @@ Without Claude Code or Codex, everything that isn't AI still works.
 
 ## Install
 
-Download **Petal for Mac** from [petal.codes](https://petal.codes), unzip it, move `Petal.app` to
-Applications and open it.
+Download **Petal for Mac** from [petal.codes](https://petal.codes), open the disk image, drag
+`Petal.app` to Applications and open it.
 
 Or install from Terminal:
 
@@ -115,8 +115,8 @@ Swift Package Manager, no dependencies. `AGENTS.md` and `docs/agents/` describe 
 
 Bump `macos/VERSION`, point `/download/mac` in `site/vercel.json` at the new version, write
 `macos/notes/<version>.md` (it becomes What's New), commit, then tag `macos-v<version>` and push.
-The release workflow builds `Petal-<version>-macos.zip` and `latest-macos.json`, which every
-installed Petal checks for updates.
+The release workflow builds `Petal-<version>-macos.dmg`, `Petal-<version>-macos.zip` and
+`latest-macos.json`, which every installed Petal checks for updates.
 
 ## Troubleshooting
 

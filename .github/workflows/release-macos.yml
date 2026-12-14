@@ -1,5 +1,6 @@
 # Push a tag like macos-v2.0.2 (matching macos/VERSION) to publish Petal.
-# Builds Petal.app, zips it, writes latest-macos.json (what Petal's updater and get.sh read), and creates the GitHub
+# Builds Petal.app, packages Petal-<version>-macos.dmg (what petal.codes/download/mac serves) and
+# Petal-<version>-macos.zip + latest-macos.json (what Petal's updater and get.sh read), and creates the GitHub
 # Release with macos/notes/<version>.md as its text, marked as the latest. Then it deletes every release older than
 # the newest three (their git tags stay). Uses only the workflow's own GITHUB_TOKEN.
 #
@@ -28,8 +29,8 @@ jobs:
           v="${GITHUB_REF_NAME#macos-v}"
           m="$(cat macos/VERSION)"
           [ "$v" = "$m" ] || { echo "Tag $v doesn't match macos/VERSION $m"; exit 1; }
-          # The site's Download for Mac button (/download/mac) must point at this release.
-          grep -q "macos-v$v/Petal-$v-macos.zip" site/vercel.json || { echo "site/vercel.json's /download/mac doesn't point at $v"; exit 1; }
+          # The site's Download for Mac button (/download/mac) must point at this release's disk image.
+          grep -q "macos-v$v/Petal-$v-macos.dmg" site/vercel.json || { echo "site/vercel.json's /download/mac doesn't point at $v"; exit 1; }
 
       # Releases are signed with Edgetr's Apple Developer ID Application certificate stored in MACOS_SIGNING_P12
       # (base64 .p12, password in MACOS_SIGNING_PASSWORD), with hardened runtime and secure timestamp, then notarized
@@ -129,6 +130,48 @@ jobs:
           }
           JSON
           cat dist/latest-macos.json
+          macos/dmg.sh "dist/Petal-$v-macos.dmg"
+
+      # Notarize and staple the signed disk image itself so browser downloads mount and open cleanly offline.
+      - name: Notarize and staple DMG
+        if: env.IS_DEVELOPER_ID == '1'
+        env:
+          NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          v="${GITHUB_REF_NAME#macos-v}"
+          dmg="dist/Petal-$v-macos.dmg"
+          if [ "$HAS_NOTARY_KEY" = "true" ]; then
+            key_file="$RUNNER_TEMP/AuthKey-dmg.p8"
+            if printf '%s' "$NOTARY_KEY" | grep -q 'BEGIN PRIVATE KEY'; then
+              printf '%s\n' "$NOTARY_KEY" > "$key_file"
+            else
+              printf '%s' "$NOTARY_KEY" | base64 --decode > "$key_file"
+            fi
+            chmod 600 "$key_file"
+            trap 'rm -f "$key_file"' EXIT
+            xcrun notarytool submit "$dmg" \
+              --key "$key_file" \
+              --key-id "$NOTARY_KEY_ID" \
+              --issuer "$NOTARY_ISSUER_ID" \
+              --wait
+          elif [ "$HAS_NOTARY_APPLE_ID" = "true" ]; then
+            xcrun notarytool submit "$dmg" \
+              --apple-id "$APPLE_ID" \
+              --team-id "$APPLE_TEAM_ID" \
+              --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+              --wait
+          else
+            echo "Developer ID signing is active, but no Apple notarization secrets are configured." >&2
+            exit 1
+          fi
+          xcrun stapler staple "$dmg"
+          xcrun stapler validate "$dmg"
+          spctl --assess --type open --context context:primary-signature --verbose "$dmg"
 
       - name: Publish
         env:
@@ -137,7 +180,7 @@ jobs:
           v="${GITHUB_REF_NAME#macos-v}"
           # The release's text is What's New in the app: macos/notes/<version>.md when there is one.
           if [ -f "macos/notes/$v.md" ]; then notes=(--notes-file "macos/notes/$v.md"); else notes=(--generate-notes); fi
-          gh release create "$GITHUB_REF_NAME" "dist/Petal-$v-macos.zip" dist/latest-macos.json \
+          gh release create "$GITHUB_REF_NAME" "dist/Petal-$v-macos.dmg" "dist/Petal-$v-macos.zip" dist/latest-macos.json \
             --title "Petal for macOS $v" "${notes[@]}" --latest
 
       # Only the newest three releases are kept, by creation date. A deleted release's git tag stays: `petal personal`
