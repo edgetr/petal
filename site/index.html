@@ -1,351 +1,335 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#d9367f" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#3a1428" media="(prefers-color-scheme: dark)">
-  <title>Petal: sticky notes that can do things</title>
-  <meta name="description" content="Stick a note to anything on your Mac, write @Petal, and your own Claude Code or Codex gets it done. With a vault and a dock. Free and open source, for macOS 26 or later.">
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Petal">
-  <meta property="og:title" content="Petal: sticky notes that can do things">
-  <meta property="og:description" content="Stick a note to anything on your Mac, write @Petal, and your own Claude Code or Codex gets it done. With a vault and a dock. Free and open source.">
-  <meta property="og:url" content="https://petal.codes">
-  <meta property="og:image" content="https://petal.codes/og.png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Petal: sticky notes that can do things. Three paper notes, one of them at work.">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Petal: sticky notes that can do things">
-  <meta name="twitter:description" content="Stick a note to anything on your Mac, write @Petal, and your own Claude Code or Codex gets it done. With a vault and a dock. Free and open source.">
-  <meta name="twitter:image" content="https://petal.codes/og.png">
-  <link rel="canonical" href="https://petal.codes">
-  <link rel="icon" href="/favicon.ico" sizes="48x48">
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="preload" href="/fonts/Geist-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/styles.css">
-  <script src="/theme.js"></script>
-  <script src="/site.js" defer></script>
-</head>
-<body>
-  <a class="skip" href="#main">Skip to content</a>
-
-  <!-- Persistent top-right utility pill: Docs, GitHub and light/dark appearance stay accessible while scrolling. -->
-  <nav class="util" aria-label="Links and appearance">
-    <a class="util-link" href="/docs">Docs</a>
-    <a class="util-link" href="https://github.com/edgetr/petal">GitHub</a>
-    <button class="theme-toggle" type="button" data-toggle-theme aria-pressed="false" aria-label="Switch to dark appearance"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/></svg></button>
-  </nav>
-
-  <!-- The page's navigation is a dock. Each tile is a part of Petal, in the color of its part of the page, with a
-       compact visible label and a dot under the active part, as under a running app. -->
-  <nav class="dock" aria-label="Petal's parts">
-    <a class="dock-item dock-home" href="#top"><span class="dock-icon"><img src="/icon.svg" width="38" height="38" alt=""></span><span class="dock-label">Top</span></a>
-    <span class="dock-rule dock-home-rule" aria-hidden="true"></span>
-    <a class="dock-item" href="#notes"><span class="dock-icon tile t-orange"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h12v9l-4.5 5H6zM18 14h-4.5v5"/></svg></span><span class="dock-label">Notes</span></a>
-    <a class="dock-item" href="#ai"><span class="dock-icon tile t-blue"><svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5v15.2l4.1-3.8 2.2 5.5 2.8-1.2-2.2-5.2 4.9.2z"/></svg></span><span class="dock-label"><span class="dock-long">Petal </span>AI</span></a>
-    <a class="dock-item" href="#vault"><span class="dock-icon tile t-purple"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="15.5" r="3.5"/><path d="M11 13l7.5-7.5M15.5 8.5l2.5 2.5"/></svg></span><span class="dock-label">Vault</span></a>
-    <a class="dock-item" href="#dock"><span class="dock-icon tile t-pink"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="12.5" width="17" height="6.5" rx="3.25"/><path class="dots" d="M7.8 15.75h.01M12 15.75h.01M16.2 15.75h.01"/></svg></span><span class="dock-label">Dock</span></a>
-    <a class="dock-item dock-faq" href="#answers"><span class="dock-icon tile t-paper"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9.2a2.9 2.9 0 1 1 4.5 2.4c-1 .7-1.7 1.3-1.7 2.5"/><path class="dots" d="M12 17.6h.01"/></svg></span><span class="dock-label">FAQ</span></a>
-    <a class="dock-item" href="/docs"><span class="dock-icon tile t-green"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5h7.5L18 9v10H6.5zM14 5v4h4M9.5 12h5M9.5 15h4"/></svg></span><span class="dock-label">Docs</span></a>
-    <span class="dock-rule" aria-hidden="true"></span>
-    <a class="dock-get" href="/download/mac">Download</a>
-  </nav>
-
-  <main id="main">
-    <section class="field pink hero" id="top" aria-labelledby="hero-title">
-      <div class="in">
-        <div class="top">
-          <a class="brand" href="/"><img src="/icon.svg" width="44" height="44" alt="">Petal</a>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Petal — Sticky notes that do things, for Mac</title>
+    <meta
+      name="description"
+      content="Stick a note to any sentence, chat, or PDF on your Mac. Write @Petal to ask your own Claude Code or Codex for help. Free and open source."
+    />
+    <link rel="icon" href="assets/icon.svg" />
+    <link
+      rel="preload"
+      href="assets/InstrumentSerif-Regular.ttf"
+      as="font"
+      type="font/ttf"
+      crossorigin
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script src="theme.js"></script>
+    <script defer src="landing.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="mac" viewBox="0 0 24 24">
+        <path
+          d="M17.6.5c.14 1.37-.47 2.8-1.35 3.84-1.01 1.19-2.32 1.86-3.7 1.77-.22-1.42.59-2.91 1.39-3.8C14.89 1.21 16.41.58 17.6.5ZM22 17c-.34 1-1.07 2.61-1.99 3.94-1.09 1.57-2.2 2.72-3.89 2.38-1.5-.34-2.34-1.39-4.93-.5-1.73.63-2.95 1.18-4.56-.54-3.64-3.85-5.14-10-2.91-13.45 1.51-2.37 4.21-3.34 6.81-2.28 1.86.78 1.76.86 3.82.05 2.28-.89 5.28-.82 7.08 1.91-3.68 2.37-3.37 6.8.57 8.49Z"
+        />
+      </symbol>
+      <symbol id="git" viewBox="0 0 24 24">
+        <path
+          d="M12 .5C5.4.5 0 5.9 0 12.5c0 5.3 3.44 9.8 8.2 11.38.6.11.82-.26.82-.58v-2.27c-3.34.72-4.04-1.42-4.04-1.42-.55-1.38-1.34-1.75-1.34-1.75-1.09-.75.09-.73.09-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.94 0-1.31.47-2.38 1.24-3.22-.13-.31-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.29-1.23 3.29-1.23.66 1.66.25 2.87.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.62-2.81 5.63-5.48 5.93.43.37.81 1.1.81 2.22v3.33c0 .32.22.7.83.58A12 12 0 0 0 24 12.5C24 5.9 18.63.5 12 .5Z"
+        />
+      </symbol>
+      <symbol id="arrow" viewBox="0 0 20 20">
+        <path
+          d="M3 17 17 3M5 3h12v12"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          fill="none"
+        />
+      </symbol>
+      <symbol id="play" viewBox="0 0 24 24">
+        <path d="M7 5q0-3 2.6-1.5l12 7q2.5 1.5 0 3l-12 7Q7 22 7 19Z" />
+      </symbol>
+    </svg>
+    <main id="main">
+      <section class="garden" id="top" aria-labelledby="headline">
+        <header>
+          <a class="brand" href="#top"><img alt="" src="assets/mark.svg" />Petal</a>
+          <nav aria-label="Main">
+            <a href="#notes">Notes</a><a href="#ai">Petal AI</a><a href="#customize">Dock</a
+            ><a href="https://petal.codes/docs"
+              >Docs <svg><use href="#arrow" /></svg
+            ></a>
+          </nav>
+          <div class="utilities">
+            <a class="github" href="https://github.com/edgetr/petal"
+              ><svg><use href="#git" /></svg>GitHub</a
+            >
+            <button id="theme" aria-label="Switch to dark mode">
+              <svg viewBox="0 0 24 24" class="moon">
+                <path d="M21 14A9.9 9.9 0 0 1 10.2 3 9.38 9.38 0 1 0 21 14Z" />
+              </svg>
+              <svg viewBox="0 0 24 24" class="sun">
+                <circle cx="12" cy="12" r="4" />
+                <path
+                  d="M12 2v2M12 20v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"
+                />
+              </svg>
+            </button>
+          </div>
+        </header>
+        <div class="intro">
+          <h1 id="headline">
+            Sticky notes<br />
+            <em>that do things.</em>
+          </h1>
+          <p>
+            Stick a note to a page, chat or PDF on your Mac. Write @Petal to hand it to Claude Code or
+            Codex, all from one dock.
+          </p>
+          <div class="actions">
+            <a class="download" href="https://petal.codes/download/mac"
+              ><svg><use href="#mac" /></svg>Download for Mac</a
+            >
+            <a id="watch" href="petal-promo.mp4"
+              ><svg><use href="#play" /></svg>Watch the 40s film</a
+            >
+          </div>
+          <span class="meta">Free &amp; open source <b>·</b> No Petal account</span>
         </div>
-        <div class="hero-grid">
-          <div>
-            <h1 id="hero-title">Sticky notes<br>that can<br>do things</h1>
-            <ul class="four">
-              <li><a class="q-orange" href="#notes">Notes</a></li>
-              <li><a class="q-blue" href="#ai">Petal AI</a></li>
-              <li><a class="q-purple" href="#vault">A vault</a></li>
-              <li><a class="q-dock" href="#dock">A dock</a></li>
-            </ul>
-            <div class="get">
-              <a class="button" href="/download/mac">Download for Mac</a>
-              <div class="cmd"><span class="cmd-label">Terminal</span><code>curl -fsSL https://petal.codes/install.sh | bash</code><button type="button" data-copy hidden>Copy</button></div>
+        <!-- An interactive illustration with Petal's dock controls and sample apps. No system interaction. -->
+        <div id="dock" class="playground">
+          <div class="hint">
+            Click around the dock
+            <svg viewBox="0 0 53 32" aria-hidden="true">
+              <path
+                d="M2 4Q36 2 46 28M31 22l15 6 4-16"
+                fill="none"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="1.9"
+              />
+            </svg>
+          </div>
+          <div class="dock" role="group" aria-label="Explore a sample Petal dock">
+            <button aria-label="Finder" data-demo="finder">
+              <img src="assets/dock-finder.webp" alt="" />
+            </button>
+            <button aria-label="Browser" data-demo="browser">
+              <svg viewBox="0 0 64 64" class="compass">
+                <circle cx="32" cy="32" r="27" fill="#0f87fa" />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r="24"
+                  stroke-dasharray="1 3.19"
+                  stroke-width="4"
+                  fill="none"
+                  stroke="#fff"
+                />
+                <path d="M51 13 36 36 13 51 28 28Z" fill="#fff" />
+                <path d="M51 13 36 36 28 28Z" fill="#fd4436" />
+              </svg>
+            </button>
+            <button aria-label="Mail" data-demo="mail">
+              <svg viewBox="0 0 64 64" class="mail">
+                <rect x="10" y="16" rx="4" width="44" height="32" fill="white" />
+                <path
+                  d="M9 17 32 35 55 17M9 47 27 31M55 47 37 31"
+                  fill="none"
+                  stroke="#249bff"
+                  stroke-width="1.8"
+                />
+              </svg>
+            </button>
+            <button aria-label="Calendar, JUN 24" data-demo="calendar">
+              <span class="calendar"><b>JUN</b> 24</span>
+            </button>
+            <button aria-label="Music" data-demo="music">
+              <svg viewBox="0 0 64 64" class="music">
+                <path
+                  d="M23 19Q23 16 26 15L46 11Q49 10 49 13V42C49 52 34 52 34 45S44 39 45 37V22L27 26V46C27 56 12 57 12 50S23 43 23 41Z"
+                  fill="white"
+                />
+              </svg>
+            </button>
+            <i></i>
+            <button aria-label="Petal Notes" data-demo="notes">
+              <img src="assets/dock-pad.webp" alt="" />
+            </button>
+            <button aria-label="Petal AI" data-demo="ai">
+              <img src="assets/dock-ai.webp" alt="" />
+            </button>
+            <i></i>
+            <button aria-label="Trash" data-demo="trash">
+              <img src="assets/dock-trash.webp" alt="" />
+            </button>
+          </div>
+          <div class="pop" hidden>
+            <button class="close" aria-label="Dismiss preview">×</button>
+            <div aria-live="polite">
+              <img hidden alt="" class="example" />
+              <h3></h3>
+              <p></p>
             </div>
-            <p class="small">Free, open source, no account. macOS 26 or later.</p>
-            <p class="small" data-not-mac>Petal runs on the Mac. Open petal.codes on yours to download it.</p>
-          </div>
-          <div class="cluster">
-            <img class="c-outline" src="/views/hero-outline.webp" width="960" height="938" alt="A Petal note stuck to a web page and a Keynote file: “Talk outline”, with a link, a picture and a checklist.">
-            <img class="c-alex" src="/views/hero-alex.webp" width="510" height="510" alt="A note stuck to a person, Alex: “Size M. Blue, never orange. Birthday in May.”">
-            <img class="c-working" src="/views/helper-working.webp" width="960" height="404" fetchpriority="high" alt="A note at work: “Which of these three venues has step-free access? @Petal check this page and the other two.” Under it: Petal, reading, with Pause and Stop.">
           </div>
         </div>
-      </div>
-    </section>
-
-    <section class="field ink" id="film" aria-labelledby="film-title">
-      <div class="in">
-        <h2 id="film-title">Watch it in 40 seconds</h2>
-        <div class="film reveal">
-          <video controls playsinline preload="none" poster="/petal-promo-poster.jpg" width="1920" height="1080">
-            <source src="/petal-promo.mp4" type="video/mp4">
-            <a href="/petal-promo.mp4">Download the video</a>
-          </video>
-          <button class="play" type="button" data-play aria-label="Play the video, with sound" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z"/></svg></button>
-        </div>
-      </div>
-    </section>
-
-    <section class="field orange" id="notes" aria-labelledby="at-title">
-      <div class="in">
-        <h2 id="at-title">Write @Petal and it&#39;s done</h2>
-        <div class="pair">
-          <div class="pair-col">
-            <h3>Everyday</h3>
-            <img class="view reveal" src="/views/helper-ink.webp" width="960" height="784" decoding="async" alt="A note that says “@Petal bring this back Friday with Slides”. Under it, in ink: “This note and Slides will be in front of you Friday 9:00.”">
-            <img class="view reveal" src="/views/helper-watcher.webp" width="860" height="299" decoding="async" alt="A note on a lamp's page: “@Petal check this every morning, tell me under $100”. It shows today's price, $118.">
-            <img class="view reveal" src="/views/helper-task.webp" width="860" height="548" decoding="async" alt="A note put away with its two tabs, a receipt and a mail, and what was still open: “Next: reply to the shop.”">
-          </div>
-          <div class="pair-col">
-            <h3>Engineering</h3>
-            <img class="view reveal" src="/views/helper-code-front.webp" width="900" height="779" decoding="async" alt="A note on a pull request: “@Petal fix the date picker and open a PR. Done means the tests pass. Have Codex look for holes.” Claude Code answers that it opened a PR and the tests pass; Codex has one objection.">
-            <img class="view reveal" src="/views/helper-code-back.webp" width="900" height="818" decoding="async" alt="The back of that note: a new worktree of ~/garden, the fix, the tests passing, the PR pushed, and a stamp for each thing you allowed.">
+      </section>
+      <section class="spread" id="notes">
+        <div class="copy">
+          <span class="label"><img src="assets/dock-pad.webp" alt="" />Petal Notes</span>
+          <h2>
+            Right where<br />
+            you <em>left it.</em>
+          </h2>
+          <p>
+            Drag a note from the dock onto a sentence, a chat or a document. Close the window, come back
+            next week, and your note is still waiting there.
+          </p>
+          <div class="choices" role="group" aria-label="See notes in context">
+            <button aria-pressed="true">Sentence</button><button aria-pressed="false">Person</button
+            ><button aria-pressed="false">PDF</button><button aria-pressed="false">Notebook</button>
           </div>
         </div>
-      </div>
-    </section>
-
-    <section class="field yellow" id="places" aria-labelledby="notes-title">
-      <div class="in">
-        <h2 id="notes-title">Stick a note to anything</h2>
-        <div class="places">
-          <figure class="view reveal p-sentence">
-            <figcaption>A sentence</figcaption>
-            <picture>
-              <source media="(max-width: 719px)" srcset="/views/sentence-note.webp" width="510" height="510">
-              <img src="/views/sentence.webp" width="1800" height="1000" decoding="async" alt="A document with one sentence marked, “Doors open at 8.”, and the note stuck to it: “Get there by 7:45 for a seat near the front.” Other notes rest as tabs on the window's edge.">
-            </picture>
-          </figure>
-          <figure class="view reveal p-screen">
-            <figcaption>The screen</figcaption>
-            <picture>
-              <img src="/views/screen.webp" width="1300" height="820" decoding="async" alt="A note on the screen itself, over a window: “Call the plumber. Before noon. Ask about Thursday.”">
-            </picture>
-          </figure>
-          <figure class="view reveal p-person">
-            <figcaption>A person</figcaption>
-            <picture>
-              <img src="/views/person.webp" width="1500" height="812" decoding="async" alt="A chat with Alex, and beside it the note about Alex: “Size M. Blue, never orange. Birthday in May.”">
-            </picture>
-          </figure>
-          <figure class="view reveal p-viewer">
-            <figcaption>A document&#39;s margin</figcaption>
-            <picture>
-              <source media="(max-width: 719px)" srcset="/views/viewer-near.webp" width="1000" height="1127">
-              <img src="/views/viewer.webp" width="1900" height="1165" decoding="async" alt="Petal's viewer: a PDF, with the notes on two of its passages in the margin beside them.">
-            </picture>
-          </figure>
-        </div>
-        <figure class="windows reveal">
-          <figcaption>Every note, in one window · Markdown, in iCloud Drive</figcaption>
-          <picture>
-            <source media="(max-width: 719px)" srcset="/views/window-grid-near.webp" width="900" height="807">
-            <img class="w-grid" src="/views/window-grid.webp" width="1900" height="958" decoding="async" alt="The Petal Notes window: notebooks in a list, one of them Private, and the Garden notebook's ten notes as a grid.">
-          </picture>
-          <img class="w-canvas" src="/views/window-canvas.webp" width="1500" height="885" decoding="async" alt="The same notebook as a canvas: its notes laid out freely in areas, with arrows between them.">
+        <figure>
+          <div class="screen">
+            <img src="assets/sentence.webp" alt="A sticky note next to a selected line on a web page" />
+            <img hidden src="assets/person.webp" alt="A note about Alex next to the conversation" />
+            <img hidden src="assets/viewer.webp" alt="A PDF with two green notes beside the page" />
+            <img hidden src="assets/window-grid.webp" alt="A notebook full of garden plans" />
+          </div>
+          <figcaption aria-live="polite">
+            Mark a line on a page and leave a note right beside it.
+          </figcaption>
         </figure>
-      </div>
-    </section>
-
-    <section class="field blue" id="ai" aria-labelledby="ai-title">
-      <div class="in">
-        <h2 id="ai-title">Petal AI asks before it acts</h2>
-        <div class="acts">
-          <!-- The window is drawn; the card, the chip and the pointer's shape are Petal's own. -->
-          <div class="scene reveal">
-            <div class="stage">
-              <div class="win" aria-hidden="true">
-                <div class="win-bar"><i></i><i></i><i></i><b>Reports</b><span class="win-btn">Export</span></div>
-                <div class="report">
-                  <div class="report-text"><b>Monthly report</b><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><i class="l5 gap"></i><i class="l2"></i><i class="l3"></i></div>
-                  <div class="bars"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i><i class="b5"></i></div>
-                </div>
-              </div>
-              <img class="s-chip" src="/views/chip-export.webp" width="430" height="86" decoding="async" alt="By Petal AI's pointer: “Pressing Export”, with Stop.">
-              <svg class="s-pointer" viewBox="0 0 28 32" aria-hidden="true"><path d="M3 2.5v19.4l5.3-4.8 2.8 7 3.5-1.6-2.8-6.6 6.2.200z"/></svg>
-              <img class="s-card" src="/views/card-use.webp" width="880" height="234" decoding="async" alt="Petal's card: “Let Petal AI use Reports? First, pressing Export. Until this reply is done it can press, type and choose menus in Reports with its own pointer; yours stays where it is. Esc stops it.” Don't, Always, Allow.">
+      </section>
+      <section class="assistant" id="ai">
+        <div class="spread">
+          <div class="copy">
+            <span class="label"><img src="assets/dock-ai.webp" alt="" />Petal AI</span>
+            <h2>
+              Write @Petal.<br />
+              <em>Get a hand.</em>
+            </h2>
+            <p>
+              Type <strong>@Petal</strong> on a note and press Return. Your own Claude Code or Codex gets
+              to work and writes the reply right on the paper.
+            </p>
+            <div class="queries" role="group" aria-label="Sample requests">
+              <button aria-pressed="true">Bring this back Friday</button>
+              <button aria-pressed="false">Watch a lamp’s price</button>
+              <button aria-pressed="false">Fix a bug in my project</button>
             </div>
           </div>
-          <div class="acts-side">
-            <!-- Drawn: the two AIs as Petal's welcome lists them (its switches are macOS's own controls). -->
-            <div class="ais reveal">
-              <p><img src="/views/claude.svg" width="24" height="24" alt=""><b>Claude Code</b><span>Your plan or key</span><i></i></p>
-              <p><img src="/views/openai.svg" width="24" height="24" alt=""><b>Codex</b><span>Your plan or key</span><i></i></p>
+          <figure>
+            <div class="screen">
+              <img
+                src="assets/helper-ink.webp"
+                alt="Petal schedules a note and slides for Friday morning"
+              />
+              <img
+                hidden
+                src="assets/helper-watcher.webp"
+                alt="A daily price check on a lamp with a $90 target"
+              />
+              <img
+                hidden
+                src="assets/helper-code-front.webp"
+                alt="A coding helper fixes a bug and links the pull request"
+              />
             </div>
-            <figure class="view reveal a-trash">
-              <img src="/views/card-trash.webp" width="880" height="234" decoding="async" alt="Petal's card: “Move 14 items to the Trash”. Don't, Always, Allow.">
-              <figcaption>Trashed, never deleted</figcaption>
-            </figure>
-          </div>
-        </div>
-        <div class="sub-band ai-display" id="display">
-          <h3>Works on a hidden display</h3>
-          <div class="display-pair">
-            <img class="reveal" src="/views/preview-run.webp" width="1100" height="476" decoding="async" alt="The AI button's preview: a run's own display, live, with Stop and Show me, and a second run waiting for a display.">
-            <img class="reveal" src="/views/run-note.webp" width="1000" height="367" decoding="async" alt="The note that asked: “@Petal order them from shop.example”, with Petal at work and Show me, Pause and Stop.">
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="field green" id="customize" aria-labelledby="customize-title">
-      <div class="in">
-        <h2 id="customize-title">Ask once, change anything</h2>
-        <div class="custom-grid">
-          <div class="custom-col" id="routines">
-            <h3>Routines</h3>
-            <ul class="says says-compact">
-              <li>Keep my Downloads tidy</li>
-              <li>When I open Xcode, hide Messages</li>
-            </ul>
-            <div class="win tidy reveal" aria-hidden="true">
-              <div class="win-bar"><i></i><i></i><i></i><b>Downloads</b></div>
-              <div class="folders">
-                <span class="folder f-blue"><i></i><b>3</b>Pictures</span>
-                <span class="folder f-orange"><i></i><b>3</b>Documents</span>
-                <span class="folder f-purple"><i></i><b>2</b>Installers</span>
-              </div>
-            </div>
-          </div>
-          <div class="custom-col" id="ask">
-            <h3>Any setting</h3>
-            <ul class="says says-pills">
-              <li>Bigger icons</li>
-              <li>Dock on the left</li>
-              <li>Tint it orange</li>
-              <li>Hide until I need it</li>
-              <li>Notes in Liquid Glass</li>
-              <li>Make your cursor blue</li>
-            </ul>
-            <h3 id="code">Even Petal&#39;s own code</h3>
-            <!-- Drawn: the chat's panel is Liquid Glass. -->
-            <div class="chat reveal">
-              <p class="me">Put a clock in my dock</p>
-              <p class="step">No setting does that. Changing Petal's code</p>
-              <p class="step">Building your own Petal</p>
-              <p>Done. Your change <b>stays through updates</b>.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="field purple" id="vault" aria-labelledby="vault-title">
-      <div class="in">
-        <h2 id="vault-title">Signs in without seeing your passwords</h2>
-        <div class="vault">
-          <figure class="v-main">
-            <figcaption>In your Mac&#39;s Keychain</figcaption>
-            <img class="reveal" src="/views/vault-items.webp" width="1300" height="733" decoding="async" alt="The vault in Petal's settings: two logins, two contacts, an address, a debit card ending 4242 and an OpenAI API key, a row each. Under them: “Petal AI never sees a password, card number, security code or key.”">
-            <img class="reveal" src="/views/vault-import.webp" width="1300" height="311" decoding="async" alt="Import and export in the vault: Import, from Apple Passwords, Chrome, Proton Pass or Petal, and Export. Under them: “An export holds your secrets as plain text.”">
+            <figcaption aria-live="polite">
+              “@Petal bring this back Friday with Slides.” Both pop back up at 9:00.
+            </figcaption>
           </figure>
-          <div class="v-side">
-            <img class="chip reveal" src="/views/chip-password.webp" width="470" height="86" decoding="async" alt="By Petal AI's pointer: “Typing in Password”, with Stop.">
-            <img class="reveal" src="/views/card-buy.webp" width="800" height="227" decoding="async" alt="Petal's card: “Buy on lamps.example? Petal AI says: Kitchen lamp, $98. Pays with •••• 4242.” Buy, Don't.">
-          </div>
-        </div>
-        <div class="sub-band vault-keys" id="keys">
-          <h3>Agents use keys they never see</h3>
-          <div class="keys-row reveal">
-            <!-- Drawn: a terminal. The card beside it is Petal's own. -->
-            <div class="term">
-              <div class="win-bar"><i></i><i></i><i></i><b>Terminal</b></div>
-              <pre><span class="dim">$</span> petal run --key OpenAI -- make test
-<span class="dim">running 42 tests</span>
-<span class="dim">using</span> OPENAI_API_KEY=<span class="key">[OpenAI key]</span>
-<span class="ok">✓</span> 42 tests passed</pre>
-            </div>
-            <img class="k-card" src="/views/card-key.webp" width="880" height="234" decoding="async" alt="Petal's card: “Codex in Terminal wants your OpenAI key for “make test” in ~/garden. It never sees it: Petal gives it to the command and takes it out of what the command prints.” Always for this project, Allow once, Don't.">
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <div class="split">
-      <section class="field pink" id="dock" aria-labelledby="dock-title">
-        <div class="in">
-          <h2 id="dock-title">And still a very good dock</h2>
-          <!-- Drawn, since Liquid Glass can't be drawn off-screen: the bar and its made-up apps. The round buttons,
-               "+", now playing, the Trash and the preview above are Petal's own. -->
-          <div class="scene reveal">
-            <div class="stage pdock">
-              <img class="pd-preview" src="/views/preview-music.webp" width="900" height="478" decoding="async" alt="A window preview over the dock: Music, playing “Slow morning” by Paper Boats, with its two windows.">
-              <div class="pd-bar" aria-hidden="true">
-                <span class="slot"><img src="/views/dock-ai.webp" width="138" height="138" decoding="async" alt=""></span>
-                <span class="slot"><img src="/views/dock-finder.webp" width="138" height="138" decoding="async" alt=""></span>
-                <span class="slot"><img src="/views/dock-pad.webp" width="138" height="138" decoding="async" alt=""></span>
-                <span class="sep"></span>
-                <span class="slot run"><span class="app a-blue"><svg viewBox="0 0 24 24"><path d="M4.5 6.5h15v9.5H10l-4 3.5V16H4.5z"/></svg><b>3</b></span></span>
-                <span class="slot roomy"><span class="app a-green"><svg viewBox="0 0 24 24"><rect x="4.5" y="5.5" width="15" height="13" rx="2"/><path d="M4.5 9.5h15M8.5 4v3M15.5 4v3"/></svg></span></span>
-                <span class="slot run"><span class="app a-orange"><svg viewBox="0 0 24 24"><path d="M9 17V6l9-1.5V15"/><circle cx="6.8" cy="17" r="2.2"/><circle cx="15.8" cy="15" r="2.2"/></svg></span></span>
-                <span class="slot run"><span class="app a-red"><svg viewBox="0 0 24 24"><path d="M5 8l4 4-4 4M12 16h6"/></svg><svg class="ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16.4"/><circle class="on" cx="18" cy="18" r="16.4"/></svg></span></span>
-                <span class="slot"><span class="app a-site"><svg viewBox="0 0 24 24"><path d="M12 20c-4-2.5-6.5-5.4-6.5-9A3.6 3.6 0 0 1 12 8.6 3.6 3.6 0 0 1 18.5 11c0 3.6-2.5 6.5-6.5 9z"/></svg><i></i></span></span>
-                <span class="slot"><img src="/views/dock-add.webp" width="138" height="138" decoding="async" alt=""></span>
-                <span class="sep"></span>
-                <span class="slot"><img src="/views/dock-playing.webp" width="138" height="138" decoding="async" alt=""></span>
-                <span class="slot roomy"><span class="app a-stack"><svg viewBox="0 0 24 24"><path d="M4.5 7h5l2 2h8v9.5h-15z"/></svg></span></span>
-                <span class="slot"><img src="/views/dock-trash.webp" width="138" height="138" decoding="async" alt=""></span>
-              </div>
-            </div>
-          </div>
         </div>
       </section>
-      <section class="field yellow" id="own" aria-labelledby="own-title">
-        <div class="in">
-          <h2 id="own-title">Or keep the macOS Dock</h2>
-          <div class="own reveal">
-            <img class="own-note" src="/views/hero-dentist.webp" width="510" height="510" decoding="async" alt="A folded note stuck to a clinic's site: “Book the dentist. Tuesday after 4 works.”">
-            <div class="macdock" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="gap"></i><i></i><i></i></div>
-          </div>
+      <section class="extra">
+        <h2>Fits <em>your Mac.</em></h2>
+        <div class="tools">
+          <article id="customize">
+            <div class="glyph">
+              <svg viewBox="0 0 40 40">
+                <path d="M5 11h6m9 0h15M5 20h18m9 0h3M5 29h8m9 0h13" />
+                <circle cx="15.5" cy="11" r="4" />
+                <circle cx="27.5" cy="20" r="4" />
+                <circle cx="17.5" cy="29" r="4" />
+              </svg>
+            </div>
+            <h3>Shape the dock</h3>
+            <p>
+              Resize icons, pin the dock to the left, tint it, or ask Petal to add something new, like a
+              clock.
+            </p>
+            <a href="https://petal.codes/docs/customize"
+              >Customize Petal <svg><use href="#arrow" /></svg
+            ></a>
+          </article>
+          <article id="routines">
+            <div class="glyph">
+              <svg viewBox="0 0 40 40">
+                <path
+                  d="M7 14a14 14 0 0 1 26-1M26 14h8V6M33 26a14 14 0 0 1-26 1M14 26H6v8M20 13v8l5 2"
+                />
+              </svg>
+            </div>
+            <h3>Set a routine once</h3>
+            <p>
+              Ask Petal to keep Downloads tidy or hide Messages when Xcode opens. It sorts files without
+              deleting them.
+            </p>
+            <a href="https://petal.codes/docs/routines"
+              >See routines <svg><use href="#arrow" /></svg
+            ></a>
+          </article>
+          <article id="vault">
+            <div class="glyph">
+              <svg viewBox="0 0 40 40">
+                <rect x="8" y="16" width="24" height="19" rx="5" />
+                <path d="M13 15V11a7 7 0 0 1 14 0v4M20 25v3" />
+                <circle cx="20" cy="24" r="1.6" />
+              </svg>
+            </div>
+            <h3>A vault for logins</h3>
+            <p>
+              Petal can sign you in without showing your password to the AI. You choose when it’s allowed
+              to help.
+            </p>
+            <a href="https://petal.codes/docs/vault"
+              >Explore the vault <svg><use href="#arrow" /></svg
+            ></a>
+          </article>
         </div>
       </section>
-    </div>
-
-    <section class="field paper" id="answers" aria-labelledby="answers-title">
-      <div class="in">
-        <h2 id="answers-title">Before you install</h2>
-        <div class="notes">
-          <article class="note n-blue reveal">
-            <h3>Do I need an AI subscription?</h3>
-            <p>No. The dock and your notes work without one, and an API key works instead.</p>
-          </article>
-          <article class="note n-green reveal">
-            <h3>What leaves my Mac?</h3>
-            <p>What you ask the AI, through your own Claude Code, Codex or API key. Petal has no server.</p>
-          </article>
-          <article class="note n-orange reveal">
-            <h3>Can I get my Dock back?</h3>
-            <p>Yes. Quitting Petal restores macOS&#39;s Dock as you left it, and you can switch between them anytime.</p>
-          </article>
-          <article class="note n-yellow reveal">
-            <h3>What does it ask permission for?</h3>
-            <p>Accessibility, to see windows and use apps. Screen Recording, for previews and screenshots.</p>
-          </article>
-        </div>
+    </main>
+    <footer>
+      <div class="outro">
+        <img src="assets/mark.svg" alt="" />
+        <h2>
+          Stick your<br />
+          <em>first note.</em>
+        </h2>
+        <a class="download" href="https://petal.codes/download/mac"
+          ><svg><use href="#mac" /></svg>Download for Mac</a
+        >
       </div>
-    </section>
-  </main>
-
-  <footer class="field pink end">
-    <div class="in">
-      <img src="/icon-176.png" width="88" height="88" alt="">
-      <p class="end-name">Petal</p>
-      <a class="button" href="/download/mac">Download for Mac</a>
-      <p class="end-links"><a href="/docs">Docs</a><a href="https://github.com/edgetr/petal">GitHub</a><a href="https://github.com/edgetr/petal/releases">Releases</a><a href="mailto:founder@edgetr.tech">founder@edgetr.tech</a></p>
-      <p class="end-more"><a href="https://edgetr.tech">Edgetr</a><span aria-hidden="true">·</span><a href="https://volplane.me">Volplane</a><a href="https://sayzen-app.vercel.app">Sayzen</a><a href="https://fitlink.page">FitLink</a><a href="https://farside-six.vercel.app">Farside</a></p>
-    </div>
-  </footer>
-</body>
+      <div class="end">
+        <a href="https://edgetr.tech">By Edgetr</a>
+        <nav aria-label="Footer">
+          <a href="https://petal.codes/docs">Docs</a
+          ><a href="https://github.com/edgetr/petal/releases">Releases</a
+          ><a href="https://github.com/edgetr/petal">GitHub</a
+          ><a href="mailto:founder@edgetr.tech">Contact</a>
+        </nav>
+        <a href="#top">Back to top ↑</a>
+      </div>
+    </footer>
+    <dialog aria-label="Petal product film">
+      <button class="close" aria-label="Close film">×</button
+      ><video
+        preload="none"
+        controls
+        playsinline
+        poster="petal-promo-poster.jpg"
+        src="petal-promo.mp4"
+      ></video>
+    </dialog>
+  </body>
 </html>
