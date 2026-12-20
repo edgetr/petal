@@ -389,7 +389,7 @@ h1 em {
   .dock:not(:has([aria-expanded="true"])) button:hover:before {
     opacity: 1;
   }
-  .playground:has(.dock button:hover) .hint {
+  .playground:has(.dock:hover) .hint {
     visibility: hidden;
   }
 }
