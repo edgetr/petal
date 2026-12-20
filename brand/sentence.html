@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Petal note on a sentence</title>
+<style>
+  @font-face { font-family: Geist; src: url(assets/Geist-latin.woff2); }
+  @font-face { font-family: Instrument; src: url(assets/InstrumentSerif-Regular.ttf); }
+  body {
+    margin: 0;
+    width: 620px;
+    height: 350px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font: 500 23px Geist;
+    color: #231d21;
+  }
+  article { width: 334px; background: white; border-radius: 20px; }
+  header {
+    position: relative;
+    padding: 14px 0;
+    border-radius: 20px 20px 0 0;
+    background: #f6f5f4;
+    font-size: 18px;
+    text-align: center;
+  }
+  header::before {
+    content: "";
+    position: absolute;
+    top: calc(50% - 5px);
+    left: 18px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ff6059;
+    box-shadow: 16px 0 #ffbd44, 32px 0 #29c840;
+  }
+  section { display: grid; gap: 14px; padding: 24px; }
+  b { font: 46px/1 Instrument; }
+  mark {
+    position: relative;
+    justify-self: start;
+    background: #dcecff;
+    border-radius: 5px;
+    padding: 2px 6px;
+  }
+  mark::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 100%;
+    width: calc(341px - 100%);
+    border-bottom: 2px dotted #3386dd;
+  }
+  span { border-top: 1px solid #eadfda; padding-top: 9px; font-size: 21px; }
+  img { width: 255px; }
+</style>
+<!-- Draw the host page here. Only the paper comes from Petal. -->
+<article>
+  <header>talks.example</header>
+  <section>
+    <b>Day one</b>
+    <mark>Doors open at 8.</mark>
+    <span>9:00 · Welcome</span>
+    <span>9:30 · Garden talk</span>
+    <span>11:00 · Workshop</span>
+  </section>
+</article>
+<img src="paper.png" alt="">
