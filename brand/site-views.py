@@ -12,9 +12,15 @@ page has the site's plain paper behind it and nothing here is a wash of color. T
 
     python3 brand/site-views.py <folder with the snapshots' light/ and dark/>
 
-It needs Pillow. Run it again when a view changes; the names here are the names index.html uses.
+It needs Pillow and the headless Chromium used by og.sh. To rebuild only the sentence scene:
+    python3 brand/site-views.py --sentence /path/to/promo/source/img/note-sentence.png
+
+Run it again when a view changes; the names here are the names index.html uses.
 """
+import os
+import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw
 
@@ -35,7 +41,6 @@ VIEWS = {
     'hero-dentist': ('note-folded', None, 520, 0),
     'hero-alex': ('note-person', (1826, 180, 2400, 810), 520, 0),
     # notes stick to things
-    'sentence': ('note-edge-tabs', (0, 0, 3000, 1800), 1800, 0),
     'sentence-note': ('note-sentence', None, 600, 0),
     'person': ('note-person', (0, 0, 2460, 1330), 1500, 0),
     'screen': ('note-on-screen', (0, 0, 2130, 1470), 1300, 0),
@@ -90,10 +95,36 @@ def trimmed(picture):
     return picture.crop(picture.getchannel('A').getbbox())
 
 
+def sentence(source):
+    """Draw the external page separately so edge tabs cannot obscure its text."""
+    chrome = os.environ.get('CHROME_HEADLESS') or next(
+        (Path.home() / 'Library/Caches/ms-playwright').glob(
+            'chromium_headless_shell-*/chrome-headless-shell-mac-*/chrome-headless-shell'))
+    with TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        (folder / 'assets').symlink_to(OUT.parent / 'assets')
+        (folder / 'scene.html').write_bytes(Path(__file__).with_name('sentence.html').read_bytes())
+        trimmed(Image.open(source).convert('RGBA')).save(folder / 'paper.png')
+        png = folder / 'scene.png'
+        subprocess.run([chrome, '--headless', '--disable-gpu', '--hide-scrollbars',
+                        '--user-data-dir=' + tmp, '--allow-file-access-from-files',
+                        '--default-background-color=00000000', '--force-device-scale-factor=2',
+                        '--window-size=620,350', '--virtual-time-budget=3000',
+                        f'--screenshot={png}', (folder / 'scene.html').as_uri()], check=True)
+        picture = Image.open(png)
+        if picture.size != (1240, 700) or picture.mode != 'RGBA':
+            sys.exit('Expected a transparent 2x screenshot')
+        picture.save(OUT / 'sentence.webp', lossless=True, method=6)
+        (OUT.parent / 'assets/sentence.webp').write_bytes((OUT / 'sentence.webp').read_bytes())
+
+
 def main():
+    if len(sys.argv) == 3 and sys.argv[1:2] == ['--sentence']:
+        return sentence(Path(sys.argv[2]))
     if not SRC or not (SRC / 'light').is_dir() or not (SRC / 'dark').is_dir():
         sys.exit(__doc__)
     OUT.mkdir(parents=True, exist_ok=True)
+    sentence(SRC / "light/note-sentence.png")
     for name, (source, box, width, radius) in VIEWS.items():
         picture = Image.open(SRC / ('dark' if name.startswith(DARK) else 'light') / f'{source}.png').convert('RGBA')
         if box:
