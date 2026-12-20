@@ -9,6 +9,8 @@ anywhere.
 Petal is a native app for macOS 26 and later that takes the place of your Dock, on Liquid Glass.
 It gives your own Dock back whenever you quit. It is free and open source, with no accounts,
 servers or analytics.
+Downloads are signed with an Apple Developer ID and notarized by Apple, so they open without a
+Gatekeeper warning.
 
 ## What it does
 
