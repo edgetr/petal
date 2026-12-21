@@ -18,8 +18,8 @@ Gatekeeper warning.
   The first launch offers to bring over what's in your Dock.
 - **AI in the dock.** The AI button opens a chat with your own Claude Code or Codex, on your own
   plan (or your own API key). A ring around it shows how much of your plan's limit is used.
-- **Change anything by asking.** "Make the dock darker", "bigger icons", "stop the bouncing", "put
-  my browser first". If a setting can't do it, the AI can change Petal's own code, and Petal keeps
+- **Change anything by asking.** "Make the dock darker", "bigger icons", "stop the bouncing", "add
+  a clock". If a setting can't do it, the AI can change Petal's own code, and Petal keeps
   your change through every update.
 - **Petal Notes.** Your own writing on paper, stuck to places: a sentence, a browser tab, a window,
   an app, a file, a person you're chatting with, or the screen itself. Drag a paper off the note pad
