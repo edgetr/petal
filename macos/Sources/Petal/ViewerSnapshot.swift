@@ -2565,6 +2565,8 @@ enum ViewerCheck {
         expect(model.passages[notes[1].key] == .moved && model.highlights[notes[1].key] == nil && model.spot(notes[1], gone).page == nil,
                "a passage that isn't there any more: moved, on the file, no highlight")
         expect(model.documentFrame.contains(mark), "inside the document")
+        expect(abs(model.documentFrame.minY - ViewerLook.bar) < 1,
+               "the pages start right under the bar: places are in SwiftUI's space, the title bar's safe area taken off")
         let layout = ViewerMarginView.placed(model, model.notes, visible: ViewerLook.size.height - ViewerLook.bar)
         expect(layout.spots[notes[0].key].map { abs($0.y + ViewerLook.bar - model.docScroll - (mark.midY - 28)) < 1 || $0.y == ViewerLook.marginTop } == true,
                "lined up with its passage")

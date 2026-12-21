@@ -2422,14 +2422,16 @@ final class ViewerWatch: @unchecked Sendable {
     }
 }
 
-/// Converting between the PDF view's coordinates and the window's (top-left origin), for the margin, highlights
-/// and pins.
+/// Converting between the PDF view's coordinates and the viewer's SwiftUI space (top-left origin), for the margin,
+/// highlights and pins. The window's content runs under its title bar, but SwiftUI lays out below it (the safe
+/// area), so the title bar's height comes off: else every highlight sits that much below its words.
 @MainActor
 enum ViewerGeometry {
     static func window(_ rect: CGRect, in view: NSView) -> CGRect {
         guard let content = view.window?.contentView else { return rect }
         let converted = view.convert(rect, to: content)
-        return content.isFlipped ? converted : CGRect(x: converted.minX, y: content.bounds.height - converted.maxY, width: converted.width, height: converted.height)
+        let top = content.isFlipped ? converted.minY : content.bounds.height - converted.maxY
+        return CGRect(x: converted.minX, y: top - content.safeAreaInsets.top, width: converted.width, height: converted.height)
     }
 }
 
