@@ -29,12 +29,12 @@ enum ConfigRules {
     }
 
     /// The settings that say how far Petal AI may go without the person: Full access (`claudeAccess`), using their
-    /// apps (`computerUse`), what's allowed without asking (`aiAllowed`) and the apps it never looks into
+    /// apps (`computerUse`), signing in for them (`aiSignIn`), what's allowed without asking (`aiAllowed`) and the apps it never looks into
     /// (`aiNeverLook`); and which program Petal runs as its AI, with its key and as its own chat (`claudePath`,
     /// `codexPath`). They widen only in Petal itself: its settings window, the chat's options, Always on a card.
     /// What Petal goes by for them is also kept in the Keychain (`Config`), as the person last set it, so a file
     /// written while Petal wasn't running can't widen them either (`first`).
-    static let personsOwn = ["claudeAccess", "computerUse", "aiAllowed", "aiNeverLook", "claudePath", "codexPath"]
+    static let personsOwn = ["claudeAccess", "computerUse", "aiSignIn", "aiAllowed", "aiNeverLook", "claudePath", "codexPath"]
 
     /// Where Petal finds Claude Code and Codex, when it can't by itself.
     static let aiPaths = ["claudePath", "codexPath"]
@@ -56,7 +56,7 @@ enum ConfigRules {
 
     /// settings.json read again while Petal runs (`disk`), beside what Petal goes by now (`memory`): what to take.
     /// Everything in the file is taken as it is, but a change to one of `personsOwn` that would let Petal AI do
-    /// more: Full access turned on, using apps turned on, a kind added to what's allowed, an app taken off the
+    /// more: Full access turned on, using apps or signing in turned on, a kind added to what's allowed, an app taken off the
     /// private list, or an AI app's path pointed somewhere new that isn't that app as its maker signed it
     /// (`trusted`: the key and the path). That one stays as Petal has it (`refused` names it, and the file is written
     /// to say so again); a change that lets it do less (a path emptied: Petal finds the app itself) is taken like any
@@ -70,10 +70,12 @@ enum ConfigRules {
             settings["claudeAccess"] = memory["claudeAccess"]
             refused.append("claudeAccess")
         }
-        let uses = { (from: [String: Any]) in from["computerUse"] as? Bool ?? defaults["computerUse"] as? Bool ?? false }
-        if uses(disk), !uses(memory) {
-            settings["computerUse"] = memory["computerUse"]
-            refused.append("computerUse")
+        for key in ["computerUse", "aiSignIn"] {
+            let on = { (from: [String: Any]) in from[key] as? Bool ?? defaults[key] as? Bool ?? false }
+            if on(disk), !on(memory) {
+                settings[key] = memory[key]
+                refused.append(key)
+            }
         }
         let list = { (from: [String: Any], key: String) in from[key] as? [String] ?? defaults[key] as? [String] ?? [] }
         // Allowed without asking: what the file adds is left out; what it takes away stays away.

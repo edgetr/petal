@@ -489,6 +489,9 @@ extension SettingsList {
     static let usingApps = SettingsBlock("Using your apps", when: hasAI, [
         SettingsEntry(SettingToggle(key: "computerUse", title: "Let Petal AI use your apps", detail: "It asks before each app, and Stop or Esc ends it."),
                       words: "computer use press type click pointer"),
+        SettingsEntry(SettingToggle(key: "aiSignIn", title: "Let Petal AI sign in for you",
+                                    detail: "Fills your saved logins and types one-time codes without asking each time."),
+                      words: "login log in password 2fa two-factor code verification", when: { $0.config.bool("computerUse") }),
         SettingsEntry(SettingToggle(key: "selectionAsk", title: "“Ask Petal AI” by selected text"), words: "selection select highlight note popup button"),
         SettingsEntry("runDisplays", "Let Petal AI work on a hidden screen", words: "hidden display background screen run own") { RunDisplaysRow(title: $0) },
     ])
@@ -796,13 +799,14 @@ struct Permissions: View {
 
     var body: some View {
         let _ = BodyCount.hit("PermissionsSettings")
-        PermissionRow(symbol: "accessibility", title: "Accessibility", help: "Windows, badges, notes on windows, using your apps") {
+        PermissionRow(symbol: "accessibility", title: "Accessibility",
+                      help: trusted ? "Windows, badges, notes on windows, using your apps" : "For your windows, badges and apps. " + Windows.giveAgain) {
             if trusted { Allowed() } else { AccentButton(title: "Allow…") { Windows.askForPermission() } }
         }
         .onReceive(timer) { _ in check() }
         .onAppear { check() }
         PermissionRow(symbol: "rectangle.dashed.badge.record", title: "Screen Recording",
-                      help: !capture && askedCapture ? "Once it’s allowed, restart Petal to finish." : "A still of each window in previews, never a recording") {
+                      help: !capture && askedCapture ? "Once it’s allowed, restart Petal to finish. " + Windows.giveAgain : "A still of each window in previews, never a recording") {
             if capture { Allowed() } else { AccentButton(title: "Allow…") { Capture.askForPermission(); askedCapture = true } }
         }
         PermissionRow(symbol: "safari", title: "Browsers", help: "Which site a tab is on") {
@@ -995,7 +999,7 @@ struct DoctorRows: View {
     private var permissionFindings: [Doctor.Finding] {
         guard !findings.isEmpty else { return [] }
         return [Doctor.Finding(level: Windows.trusted ? "ok" : "warn", area: "permissions",
-                               text: Windows.trusted ? "Petal can see your windows." : "Petal can't see your windows yet: allow it under Privacy."),
+                               text: Windows.trusted ? "Petal can see your windows." : "Petal can't see your windows yet: allow it under Privacy. " + Windows.giveAgain),
                 Doctor.Finding(level: Capture.allowed ? "ok" : "warn", area: "permissions",
                                text: Capture.allowed ? "Window previews are allowed." : "Window previews need Screen Recording (optional).")]
     }

@@ -213,6 +213,8 @@ private final class BrowserChecker {
         cardID = card.id
         VaultStore.standIn([login, apiKey, card])
         app = PetalApp()
+        // Signing in is the person's to turn on, in Petal (the file can't); one step has it off, as it is until then.
+        app.config.set("aiSignIn", true)
     }
 
     // MARK: Driving
@@ -397,6 +399,12 @@ private final class BrowserChecker {
                 <label for="pass">Password</label><input id="pass" name="password" type="password" autocomplete="current-password">
                 <button type="submit">Sign in</button>
                 </form>
+                """)
+            case "/code":
+                return html("Check it's you", """
+                <h1>Check it's you</h1>
+                <label for="code">Code</label><input id="code" name="code" autocomplete="one-time-code">
+                <label for="zip">Postal code</label><input id="zip" name="zip">
                 """)
             case "/session":
                 return html("Signed in", "<h1>Signed in</h1><p>Welcome back.</p>")
@@ -757,6 +765,36 @@ private final class BrowserChecker {
             let body = server.posts.last { $0.path == "/session" }?.body ?? ""
             expect(body.contains("username=ada%40example.com") && body.contains("password=" + password), "the site got the login the vault holds")
             return "username and password filled without a card on 127.0.0.1, and the site got them"
+        }
+
+        step("signing in left to the person") {
+            // As the setting is until they turn it on: a login asks once, for both its fields, and a one-time code isn't typed.
+            app.config.set("aiSignIn", false)
+            defer { app.config.set("aiSignIn", true) }
+            _ = browser("open", ["address": base() + "/login"])
+            let read = page(browser("read"))
+            let user = id("field \"Email\"", in: read), pass = id("password field \"Password\"", in: read)
+            let both = ["username": user, "password": pass]
+            var before = cards.count
+            let refused = call("petal_vault", ["action": "fill", "fields": both], answer: [.no])
+            expect(refused["declined"] != nil && cards.count == before + 1 && cards.last?.kind == "vault-login" && cards.last?.warn == false, "one card, and Don't fills nothing (\(cards.last?.title ?? "none"); \(refused))")
+            expect(current?.checkEvaluate("document.getElementById('pass').value + document.getElementById('user').value") == "", "the fields stayed empty")
+            app.config.set("claudeAccess", "full")
+            before = cards.count
+            _ = call("petal_vault", ["action": "fill", "fields": both], answer: [.no])
+            expect(cards.count == before + 1, "Full access doesn't answer it")
+            app.config.set("claudeAccess", "auto")
+            let filled = call("petal_vault", ["action": "fill", "fields": both], answer: [.once])
+            expect((filled["filled"] as? [String]) == ["username", "password"] && current?.checkEvaluate("document.getElementById('pass').value") == password, "Fill fills both (\(filled))")
+            _ = browser("open", ["address": base() + "/code"])
+            let asked = page(browser("read"))
+            let code = id("field \"Code\"", in: asked), place = id("field \"Postal code\"", in: asked)
+            let left = browser("type", ["id": code, "text": "123456"])
+            expect(error(left).contains("aiSignIn") && current?.checkEvaluate("document.getElementById('code').value") == "", "a one-time code is left to the person (\(left))")
+            expect(error(browser("type", ["id": place, "text": "00184"])).isEmpty, "another code is typed as ever")
+            app.config.set("aiSignIn", true)
+            expect(error(browser("type", ["id": code, "text": "123456"])).isEmpty && current?.checkEvaluate("document.getElementById('code').value") == "123456", "turned on, it types it")
+            return "off: one card for the login (Full access doesn't answer it), a one-time code not typed; on: typed"
         }
 
         step("the vault: refused where it doesn't belong") {

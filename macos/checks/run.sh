@@ -83,6 +83,10 @@ swiftc -parse-as-library -O -o "$out/noterich" Sources/Petal/Screens.swift Sourc
 # chained notes' loops and the person's checkouts (no window, no AI), and Open all never launching an app or a script.
 swiftc -parse-as-library -O -o "$out/notehelp" Sources/Petal/NoteFile.swift Sources/Petal/NoteLibrary.swift Sources/Petal/NoteLayout.swift Sources/Petal/UIMap.swift Sources/Petal/NoteShield.swift Sources/Petal/NoteHelp.swift Sources/Petal/NoteTasks.swift Sources/Petal/RunApps.swift Sources/Petal/ViewerFile.swift checks/NoteHelpCheck.swift
 "$out/notehelp"
+# A chat that goes on: what changed in what it was told is said in its next message; something forgotten since starts a
+# new session without it (no AI, no file).
+swiftc -parse-as-library -O -o "$out/chatbrief" Sources/Petal/ChatBrief.swift checks/ChatBriefCheck.swift
+"$out/chatbrief"
 # A click on a link in a note goes through NoteTasks alone: the editor and the paper never call NSWorkspace.shared.open.
 if grep -n 'NSWorkspace.shared.open' Sources/Petal/NoteEditor.swift Sources/Petal/NoteViews.swift; then echo "A note's link opened outside NoteTasks"; exit 1; fi
 echo "notes: a link in a note opens only through NoteTasks"

@@ -391,6 +391,7 @@ final class ComputerUse {
             if let entry, UIMap.isSecure(entry.node) {
                 return fail("That's a password field: petal_act never types there. petal_vault fills a saved password (action: fill), or asks the person for one (action: request).")
             }
+            if let entry, UIMap.looksOneTimeCode(entry.node), !assist.config.bool("aiSignIn") { return fail(UIMap.codeIsTheirs) }
         case "scroll":
             guard ["", "up", "down", "left", "right"].contains(options.direction) else { return fail("direction is up, down, left or right (or none, to bring the control into view).") }
         case "menu":

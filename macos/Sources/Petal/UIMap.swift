@@ -192,6 +192,24 @@ enum UIMap {
         (isText(node) || isSecure(node)) && looksSecret(node)
     }
 
+    /// What a field for a one-time code (a 2FA, verification or sign-in code) is called. Not every "code": a postcode,
+    /// a promo code or a booking's confirmation code isn't one, and "security code" is a card's (`paymentWords`).
+    static let oneTimeWords = ["one-time code", "one time code", "one-time-code", "one-time pass", "one time pass", "verification code", "verification-code",
+                               "verification_code", "verificationcode", "authentication code", "authenticator code", "two-factor", "two factor", "twofactor",
+                               "two-step", "2-step", "sign-in code", "login code", "code we sent", "code sent to", "totp"]
+    static let oneTimeShort: Set<String> = ["otp", "otc", "2fa", "mfa"]
+
+    /// A field one types into whose name, placeholder or autofill hint says it takes a one-time code.
+    static func looksOneTimeCode(_ node: UINode) -> Bool {
+        guard isText(node) || isSecure(node) else { return false }
+        let words = [node.title, node.label, node.placeholder, node.help, node.identifier].joined(separator: " ").lowercased()
+        return oneTimeWords.contains { words.contains($0) }
+            || words.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { oneTimeShort.contains(String($0)) }
+    }
+
+    /// Why a one-time code isn't typed while signing in for the person is off (`aiSignIn`).
+    static let codeIsTheirs = "That field takes a one-time code, and signing in for the user is off (aiSignIn; only they can turn it on, in Petal's settings): nothing was typed. Ask them in one line to enter the code themselves, and go on once they say it's in. Don't look for the code, and don't find another way."
+
     /// petal_look tells nothing of what's selected in a field holding a secret: a password field, one named for a
     /// password, key, card number or security code, one Petal filled with a secret (`filled`), or one whose text
     /// (`node.value`, all of it) holds a vault secret (`secret`, as petal_ui's `holdsSecret`): an API key pasted into

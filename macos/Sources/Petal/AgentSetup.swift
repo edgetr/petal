@@ -41,6 +41,7 @@ enum AgentSetup {
         "99c90f0eee89b6f1e0fd511ae2e991aa130a004823ce1b39ab311e5ad28d9eba",
         "8dd9cba3558a0270f8bd67be3d72fcc1cd27c421fe3557314b81cf20cded91ee",
         "32d2770a9e2cd0e86dcd9e84877892727ca4cef5d2ada345f5ca4387a814cfd2",
+        "5d6a94a2fdd5dced91882ec93d13f2f705538061b31cb805cb0e0907801cdc82",
     ]
 
     /// SKILL.md's bytes as `earlierSkills` names them.

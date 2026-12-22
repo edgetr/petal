@@ -39,8 +39,8 @@ Read `docs/agents/repo.md` (Releases) before starting if any signing, trust, or 
    gh pr merge <number> --squash --delete-branch
    git checkout main
    git pull --ff-only
-   git branch -d <branch> 2>/dev/null || true
    ```
+   `--delete-branch` deletes the branch on GitHub and locally. If the local branch is still there, compare `git rev-parse <branch>` with `gh pr view <number> --json headRefOid --jq .headRefOid`. When they match, delete it with `git branch -D <branch>` (after a squash merge `-d` refuses, because the branch's own commits aren't on `main`). When they don't, keep the branch and say so.
    If working in a git worktree for that branch, remove the worktree once merged.
 
 ## 2. Cut a new release (`macos-vX.Y.Z`)

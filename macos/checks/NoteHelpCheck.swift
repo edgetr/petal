@@ -1346,6 +1346,21 @@ struct NoteHelpCheck {
         let fileSystem = NoteHelp.system(onFile, provider: "Claude", computerUse: false, brief: "").text
         expect(fileSystem.contains("Petal's viewer") && fileSystem.contains("petal_view") && fileSystem.contains("copies") && !plainSystem.contains("petal_view_versions"),
                "a helper on a document is told the viewer is its place, and to change it on copies first")
+        // Signing in for the person: told as the setting is, and never past paying, new accounts or where a secret goes.
+        let signsIn = NoteHelp.system(onFile, provider: "Claude", computerUse: true, signIn: true, brief: "").text
+        expect(fileSystem.contains("aiSignIn is off") && fileSystem.contains("don't look for it") && !fileSystem.contains("aiSignIn is on"), "off: codes are the person's to enter")
+        expect(signsIn.contains("aiSignIn is on") && !signsIn.contains("aiSignIn is off"), "on: it may sign in")
+        expect([fileSystem, signsIn].allSatisfy { $0.contains("pay only after their Buy") && $0.contains("only when they asked for one") && $0.contains("never into your answer, a note") },
+               "either way paying, new accounts and secrets are as they were")
+        // The parts a chat that goes on is told apart (ChatBrief): each once, their words the whole prompt.
+        var partsTold = onFile
+        partsTold.memory = "- One [a]\n- Two [b]"
+        partsTold.cover = "# About\n\n## Petal remembers\n- Likes tea"
+        let systemParts = NoteHelp.systemParts(partsTold, provider: "Claude", computerUse: true, runDisplays: true, signIn: false, brief: NoteHelp.brief(partsTold))
+        expect(Set(systemParts.map(\.about.text)).count == systemParts.count, "each part's own name")
+        expect(systemParts.flatMap(\.remembered).map(\.text) == ["- One [a]", "- Two [b]"] && systemParts.flatMap(\.holds).map(\.text) == ["Likes tea"], "what's remembered, apart")
+        // A turn that said nothing has no answer (never "Done.").
+        expect(NoteHelp.answer([]) == nil && NoteHelp.answer(["", " \n"]) == nil && NoteHelp.answer(["First.", "Last.", " "]) == "Last.", "an empty answer isn't one")
         guard let afterShown = NoteShield.shield(["# Research \(saved) and more\nIts words"], index: savedIndex) else { return expect(false, "after") }
         let chainBrief = NoteHelp.brief(NoteHelp.Told(after: afterShown[0]))
         expect(chainBrief.text.contains("This runs because") && !chainBrief.text.contains("Q7m"), "a chain's done note is named by a title derived after redaction", chainBrief.text)

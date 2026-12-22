@@ -15,6 +15,8 @@ struct SavedChat: Codable, Identifiable, Equatable {
     var place: NotePlace?
     /// Messages written but not sent yet when it was kept (Petal quit while it worked): shown as still to send.
     var pending: [String]?
+    /// What its session was last told besides its messages, as fingerprints (ChatBrief); nil in chats from before.
+    var told: ChatBrief.Told?
 }
 
 @MainActor

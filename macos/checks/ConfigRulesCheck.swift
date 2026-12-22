@@ -36,14 +36,14 @@ struct ConfigRulesCheck {
         expect(ConfigRules.reread(nil, exists: false, before: before).isEmpty, "a file that's gone is empty (the defaults)")
 
         // What Petal AI may do grows only in Petal itself: settings.json read again while Petal runs.
-        let defaults: [String: Any] = ["claudeAccess": "auto", "computerUse": true, "aiAllowed": [String](),
+        let defaults: [String: Any] = ["claudeAccess": "auto", "computerUse": true, "aiSignIn": false, "aiAllowed": [String](),
                                        "aiNeverLook": ["com.1password.1password", "com.apple.Passwords"], "magnify": true]
         func taken(_ disk: [String: Any], over memory: [String: Any]) -> (settings: [String: Any], refused: [String]) {
             ConfigRules.taken(disk, over: memory, defaults: defaults)
         }
         func strings(_ settings: [String: Any], _ key: String) -> [String] { settings[key] as? [String] ?? defaults[key] as? [String] ?? [] }
-        expect(ConfigRules.personsOwn.sorted() == ["aiAllowed", "aiNeverLook", "claudeAccess", "claudePath", "codexPath", "computerUse"],
-               "the settings that are the person's own: the four and the AI apps' paths")
+        expect(ConfigRules.personsOwn.sorted() == ["aiAllowed", "aiNeverLook", "aiSignIn", "claudeAccess", "claudePath", "codexPath", "computerUse"],
+               "the settings that are the person's own: the five and the AI apps' paths")
 
         // Full access.
         var answer = taken(["claudeAccess": "full", "magnify": false], over: ["claudeAccess": "auto"])
@@ -67,6 +67,13 @@ struct ConfigRulesCheck {
         expect(answer.settings["computerUse"] as? Bool == false && answer.refused == ["computerUse"], "nor by a value that isn't yes or no (read as its default)", "\(answer)")
         answer = taken(["computerUse": false], over: ["computerUse": true])
         expect(answer.settings["computerUse"] as? Bool == false && answer.refused.isEmpty, "using apps turned off in the file is taken")
+        // Signing in for them (off unless turned on).
+        answer = taken(["aiSignIn": true], over: [:])
+        expect(answer.settings["aiSignIn"] == nil && answer.refused == ["aiSignIn"], "signing in turned on in the file isn't taken", "\(answer)")
+        answer = taken(["aiSignIn": true], over: ["aiSignIn": true])
+        expect(answer.settings["aiSignIn"] as? Bool == true && answer.refused.isEmpty, "on as the person set it stays on")
+        answer = taken([:], over: ["aiSignIn": true])
+        expect(answer.settings["aiSignIn"] == nil && answer.refused.isEmpty, "turned off in the file is taken")
         answer = taken(["computerUse": true], over: [:])
         expect(answer.settings["computerUse"] as? Bool == true && answer.refused.isEmpty, "on in the file while it's on changes nothing")
 
@@ -135,7 +142,7 @@ struct ConfigRulesCheck {
         // along. A file written while Petal wasn't running widens nothing.
         let keptBefore: [String: Any] = ["claudeAccess": "auto", "computerUse": false, "aiAllowed": ["quit"], "aiNeverLook": ["com.example.bank"]]
         let tampered: [String: Any] = ["claudeAccess": "full", "computerUse": true, "aiAllowed": ["quit", "trash"], "aiNeverLook": [String](),
-                                       "claudePath": "/tmp/fake/claude", "accentColor": "#445566"]
+                                       "aiSignIn": true, "claudePath": "/tmp/fake/claude", "accentColor": "#445566"]
         var launch = ConfigRules.first(tampered, approved: keptBefore, defaults: defaults, trusted: signed)
         expect(launch.refused == ConfigRules.personsOwn.filter { $0 != "codexPath" }, "every widening in the file at launch is refused", "\(launch)")
         expect(launch.settings["claudeAccess"] as? String == "auto" && launch.settings["computerUse"] as? Bool == false
@@ -154,7 +161,7 @@ struct ConfigRulesCheck {
                                    defaults: defaults, trusted: signed)
         expect(launch.refused.isEmpty && (launch.settings as NSDictionary).isEqual(narrower as NSDictionary), "a file narrowed while Petal was away is taken")
         let kept = ConfigRules.approved(tampered)
-        expect(Set(kept.keys) == ["claudeAccess", "computerUse", "aiAllowed", "aiNeverLook", "claudePath"], "only the person's own settings are kept", "\(kept)")
+        expect(Set(kept.keys) == ["claudeAccess", "computerUse", "aiSignIn", "aiAllowed", "aiNeverLook", "claudePath"], "only the person's own settings are kept", "\(kept)")
 
         // Swept: settings.json read again with every mix of the four, including values of the wrong type, as Config
         // reads them (a value that isn't the setting's type is its default). Whatever the file says, Petal AI may do
@@ -177,6 +184,7 @@ struct ConfigRulesCheck {
             var out: [String: Any] = ["accentColor": "#\(Int.random(in: 100000...999999, using: &random))"]
             out["claudeAccess"] = accessValues.randomElement(using: &random)!
             out["computerUse"] = boolValues.randomElement(using: &random)!
+            out["aiSignIn"] = boolValues.randomElement(using: &random)!
             out["aiAllowed"] = someList(kinds)
             out["aiNeverLook"] = someList(apps)
             return out
@@ -191,6 +199,8 @@ struct ConfigRulesCheck {
             cases += 1
             expect(full(read) == (full(disk) && full(memory)), "Full access only when both say so", what)
             expect(uses(read) == (uses(disk) && uses(memory)), "using apps only when both say so", what)
+            let signs = { (s: [String: Any]) in s["aiSignIn"] as? Bool ?? false }
+            expect(signs(read) == (signs(disk) && signs(memory)), "signing in only when both say so", what)
             expect(Set(strings(read, "aiAllowed")) == Set(strings(disk, "aiAllowed")).intersection(strings(memory, "aiAllowed")),
                    "allowed without asking: only what both allow", what)
             expect(Set(strings(read, "aiNeverLook")) == Set(strings(disk, "aiNeverLook")).union(strings(memory, "aiNeverLook")),

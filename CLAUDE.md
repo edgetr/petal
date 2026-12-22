@@ -18,7 +18,7 @@
 
 ## Skills and commands
 
-- `/code-review` and `/security-review`: the independent review must come from a reviewer that didn't write the code. Use a fresh subagent, or in T3 a `delegate_task` to another provider for a second model's view.
+- `/code-review` and `/security-review`: the independent review must come from a reviewer that didn't write the code. Use a fresh subagent, or in T3 a Claude `delegate_task`.
 - `/simplify`: cleanup pass after a feature lands.
 - `frontend-design` and other generic design skills are subordinate to the design language in `docs/agents/design.md`. The app and the marketing site are different systems; `site/` has its own (`docs/agents/design.md`, Marketing site). When a skill disagrees (gradients, grain, busy copy, real screenshots, fake product demos), follow `docs/agents/design.md`.
 
@@ -28,4 +28,5 @@
 - Call `link_pull_request` for every PR you open or work on.
 - T3 creates its own worktrees under `~/.t3/worktrees/`, separate from Claude Code's `.claude/worktrees/`. Remove a worktree and its local branch once its branch has merged or been pushed to `main`.
 - A worktree is not the installed app: only the Petal.app in `/Applications` runs as the owner's dock. A worktree's build can be checked without running as the dock (`docs/agents/verification.md`); say when a change wasn't run as the dock.
+- Claude agents that build run on Opus 5.6 (`claude-opus-5-6`), unless the owner names another model for the task.
 - For parallel work, give each delegated agent its own worktree (`isolation: "worktree"`). It starts from the last local commit, so commit what it needs first.
