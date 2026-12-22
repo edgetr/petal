@@ -849,8 +849,8 @@ struct NoteHelpCheck {
         expect(NoteHelp.autoGrant(kind: "computer:com.example", fullAccess: false, allowed: ["computer:com.example"], asker: .own) == "always:computer:com.example",
                "an Always given earlier is registered as that grant")
         expect(NoteHelp.autoGrant(kind: "trash", fullAccess: true, allowed: [], asker: .own) == "full-access"
-               && NoteHelp.autoGrant(kind: "trash", fullAccess: false, allowed: [], asker: .own) == nil, "Full access, or asked")
-        // Full access and Always cover Petal AI, a routine's own run and the person's own Claude Code and Codex
+               && NoteHelp.autoGrant(kind: "trash", fullAccess: false, allowed: [], asker: .own) == nil, "Allow everything, or asked")
+        // Allow everything and Always cover Petal AI, a routine's own run and the person's own Claude Code and Codex
         // (signed by their makers); any other caller outside Petal is asked every time.
         expect(NoteHelp.asker(owner: nil, known: false) == .routine && NoteHelp.asker(owner: "A1B2", known: true) == .own
                && NoteHelp.asker(owner: "mcp-501", known: false) == .outside && NoteHelp.asker(owner: "A1B2", known: false) == .outside
@@ -859,13 +859,13 @@ struct NoteHelpCheck {
         expect(NoteHelp.autoGrant(kind: "tidy", fullAccess: false, allowed: ["tidy"], asker: .routine) == "always:tidy"
                && NoteHelp.autoGrant(kind: "tidy", fullAccess: true, allowed: [], asker: .routine) == "full-access", "a routine's own run goes by them too")
         for kind in ["quit", "close", "trash", "tidy", "browser", "computer:com.apple.mail"] {
-            expect(NoteHelp.autoGrant(kind: kind, fullAccess: true, allowed: [], asker: .outside) == nil, "Full access never covers a caller Petal can't verify: \(kind)")
+            expect(NoteHelp.autoGrant(kind: kind, fullAccess: true, allowed: [], asker: .outside) == nil, "Allow everything never covers a caller Petal can't verify: \(kind)")
             expect(NoteHelp.autoGrant(kind: kind, fullAccess: false, allowed: [kind], asker: .outside) == nil, "nor an Always: \(kind)")
             expect(NoteHelp.autoGrant(kind: kind, fullAccess: true, allowed: [kind], asker: .outside) == nil, "nor both: \(kind)")
             expect(NoteHelp.autoGrant(kind: kind, fullAccess: true, allowed: [], asker: .agent) == "full-access"
                    && NoteHelp.autoGrant(kind: kind, fullAccess: false, allowed: [kind], asker: .agent) == "always:\(kind)"
                    && NoteHelp.autoGrant(kind: kind, fullAccess: false, allowed: [], asker: .agent) == nil,
-                   "the person's own Claude Code or Codex goes by Full access and Always, else is asked: \(kind)")
+                   "the person's own Claude Code or Codex goes by Allow everything and Always, else is asked: \(kind)")
         }
         // A card for a caller outside Petal says who asks; only a verified agent's offers Always (which is kept for
         // every chat).

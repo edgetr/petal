@@ -9,7 +9,7 @@ import ScreenCaptureKit
 /// browser's Automation), so the AI never needs them itself.
 ///
 /// Looking is free. Anything that changes something asks first, with a card in the dock's style (Allow once,
-/// Always, Don't), unless the chat has Full access or the person said Always for that kind of thing. Both cover Petal
+/// Always, Don't), unless Allow everything is on or the person said Always for that kind of thing. Both cover Petal
 /// AI and the person's own Claude Code and Codex; any other program is asked every time, on a card that says who it
 /// is. Files go to the Trash, never away for good, and the last batch can be put back.
 ///
@@ -67,26 +67,31 @@ final class Assist {
 
     enum Choice { case once, always, no }
 
-    /// Allowed already (Full access, or Always for this kind), or asked with a card; `done` hears the answer.
-    /// `always`: asked even with Full access (the vault). `form`: the card takes what the person types for the vault,
+    /// Allowed already (Allow everything, or Always for this kind), or asked with a card; `done` hears the answer.
+    /// `always`: asked even with an earlier Always (the vault). `everything`: with `always`, a step "Allow everything"
+    /// still covers (a real click, a download, an upload), so only a card for the vault, for paying or for signing in
+    /// comes up with it on. `form`: the card takes what the person types for the vault,
     /// handed to `typed` before `done`. `warn`: Don't is the default (what's asked doesn't match).
     /// `keep`: the label of an Always kept as `kept` says (an agent's grant), shown even when Don't is the default.
     /// `owner`: the chat or AI session asking (Assist.handle's caller), always said: its Stop, next turn or hanging up
     /// answers its card Don't. Only what no chat asked for (a routine's own run) passes nil.
-    /// Full access and Always cover Petal's own chats and helpers (an owner the panel knows), a routine's own run, and
+    /// Allow everything and Always cover Petal's own chats and helpers (an owner the panel knows), a routine's own run, and
     /// the person's own Claude Code and Codex outside Petal (signed by their makers), whose cards say who asks and
     /// `wants` (what for: "use Mail") under that agent's mark. Anyone else (a program, a command, an agent Petal
     /// can't verify) gets a card every time, with no Always, that says the same.
-    func ask(_ kind: String, _ title: String, wants: String? = nil, detail: String = "", always: Bool = false, form: VaultForm? = nil, warn: Bool = false,
+    func ask(_ kind: String, _ title: String, wants: String? = nil, detail: String = "", always: Bool = false, everything: Bool = false, form: VaultForm? = nil, warn: Bool = false,
              allow: String = "Allow", owner: String?, keep: String? = nil, mark: AgentAccess.Agent? = nil, kept: (() -> Void)? = nil,
              typed: ((VaultForm.Answer) -> Void)? = nil, done: @escaping (Bool) -> Void) {
         let asker = NoteHelp.asker(owner: owner, known: owner.map { app.claude.note(withID: $0) != nil } ?? false,
                                    verified: owner.flatMap { outside[$0] }?.agent.verified ?? false)
-        // `always` (the vault) asks every time: neither Full access nor an earlier Always skips it.
-        // An automatic approval (an Always given earlier, or Full access) is registered on the asking helper's run
+        // `always` asks every time: an earlier Always doesn't skip it, nor does Allow everything unless the step is one
+        // it covers (`everything`).
+        // An automatic approval (an Always given earlier, or Allow everything) is registered on the asking helper's run
         // first: taking that Always back cancels every run using it. A run that isn't going on is refused.
-        if form == nil, !always, !warn,
-           let grant = NoteHelp.autoGrant(kind: kind, fullAccess: config.string("claudeAccess") == "full", allowed: config.strings("aiAllowed"), asker: asker) {
+        let asksAnyway = always || warn
+        if form == nil, !asksAnyway || everything,
+           let grant = NoteHelp.autoGrant(kind: kind, fullAccess: config.string("claudeAccess") == "full",
+                                          allowed: asksAnyway ? [] : config.strings("aiAllowed"), asker: asker) {
             return done(app.paper.helpers.authorized(owner, grant))
         }
         settle(false, dismissal: .dismissed)   // one question at a time: a newer one replaces an older one
@@ -637,14 +642,20 @@ final class Assist {
     /// What to tell a person whose permission is on in System Settings but doesn't count (`Windows.giveAgain`).
     nonisolated static let alreadyOn = "If Petal is already on in System Settings, macOS gave that to an earlier version (2.1.5 or before): they remove Petal from the list with −, then add it again with +."
 
+    /// The same for Accessibility, by the name this macOS has for it (`Windows.list`).
+    nonisolated static var accessibilityAsked: String {
+        let how = Windows.overrides
+            ? "They click Allow… in Petal's Settings › Privacy, which opens System Settings at \(Windows.list): there they add Petal with + and choose Override System Protections (since macOS 27.3, that's where Accessibility for an app like Petal is; the list called Accessibility is only for assistive apps)."
+            : "They allow it in System Settings › Privacy & Security › Accessibility (Petal's Settings › Privacy opens it)."
+        return "Petal can't read or use apps yet: macOS hasn't allowed it. \(how) \(alreadyOn) Tell them in a line or two; ask again once it's allowed."
+    }
+
     /// The same for Accessibility, which reading and using apps need.
     @discardableResult
     static func askAccessibility() -> String {
-        askOnce("accessibility") { Windows.askForPermission() }
+        askOnce("accessibility") { Windows.askForPermission(opening: false) }
         return accessibilityAsked
     }
-
-    nonisolated static let accessibilityAsked = "Petal can't read or use apps yet: it just asked the person to allow Accessibility (Settings › Privacy shows it too). \(alreadyOn) Tell them in a line or two; ask again once it's allowed."
 
     nonisolated static let tooMuchClipboard = "The clipboard holds too much to check for saved secrets: Petal doesn't read it."
     nonisolated static let selectionInSecret = "The selection is in a field holding a secret (a password, key, card number or security code): Petal doesn't read it."

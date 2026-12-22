@@ -45,18 +45,18 @@ struct ConfigRulesCheck {
         expect(ConfigRules.personsOwn.sorted() == ["aiAllowed", "aiNeverLook", "aiSignIn", "claudeAccess", "claudePath", "codexPath", "computerUse"],
                "the settings that are the person's own: the five and the AI apps' paths")
 
-        // Full access.
+        // Allow everything.
         var answer = taken(["claudeAccess": "full", "magnify": false], over: ["claudeAccess": "auto"])
-        expect(answer.settings["claudeAccess"] as? String == "auto" && answer.refused == ["claudeAccess"], "Full access turned on in the file isn't taken", "\(answer)")
+        expect(answer.settings["claudeAccess"] as? String == "auto" && answer.refused == ["claudeAccess"], "Allow everything turned on in the file isn't taken", "\(answer)")
         expect(answer.settings["magnify"] as? Bool == false, "the rest of the file is taken with it")
         answer = taken(["claudeAccess": "full"], over: [:])
         expect(answer.settings["claudeAccess"] == nil && answer.refused == ["claudeAccess"], "nor when Petal had none set: it stays unset (auto)", "\(answer)")
         answer = taken(["claudeAccess": "auto"], over: ["claudeAccess": "full"])
-        expect(answer.settings["claudeAccess"] as? String == "auto" && answer.refused.isEmpty, "Full access turned off in the file is taken")
+        expect(answer.settings["claudeAccess"] as? String == "auto" && answer.refused.isEmpty, "Allow everything turned off in the file is taken")
         answer = taken([:], over: ["claudeAccess": "full"])
         expect(answer.settings["claudeAccess"] == nil && answer.refused.isEmpty, "and so is the key taken out (auto)")
         answer = taken(["claudeAccess": "full"], over: ["claudeAccess": "full"])
-        expect(answer.settings["claudeAccess"] as? String == "full" && answer.refused.isEmpty, "Full access the person turned on stays on")
+        expect(answer.settings["claudeAccess"] as? String == "full" && answer.refused.isEmpty, "Allow everything the person turned on stays on")
 
         // Using the person's apps (on unless turned off).
         answer = taken(["computerUse": true], over: ["computerUse": false])
@@ -197,7 +197,7 @@ struct ConfigRulesCheck {
             let (read, refused) = taken(disk, over: memory)
             let what = "disk \(disk) memory \(memory) -> \(read) refused \(refused)"
             cases += 1
-            expect(full(read) == (full(disk) && full(memory)), "Full access only when both say so", what)
+            expect(full(read) == (full(disk) && full(memory)), "Allow everything only when both say so", what)
             expect(uses(read) == (uses(disk) && uses(memory)), "using apps only when both say so", what)
             let signs = { (s: [String: Any]) in s["aiSignIn"] as? Bool ?? false }
             expect(signs(read) == (signs(disk) && signs(memory)), "signing in only when both say so", what)

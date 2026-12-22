@@ -782,7 +782,7 @@ private final class BrowserChecker {
             app.config.set("claudeAccess", "full")
             before = cards.count
             _ = call("petal_vault", ["action": "fill", "fields": both], answer: [.no])
-            expect(cards.count == before + 1, "Full access doesn't answer it")
+            expect(cards.count == before + 1, "Allow everything doesn't answer it")
             app.config.set("claudeAccess", "auto")
             let filled = call("petal_vault", ["action": "fill", "fields": both], answer: [.once])
             expect((filled["filled"] as? [String]) == ["username", "password"] && current?.checkEvaluate("document.getElementById('pass').value") == password, "Fill fills both (\(filled))")
@@ -794,7 +794,7 @@ private final class BrowserChecker {
             expect(error(browser("type", ["id": place, "text": "00184"])).isEmpty, "another code is typed as ever")
             app.config.set("aiSignIn", true)
             expect(error(browser("type", ["id": code, "text": "123456"])).isEmpty && current?.checkEvaluate("document.getElementById('code').value") == "123456", "turned on, it types it")
-            return "off: one card for the login (Full access doesn't answer it), a one-time code not typed; on: typed"
+            return "off: one card for the login (Allow everything doesn't answer it), a one-time code not typed; on: typed"
         }
 
         step("the vault: refused where it doesn't belong") {
@@ -920,7 +920,7 @@ private final class BrowserChecker {
             expect(error(refused).contains("didn't let") && current?.checkEvaluate("document.getElementById('pass').value") == "", "Don't: nothing filled (\(refused))")
             let allowed = call("petal_vault", ["action": "fill", "item": loginID, "fields": ["username": user, "password": pass]], answer: [.once], asker: agent)
             expect((allowed["filled"] as? [String])?.count == 2, "Allow once: filled, by the vault's own rules for the page (\(allowed))")
-            // Full access and an Always cover the person's own Claude Code and Codex; any other program is asked every
+            // Allow everything and an Always cover the person's own Claude Code and Codex; any other program is asked every
             // time. The real Assist.ask, with nothing behind its answer.
             app.config.set("claudeAccess", "full")
             app.config.set("aiAllowed", ["trash"])
@@ -928,7 +928,7 @@ private final class BrowserChecker {
             app.assist.ask("trash", "Move “keep.txt” to the Trash", wants: "move “keep.txt” to the Trash", owner: caller) { said["agent always"] = $0 }
             app.assist.ask("quit", "Quit Mail", wants: "quit Mail", owner: caller) { said["agent full"] = $0 }
             expect(said["agent always"] == true && said["agent full"] == true && app.assist.pending == nil,
-                   "Codex in T3 Code (signed by its maker) goes by an Always and by Full access, as before (\(said))")
+                   "Codex in T3 Code (signed by its maker) goes by an Always and by Allow everything, as before (\(said))")
             // The same name asking, now as a program Petal can't verify.
             let program = AgentAccess.Caller(agent: .unknown, host: nil, project: root.appending(path: "project").path, program: "python3", peerIsPetal: false, pid: 4242)
             _ = call("petal_memories", [:], asker: program)
@@ -940,7 +940,7 @@ private final class BrowserChecker {
             expect(said["always"] == false, "Don't is Don't")
             app.assist.ask("quit", "Quit Mail", wants: "quit Mail", owner: caller) { said["full"] = $0 }
             shown = app.assist.pending
-            expect(said["full"] == nil && shown?.title == "An unknown program (python3) wants to quit Mail" && shown?.every == true, "nor does Full access (\(shown?.title ?? "no card"))")
+            expect(said["full"] == nil && shown?.title == "An unknown program (python3) wants to quit Mail" && shown?.every == true, "nor does Allow everything (\(shown?.title ?? "no card"))")
             app.assist.choose(.always, for: shown?.id)
             expect(said["full"] == true && app.config.strings("aiAllowed") == ["trash"], "and nothing it's allowed is kept for anyone else (\(app.config.strings("aiAllowed")))")
             app.assist.ask("quit", "Quit Mail", wants: "quit Mail", owner: app.claude.current.id.uuidString) { said["own"] = $0 }
@@ -961,7 +961,7 @@ private final class BrowserChecker {
             VaultStore.standUnreadable = false
             VaultIndex.changed()
             expect(wait(5) { !VaultIndex.current().unreadable } && error(browser("read")).isEmpty, "readable again, it reads again")
-            return "Codex in T3 Code asked on its own card, Don't and Allow once each did as said; Full access and an Always answered for it and not for a program Petal can't verify; unreadable, the page stayed untold and untouched"
+            return "Codex in T3 Code asked on its own card, Don't and Allow once each did as said; Allow everything and an Always answered for it and not for a program Petal can't verify; unreadable, the page stayed untold and untouched"
         }
 
         let agent = AgentAccess.Caller(agent: .codex, host: "T3 Code", project: root.appending(path: "project").path)

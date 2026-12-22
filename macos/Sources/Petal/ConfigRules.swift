@@ -28,7 +28,7 @@ enum ConfigRules {
         return exists ? before : [:]
     }
 
-    /// The settings that say how far Petal AI may go without the person: Full access (`claudeAccess`), using their
+    /// The settings that say how far Petal AI may go without the person: Allow everything (`claudeAccess`), using their
     /// apps (`computerUse`), signing in for them (`aiSignIn`), what's allowed without asking (`aiAllowed`) and the apps it never looks into
     /// (`aiNeverLook`); and which program Petal runs as its AI, with its key and as its own chat (`claudePath`,
     /// `codexPath`). They widen only in Petal itself: its settings window, the chat's options, Always on a card.
@@ -56,7 +56,7 @@ enum ConfigRules {
 
     /// settings.json read again while Petal runs (`disk`), beside what Petal goes by now (`memory`): what to take.
     /// Everything in the file is taken as it is, but a change to one of `personsOwn` that would let Petal AI do
-    /// more: Full access turned on, using apps or signing in turned on, a kind added to what's allowed, an app taken off the
+    /// more: Allow everything turned on, using apps or signing in turned on, a kind added to what's allowed, an app taken off the
     /// private list, or an AI app's path pointed somewhere new that isn't that app as its maker signed it
     /// (`trusted`: the key and the path). That one stays as Petal has it (`refused` names it, and the file is written
     /// to say so again); a change that lets it do less (a path emptied: Petal finds the app itself) is taken like any

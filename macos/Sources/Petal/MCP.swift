@@ -51,6 +51,7 @@ enum MCP {
             let arguments = params["arguments"] as? [String: Any] ?? [:]
             do {
                 let result = try call(name, arguments)
+                if ["petal_ui", "petal_act"].contains(name), let seen = view(result) { return seen }
                 let data = try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
                 return ["content": [["type": "text", "text": String(decoding: data, as: UTF8.self)]]]
             } catch {
@@ -61,6 +62,20 @@ enum MCP {
         default:
             return nil
         }
+    }
+
+    /// A window read for petal_ui and petal_act goes as text of its own, not escaped inside JSON (every quote and line
+    /// break would cost the AI reading it), after what else there is to say in one short line of JSON. An act that
+    /// didn't go (`failed`) with the window as it is now is an error that says so.
+    static func view(_ result: Any) -> [String: Any]? {
+        guard var said = result as? [String: Any], let view = said.removeValue(forKey: "view") as? String else { return nil }
+        let failed = said.removeValue(forKey: "failed") as? String
+        let data = (try? JSONSerialization.data(withJSONObject: said, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data("{}".utf8)
+        var text = String(decoding: data, as: UTF8.self)
+        if let failed { text = "Not done: \(failed) The window as it is now, with fresh ids, is below. " + text }
+        var out: [String: Any] = ["content": [["type": "text", "text": text], ["type": "text", "text": view.isEmpty ? "(nothing)" : view]]]
+        if failed != nil { out["isError"] = true }
+        return out
     }
 
     struct Failure: LocalizedError {
@@ -108,7 +123,7 @@ enum MCP {
                 if !Set(allowed).isSubset(of: had) { throw Failure("Only the person can allow more, with Always on Petal's card or in its settings.") }
             }
             if changes["claudeAccess"] as? String == "full", current["claudeAccess"] as? String != "full" {
-                throw Failure("Only the person can turn on Full access, in the chat's options or Petal's settings.")
+                throw Failure("Only the person can turn on Allow everything, in the chat's options or Petal's settings.")
             }
             // Using the person's apps: the AI may turn it off, never back on.
             if let use = changes["computerUse"], (use as? Bool) != false, !computerUseOn(current) {

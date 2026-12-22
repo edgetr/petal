@@ -45,8 +45,8 @@ struct AppWindow: Identifiable, Equatable {
 }
 
 /// Windows through macOS's Accessibility API: which windows an app has, which are minimized, the title of the
-/// window in front, and bringing one particular window forward. macOS asks the person once for permission
-/// (System Settings > Privacy & Security > Accessibility); until then these answer empty and the dock still works.
+/// window in front, and bringing one particular window forward. The person allows it once in System Settings, Privacy &
+/// Security (`list`); until then these answer empty and the dock still works.
 @MainActor
 enum Windows {
     nonisolated static var trusted: Bool { AXIsProcessTrusted() }
@@ -55,6 +55,18 @@ enum Windows {
     /// with Petal's own certificate, before Apple's Developer ID) still shows as on in System Settings, but no longer
     /// counts, and Petal can't read that list: so wherever a permission is missing, it says how to give it again.
     nonisolated static let giveAgain = "Already on in System Settings? Remove Petal there with −, then add it again with +."
+
+    /// Since macOS 27.3, an app that controls others is allowed under System & App Protection Override, a list of its own
+    /// in Privacy & Security, where the person adds it with + and chooses Override System Protections (or only some
+    /// apps). The list called Accessibility is now for assistive apps alone: Petal never shows there. macOS's own
+    /// prompt no longer comes up for it either.
+    nonisolated static let overrides = ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0))
+    /// What this macOS calls the list Petal is allowed in.
+    nonisolated static var list: String { overrides ? "System & App Protection Override" : "Accessibility" }
+    /// What to do there, for a row that has the button that opens it.
+    nonisolated static var howToAllow: String {
+        overrides ? "Add Petal with +, then choose Override System Protections. Already there? Remove it with − first." : giveAgain
+    }
 
     /// Every Accessibility call gives up after 0.3 s, so a hung app can't hang the dock. Called once at start.
     static func limitWaiting() {
@@ -74,16 +86,20 @@ enum Windows {
     /// Asked once already while Petal runs: macOS shows its prompt only the first time.
     private static var askedForPermission = false
 
-    /// Shows macOS's own prompt pointing at the Accessibility list; asked again (macOS shows that prompt only once),
-    /// opens that list in System Settings.
-    static func askForPermission() {
-        if askedForPermission {
-            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") { NSWorkspace.shared.open(url) }
-            return
-        }
+    /// Asks macOS for it, once while Petal runs: before 27.3 that shows macOS's own prompt; since, it only puts Petal
+    /// among the list's recent requests, so the list is opened too. Asked again, opens the list. `opening`: the person
+    /// pressed Allow…; an AI's request never opens System Settings over what they're doing.
+    static func askForPermission(opening: Bool = true) {
+        let first = !askedForPermission
         askedForPermission = true
-        let key = "AXTrustedCheckOptionPrompt"   // kAXTrustedCheckOptionPrompt, which Swift 6 calls unsafe to share
-        _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+        if first {
+            let key = "AXTrustedCheckOptionPrompt"   // kAXTrustedCheckOptionPrompt, which Swift 6 calls unsafe to share
+            _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+        }
+        // The same address goes to the new list on macOS 27.3.
+        guard opening, !first || overrides,
+              let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     /// An app's windows. `everywhere`: those on a run's hidden display too (only Petal AI's tools ask, for the run

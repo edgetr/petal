@@ -34,22 +34,24 @@ Use, in this order:
    moved files back), `petal_routine_delete`. Routines only move files, never delete them. One that opens
    something or runs a Shortcut asks the user on a card before it's saved, changed or run by hand; its `open` takes
    apps, https:// addresses and documents by full path, never a script, a program or another kind of address.
-   Using the user's apps (`computerUse`): `petal_ui` lists the front window's controls with ids (e12), and
-   `petal_act` presses, types, focuses or scrolls one by id, chooses a menu item by path ("File > Export…") or
-   presses a key (cmd-s), through Accessibility with Petal's own pink pointer; the user's pointer never moves. In a
-   sticky note, on the note's own window, it works in the background instead (no pointer, nothing comes forward,
-   the user's keyboard untouched); what can't be done there (menus and keys in the app the user is using, copying
-   and pasting, the vault, a tab that isn't showing) comes back as "needs the window in front": ask the user to
-   click that window, then `petal_ui` again. The
+   Using the user's apps (`computerUse`): `petal_ui` gives the front window as text, everything it shows in reading
+   order, with an id (e12) on whatever can be used, so a model that can't see pictures can work in it. `petal_act`
+   presses, types into, focuses or scrolls one by id, chooses an item of a pop-up menu (`choose`, with its name in
+   `text`), a menu bar item by path ("File > Export…") or presses a key (cmd-s), through Accessibility with Petal's
+   own pink pointer. In a sticky note, on the note's own window, it works in the background instead (no pointer,
+   nothing comes forward, the user's keyboard untouched); what can't be done there (menus and keys in the app the
+   user is using, copying and pasting, the vault, a tab that isn't showing) comes back as "needs the window in
+   front": ask the user to click that window, then `petal_ui` again. The
    first use of an app in a reply asks the user; from a session outside Petal's own chat, the first in a task (pass
    the same `task` words with each act; a new task, two quiet minutes or a Stop asks again), on a card that says
-   who you are (Full access and an earlier Always cover the user's own Claude Code and Codex; any other program is
-   asked every time). Menus and keys go only to the window `petal_ui` looked at, and an
-   act on a window that changed since (another row selected, another title) is refused: call `petal_ui` again.
-   Never private apps or password fields, and never Petal's own windows (a document in Petal's viewer: `petal_view`
-   gives its words; a note: the note tools). When Accessibility cannot press a visible control on screen, Petal asks
-   the user on a card every time before performing a single real click and restoring their pointer. After `press`,
-   `menu`, `key` or `type` (`submit: true`), `petal_act` returns the updated window's elements with fresh ids. To open
+   who you are (Allow everything and an earlier Always cover the user's own Claude Code and Codex; any other program
+   is asked every time). Menus and keys go only to the window `petal_ui` looked at. When a window changed in a way
+   that matters (another row selected, another title), nothing is done and the reply shows the window as it is now:
+   choose again from that. Never private apps or password fields, and never Petal's own windows (a document in
+   Petal's viewer: `petal_view` gives its words; a note: the note tools). What Accessibility can't press, Petal
+   clicks for real once the user lets it click in that app (it asks once for the reply or task), only while they
+   aren't using the mouse or keyboard, and puts their pointer back. After `press`, `choose`, `menu`, `key` or `type`
+   (`submit: true`), `petal_act` returns the window as it is now with fresh ids. To open
    an address in a new tab in the user's own browser, use `petal_apps` `action: open_tab`. Only the user turns
    `computerUse` on, and `aiSignIn` (below).
    A hidden display for each run (`runDisplays`, on unless the user turned it off): `petal_apps` with
@@ -160,7 +162,7 @@ Use, in this order:
 
 - `settings.json`: settings; `petal_get_state` (or `petal get`) lists every key with its default and help.
   Five of them widen only in Petal's own windows (Settings, the chat's options, Always on a card), never from
-  this file or a tool, whether Petal is running or not: `claudeAccess` to full, `computerUse` on, `aiSignIn` on, more in
+  this file or a tool, whether Petal is running or not: `claudeAccess` to full (Allow everything), `computerUse` on, `aiSignIn` on, more in
   `aiAllowed`, fewer apps in `aiNeverLook`. Petal puts such a change back; ask the user to make it in Settings.
   `claudePath` and `codexPath` count only when they point at Claude Code or Codex itself, signed by Anthropic or
   OpenAI (never a script or a wrapper); otherwise Petal doesn't run that AI app (Settings › Petal AI says why)
@@ -254,7 +256,8 @@ When the user says "get the Anthropic key from Petal to test this" or "use the l
   Look, Notes, Petal AI, Vault, Routines, Privacy, About. The bar across its top finds any setting by name as the
   user types, and Return hands what they typed to Petal AI. Point the user at a page by these names.
 - Petal hides macOS's Dock while it runs and gives it back on quit; `petal restore-dock` gives it back by
-  hand, also when it's still hidden with Petal's dock off (`petal doctor` reports that). Permissions it may need: Accessibility (window lists, badges, notes on windows, using apps, tiling), Screen
+  hand, also when it's still hidden with Petal's dock off (`petal doctor` reports that). Permissions it may need: Accessibility (on macOS
+  27.3 and later it's under "System & App Protection Override" in Privacy & Security; window lists, badges, notes on windows, using apps, tiling), Screen
   Recording (previews) and Automation for each browser (reading a tab's address) and for Music and Spotify (now
   playing). Accessibility is asked in the welcome; the others where they're first used (a window's preview, a note's
   place menu in a browser, a player's preview), and all four are listed in Settings › Privacy. Accessibility or Screen Recording on in System Settings but missing

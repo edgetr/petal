@@ -152,6 +152,109 @@ struct UIMapCheck {
         expect(UIMap.parseKey("cmd-c").flatMap(UIMap.clip(key:)) == .copy && UIMap.clip(title: "Edit › Paste") == .paste, "copy and paste as before")
     }
 
+    /// A window as text (UIOutline.swift): what it says, what each control is called, and what's left out.
+    static func outline() {
+        let window = CGRect(x: 0, y: 0, width: 800, height: 600)
+        func at(_ role: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat = 20, in parent: Int = -1, title: String = "", value: String = "",
+                subrole: String = "", selected: Bool = false, enabled: Bool = true) -> UINode {
+            UINode(role: role, subrole: subrole, title: title, value: value, frame: CGRect(x: x, y: y, width: w, height: h),
+                   enabled: enabled, selected: selected, parent: parent)
+        }
+        func made(_ nodes: [UINode], find: String = "", rows: [Int: Int] = [:], cap: Int = UIMap.cap, redact: (String) -> String = { $0 }) -> UIOutline {
+            UIOutline.make(nodes.enumerated().map { pair in var node = pair.element; node.order = pair.offset; return node },
+                           window: window, title: "Mail", find: find, rows: rows, cap: cap, redact: redact)
+        }
+        let form = made([at("AXStaticText", 10, 5, 60, title: "", value: "Mail"),
+                         at("AXHeading", 10, 40, 200, title: "Account"),
+                         at("AXStaticText", 10, 80, 60, value: "Email:"), at("AXTextField", 90, 80, 200, value: "ada@example.com"),
+                         at("AXCheckBox", 10, 120, 18, value: "1"), at("AXStaticText", 32, 120, 120, value: "Send copies"),
+                         at("AXStaticText", 10, 160, 50, value: "Copies"), at("AXStaticText", 70, 160, 20, value: "3"),
+                         at("AXIncrementor", 100, 160, 20), at("AXButton", 100, 160, 20, 10, in: 8, subrole: "AXIncrementArrow"),
+                         at("AXButton", 100, 170, 20, 10, in: 8, subrole: "AXDecrementArrow"),
+                         at("AXButton", 700, 20, 30), at("AXButton", 700, 560, 60, title: "Send", enabled: false)])
+        let lines = form.text.components(separatedBy: "\n")
+        expect(!lines.contains("Mail") && lines.first == "# Account", "the window's title isn't said again, a heading starts with #", form.text)
+        expect(form.text.contains("text field \"Email") && form.text.contains("= \"ada@example.com\""), "a field goes by the words before it", form.text)
+        expect(form.text.contains("checkbox \"Send copies\": on"), "a checkbox by the words after it, with its state", form.text)
+        expect(form.text.contains("\"Copies\" = \"3\"") && form.text.contains("\"increase Copies\"") && form.text.contains("\"decrease Copies\""),
+               "a stepper by its words, with its number, and its arrows by what they do", form.text)
+        expect(form.text.contains("no name, top right") && form.text.contains("\"Send\" (greyed out)"), "one with no name says where it is; a disabled one says so", form.text)
+        expect(!lines.contains("Email:") && !lines.contains("Send copies"), "words told as a control's name aren't told twice", form.text)
+        expect(form.controls.map(\.order) == [3, 4, 8, 9, 10, 11, 12] && lines.contains { $0.contains("[e1] text field") }, "ids go down the page", "\(form.controls)")
+
+        // A list: a row is what's in it, and two rows' same buttons aren't alone.
+        let rows: [UINode] = [at("AXTable", 0, 100, 400, 300)] + (0..<2).flatMap { row -> [UINode] in
+            let y = 100 + CGFloat(row) * 40, base = 1 + row * 4
+            return [at("AXRow", 0, y, 400, 40, in: 0, selected: row == 1), at("AXStaticText", 10, y, 80, in: base, value: ["Ada", "Grace"][row]),
+                    at("AXStaticText", 100, y, 200, in: base, value: ["Lunch", "Invoice"][row]), at("AXButton", 340, y, 40, in: base, title: "Flag")]
+        }
+        let list = made(rows, rows: [0: 60])
+        expect(list.text.contains("\"Ada · Lunch\"") && list.text.contains("\"Grace · Invoice\" (selected)"), "a row says what's in it, and that it's selected", list.text)
+        expect(list.text.contains("(2 of 60 rows shown here"), "a list says how many more it has", list.text)
+        expect(list.controls.filter { $0.name == "Flag" }.map(\.alone) == [false, false] && list.controls.first?.alone == true, "a name two controls share isn't alone", "\(list.controls)")
+        expect(UIOutline.Tree(rows).item(4) == 1 && UIOutline.Tree(rows).item(0) == nil, "a control in a row knows its row")
+
+        // A sheet: marked, with what's in it a step in.
+        let sheet = made([at("AXButton", 10, 10, 60, title: "New"), at("AXSheet", 100, 100, 300, 200, title: "Delete list?"),
+                          at("AXStaticText", 110, 120, 200, in: 1, value: "This can't be undone."), at("AXButton", 110, 260, 60, in: 1, title: "Cancel")])
+        expect(sheet.text.contains("▸ sheet “Delete list?”:\n  This can't be undone.\n  [e2] button \"Cancel\""), "a sheet is marked, its contents a step in", sheet.text)
+
+        let odd = made([at("AXButton", 5, 5, 14, enabled: false), at("AXStaticText", 10, 80, 90, value: "True Tone"), at("AXButton", 360, 80, 40, value: "1", subrole: "AXSwitch"),
+                        at("AXWebArea", 0, 100, 800, 400)].enumerated().map { pair in var node = pair.element; if pair.offset == 0 { node.subrole = "AXMinimizeButton" }; return node })
+        expect(odd.text.contains("switch \"True Tone\": on") && !odd.text.contains("minimize"), "a switch that's a button says it's on; a greyed out window button isn't told", odd.text)
+        expect(odd.text.contains("page: nothing in it yet"), "a page with nothing in it says so", odd.text)
+
+        // Find, the cap, and what's said to be left out.
+        let many = (0..<40).map { at("AXButton", 10, 10 + CGFloat($0) * 14, 60, 12, title: "Item \($0)") }
+        expect(made(many, find: "item 7").controls.count == 1, "find gives only what has the word")
+        let few = made(many, cap: 10)
+        expect(few.controls.count == 10 && few.left.contains("30 more controls"), "a cap, and how many it left", few.left)
+        let long = made((0..<400).map { at("AXStaticText", 10, 40 + CGFloat($0) * 30, 500, value: String(repeating: "word ", count: 12) + "\($0)") })
+        expect(long.text.count < UIOutline.textCap + 2_000 && long.text.contains(" 0\n") && long.left.contains("lines of text"), "a long page stops at its budget, from the top", long.left)
+
+        // A password field never tells its value, and the whole text goes through the vault's redaction.
+        let secret = made([at("AXTextField", 90, 80, 200, title: "Password", value: "hunter22", subrole: "AXSecureTextField")])
+        expect(!secret.text.contains("hunter22") && !secret.text.contains("(empty)"), "a password field doesn't tell its value", secret.text)
+        let split = made([at("AXStaticText", 10, 80, 60, value: "4532 0151"), at("AXStaticText", 72, 80, 60, value: "1283 0366")],
+                         redact: { UIMap.SecretIndex(["4532015112830366"]).parts($0).reduce($0) { $0.replacingOccurrences(of: $1, with: "(hidden)") } })
+        expect(!split.text.contains("0366") && split.text.contains("(hidden)"), "a secret in two pieces side by side is hidden once they're one line", split.text)
+    }
+
+    static func numbers() {
+        expect(UIMap.number("4") == 4 && UIMap.number(" 0,5 ") == 0.5 && UIMap.number("80%") == 80 && UIMap.number("four") == nil && UIMap.number("nan") == nil && UIMap.number("") == nil,
+               "a number for a slider or stepper")
+        expect(UIMap.takesNumber(UINode(role: "AXSlider")) && !UIMap.takesNumber(UINode(role: "AXTextField")), "what takes one")
+    }
+
+    /// Which changes of a window an act goes on through.
+    static func harmless() {
+        let field = NSObject(), other = NSObject()
+        func print(_ title: String = "Team", selection: String = "a", focused: AnyObject? = nil, focus: String = "f", held: String = "h", known: Bool = true) -> UIMap.Fingerprint {
+            UIMap.Fingerprint(title: title, focus: focus, selection: selection, selectionKnown: known, focused: focused, held: held)
+        }
+        func ok(_ now: UIMap.Fingerprint, _ action: String = "press", role: String = "AXButton", sure: Bool = true, destructive: Bool = false,
+                typedIn: Bool = false, inserts: Bool = false, submits: Bool = false) -> Bool {
+            UIMap.harmless(print(focused: field), now, UIMap.Held(action: action, role: role, sure: sure, destructive: destructive,
+                                                                  typedIn: typedIn, inserts: inserts, submits: submits))
+        }
+        expect(ok(print("(3) Team", focused: field)) && ok(print("Team — Edited", focused: field)), "a count or an edited mark in the title")
+        expect(!ok(print("Team 2", focused: field)) && !ok(print(selection: "b", focused: field)) && !ok(print(focused: field, known: false)),
+               "another title, another selection, or one that can't be read: not harmless")
+        expect(!ok(print("(3) Team", focused: field), sure: false), "never for a control that may be another")
+        expect(!ok(print("(3) Team", focused: field), destructive: true), "never for one that deletes")
+        expect(ok(print(focused: field, focus: "moved")) && !ok(print(focused: field, focus: "moved"), "type", role: "AXTextField", inserts: true),
+               "a field that only moved, but not for text that goes in at the cursor")
+        expect(!ok(print(focused: other)) && ok(print(focused: other), role: "AXTab") && ok(print(focused: other), "choose", role: "AXPopUpButton"),
+               "the keyboard elsewhere: a button may mean something else, a tab or a choice doesn't")
+        expect(!ok(print(focused: other), "type", role: "AXTextField", submits: true) && ok(print(focused: other), "type", role: "AXTextField")
+               && !ok(print(focused: other), "type", role: "AXTextField", typedIn: true), "typing in place of what's there goes on, Return after it doesn't")
+        expect(!ok(print(focused: other), "key") && !ok(print(focused: other), "menu") && !ok(print(focused: other), "fill"), "nor a key, a menu item or a fill")
+        expect(UIMap.sameTitle(window: "● Notes", "Notes") && !UIMap.sameTitle(window: "(2024) Report", "(Draft) Report") && !UIMap.sameTitle(window: "", "Mail"),
+               "titles alike but for a count or a mark")
+        expect(UIMap.destructive(name: "Delete list…") && UIMap.destructive(name: "Listeyi sil") && UIMap.destructive(name: "Move to Trash") && !UIMap.destructive(name: "Save changes"),
+               "names that delete, in the languages used most")
+    }
+
     static func main() {
         menuWords()
         handOns()
@@ -515,6 +618,9 @@ struct UIMapCheck {
         expect(UIMap.blackouts(before: [], after: [], window: frame) == [], "nothing secret: nothing covered")
 
         wholeSpan()
+        outline()
+        harmless()
+        numbers()
 
         // Petal's own windows are never read or used: the refusal says where a document's and a note's words are.
         expect(UIMap.petalsOwn(getpid()) == UIMap.ownWords && UIMap.petalsOwn(4242, petal: 4242) != nil, "Petal's own process is refused, in words")

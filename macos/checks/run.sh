@@ -59,7 +59,7 @@ swiftc -parse-as-library -O -o "$out/siteloads" Sources/Petal/SiteLoads.swift ch
 # A stack's thumbnails: made once at a time, and made again when asked for after the cache let them go (ThumbnailCache).
 swiftc -parse-as-library -O -o "$out/thumbnails" Sources/Petal/ThumbnailCache.swift checks/ThumbnailCacheCheck.swift
 "$out/thumbnails"
-swiftc -parse-as-library -O -o "$out/uimap" Sources/Petal/UIMap.swift checks/UIMapCheck.swift
+swiftc -parse-as-library -O -o "$out/uimap" Sources/Petal/UIMap.swift Sources/Petal/UIOutline.swift checks/UIMapCheck.swift
 "$out/uimap"
 # A window's words for petal_look's text (WindowText): reading order, a page without its browser's toolbar, the cap
 # and the next part, find, a secret hidden whole or in pieces, a password field left out.

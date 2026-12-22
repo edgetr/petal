@@ -79,7 +79,7 @@ extension Acting {
             sends = clipping == .send
         default: clipboard = false
         }
-        let text = nodes.contains(where: UIMap.isText)
+        let text = nodes.contains { UIMap.isText($0) || UIMap.takesNumber($0) }
         let web = entry?.node.web ?? false
         // A menu item or key that opens something (File › Open, Open With, Show in Finder, ⌘O, ⌘↓ in Finder) could
         // bring another app or window forward: it needs the window in front. So does a menu item that hands the
@@ -153,7 +153,21 @@ extension Acting {
         /// front meanwhile (keys would then be the person's). False when nothing more should happen.
         func keys(into element: AXUIElement) -> Bool {
             guard stillBehind(.keys) else { return false }
-            guard focused(element) else { return false }
+            if let error = focus(element, pid: pid, name: name, cancel: cancel, gate: gate) {
+                guard !cancel.stopped, !gate.refused else { return false }
+                // An app with no window of its own in use gives no field its keyboard (a page's, above all): the field
+                // takes the text as its value instead, which counts only when it reads back.
+                let app = AXUIElementCreateApplication(pid)
+                AXUIElementSetMessagingTimeout(app, 0.5)
+                guard entry?.node.web == true, !isSecure(element), !focusedIsSecure(app) else { outcome.error = error; return false }
+                switch insert(options.text, into: element, replace: options.replace, cancel: cancel, gate: gate) {
+                case .done: return true
+                case .unsure: outcome.error = uncertain
+                case .no: outcome.error = error
+                case .stopped: break
+                }
+                return false
+            }
             let before = Reader.text(Windows.value(element, kAXValueAttribute) as CFTypeRef?, whole: true)
             let caret = options.replace ? nil : selectedRange(element)
             if options.replace, let all = UIMap.parseKey("cmd-a") {
@@ -198,6 +212,8 @@ extension Acting {
                     outcome.error = why
                     break
                 }
+                // An item of an open menu that hands the selection on: checked as in the menu bar.
+                if fresh?.role == "AXMenuItem", UIMap.sends(menu: fresh?.title), let why = sendRefusal(map, element) { outcome.error = why; break }
                 // A link or a file opens in another app, which would come to the front: that needs the window in front.
                 let address = (Windows.value(element, kAXURLAttribute) as URL?)?.absoluteString ?? Windows.value(element, kAXURLAttribute)
                 let role = fresh?.role ?? entry?.node.role ?? ""
@@ -218,6 +234,9 @@ extension Acting {
                     if picked == .success { break }
                 }
                 outcome.error = "\(name) can't be pressed through Accessibility, and in the background Petal never clicks for real: try a menu item or a key, or ask the person to click it."
+            case .choose:
+                guard let element else { break }
+                choose(options.text, in: element, name: name, map: map, cancel: cancel, gate: gate, quiet: true, outcome: &outcome)
             case .scroll:
                 guard let element else { break }
                 if options.direction.isEmpty {
@@ -248,6 +267,7 @@ extension Acting {
                 }
                 if outcome.error != nil { break }
                 if isSecure(element) { outcome.error = password; break }
+                if UIMap.takesNumber(node) { setNumber(options.text, in: element, name: name, gate: gate, outcome: &outcome); break }
                 if case .setValue(let keysAfter) = step {
                     // insert reads the field first, then the gate and the value together.
                     switch insert(options.text, into: element, replace: options.replace, cancel: cancel, gate: gate) {
@@ -402,7 +422,7 @@ extension Acting {
             leftAsItIs()
         }
         // Its own change (text, caret, focus, scroll) becomes what's expected next, as in the foreground.
-        if outcome.error == nil, outcome.needs == nil, !outcome.again, !cancel.stopped, ["type", "focus", "scroll", "key"].contains(action) {
+        if outcome.error == nil, outcome.needs == nil, !outcome.again, !cancel.stopped, ["type", "choose", "focus", "scroll", "key"].contains(action) {
             outcome.fingerprint = Reader.fingerprint(app: app, window: map.window, lists: map.lists)
         }
         return outcome
@@ -417,6 +437,8 @@ enum AccessibilityTree {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var asked: Set<pid_t> = []
     nonisolated(unsafe) private static var enhancedAsked: Set<pid_t> = []
+    /// The windows (pid/window) whose big empty box a read has waited for.
+    nonisolated(unsafe) private static var blanks: Set<String> = []
 
     /// Known Chromium and Gecko browsers need `AXEnhancedUserInterface` to build their web page accessibility trees;
     /// Safari builds its tree natively without it.
@@ -438,6 +460,11 @@ enum AccessibilityTree {
         let id = bundle ?? NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
         if needsEnhanced(id), wakeEnhanced(pid) { woke = true }
         return woke
+    }
+
+    /// True the first time a window's big empty box is seen, so a read waits for it only once.
+    nonisolated static func firstBlank(_ pid: pid_t, window: UInt32?) -> Bool {
+        lock.withLock { blanks.insert("\(pid)/\(window ?? 0)").inserted }
     }
 
     /// Turns on `AXEnhancedUserInterface` once per process (for browsers, or any app that exposes an empty
