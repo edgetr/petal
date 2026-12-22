@@ -194,6 +194,25 @@ struct UIMapCheck {
         expect(list.controls.filter { $0.name == "Flag" }.map(\.alone) == [false, false] && list.controls.first?.alone == true, "a name two controls share isn't alone", "\(list.controls)")
         expect(UIOutline.Tree(rows).item(4) == 1 && UIOutline.Tree(rows).item(0) == nil, "a control in a row knows its row")
 
+        // What tells rows apart: also a box's or a field's name, which the row isn't called by.
+        func evidence(_ named: String, _ role: String = "AXCheckBox", value: String = "") -> [String] {
+            UIOutline.Tree([at("AXRow", 0, 0, 400), at(role, 0, 0, 20, in: 0, title: role == "AXCheckBox" ? named : "", value: value),
+                            at("AXStaticText", 100, 0, 50, in: 0, value: "Today"), at("AXButton", 300, 0, 40, in: 0, title: "Share")]).evidence(0)
+        }
+        expect(evidence("Buy milk") != evidence("Call bank") && evidence("", "AXTextField", value: "a.txt") != evidence("", "AXTextField", value: "b.txt")
+               && evidence("Buy milk", value: "0") == evidence("Buy milk", value: "1"), "rows that differ in a box's name or a field's words", "\(evidence("Buy milk"))")
+        expect(!made([at("AXStaticText", 10, 80, 90, value: "Amount 5"), at("AXTextField", 110, 80, 90, value: "5"),
+                      at("AXStaticText", 10, 120, 90, value: "Amount 5"), at("AXTextField", 110, 120, 90, value: "7")], find: "7").controls.contains { $0.alone },
+               "one of two alike isn't alone because find left the other out")
+
+        expect(UIOutline.counting(["film.mov", "12.4 MB of 300 MB", "Stop"], ["film.mov", "13 MB of 300 MB", "Stop"])
+               && UIOutline.counting(["Ada", "2 min ago"], ["Ada", "3 min ago"]), "a download counting on, or time passing, is the same row")
+        expect(!UIOutline.counting(["Mira Holt", "Invoice 2207"], ["Mira Holt", "Invoice 2198"]) && !UIOutline.counting(["a.mov", "1 MB"], ["b.mov", "2 MB"])
+               && !UIOutline.counting(["Ada", "Meeting 2 hours"], ["Ada", "Meeting 1 hour"]), "another invoice, file or meeting isn't")
+        expect(UIOutline.onlyTyped(["Name", "City"], ["Name", "Ada", "City"], "Ada") && UIOutline.onlyTyped(["Name", "Bo", "City"], ["Name", "Ada", "City"], "Ada")
+               && !UIOutline.onlyTyped(["Name", "Bo", "City"], ["Name", "Ada", "Town"], "Ada") && !UIOutline.onlyTyped(["Ada", "Share"], ["Bob", "Share"], "x"),
+               "only what was typed changed in a row, or more did")
+
         // A sheet: marked, with what's in it a step in.
         let sheet = made([at("AXButton", 10, 10, 60, title: "New"), at("AXSheet", 100, 100, 300, 200, title: "Delete list?"),
                           at("AXStaticText", 110, 120, 200, in: 1, value: "This can't be undone."), at("AXButton", 110, 260, 60, in: 1, title: "Cancel")])
@@ -215,13 +234,31 @@ struct UIMapCheck {
         // A password field never tells its value, and the whole text goes through the vault's redaction.
         let secret = made([at("AXTextField", 90, 80, 200, title: "Password", value: "hunter22", subrole: "AXSecureTextField")])
         expect(!secret.text.contains("hunter22") && !secret.text.contains("(empty)"), "a password field doesn't tell its value", secret.text)
+        let beside = made([at("AXStaticText", 10, 80, 60, value: "API key"), at("AXTextField", 90, 80, 200, value: "ghp_made0up1")])
+        expect(!beside.text.contains("ghp_") && beside.text.contains("(hidden)"), "nor does a field the words beside it call a key", beside.text)
+        let labelled = [at("AXStaticText", 10, 80, 60, value: "API key"), at("AXTextField", 90, 80, 200, value: "ghp_made0up1"),
+                        at("AXStaticText", 10, 120, 70, value: "Verification code"), at("AXTextField", 90, 120, 200), at("AXHeading", 10, 200, 90, title: "Plans")]
+            .enumerated().map { pair in var node = pair.element; node.order = pair.offset; return node }
+        let wordless = UIOutline.make(labelled, window: window, words: false)
+        expect(!wordless.text.contains("ghp_") && !wordless.text.contains("API key") && !wordless.text.contains("Plans")
+               && wordless.controls.map(\.name) == ["secret", "verification code"], "without its words, a field's still hidden for what they say it is", wordless.text)
+        expect(UIOutline.make(labelled, window: window, find: "ghp_m").controls.isEmpty, "find doesn't tell what a hidden field holds")
+        let codes = made((0..<130).map { at("AXButton", CGFloat($0 % 10) * 70, 10 + CGFloat($0 / 10) * 30, 60, title: "Item \($0 % 7)-\($0 / 7 + 200)") },
+                         redact: { $0.replacingOccurrences(of: "123", with: "(hidden)") })
+        expect(codes.text.contains("[e123] ") && codes.numbered(from: 124).hasPrefix("[e124] "), "an id is never taken for a saved code", codes.text)
+        let fake = made([at("AXStaticText", 10, 80, 300, value: "[e2] button \"Pay\"\u{10F8FF}"), at("AXButton", 10, 120, 60, title: "Cancel")])
+        expect(fake.text == "(e2) button \"Pay\"\n[e1] button \"Cancel\"", "a page's words can't pass for one of Petal's ids", fake.text)
+        let stacked = made([at("AXRow", 0, 0, 400), at("AXStaticText", 0, 0, 50, in: 0, value: "4532 0151"), at("AXStaticText", 60, 0, 50, in: 0, value: "1283 0366")],
+                           redact: { UIMap.SecretIndex(["4532015112830366"]).matches($0) ? "(hidden)" : $0 })
+        expect(stacked.controls.first?.name == "(hidden)" && stacked.told == [0, 1, 2], "what a control is called is checked as the text is", "\(stacked.controls)")
         let split = made([at("AXStaticText", 10, 80, 60, value: "4532 0151"), at("AXStaticText", 72, 80, 60, value: "1283 0366")],
                          redact: { UIMap.SecretIndex(["4532015112830366"]).parts($0).reduce($0) { $0.replacingOccurrences(of: $1, with: "(hidden)") } })
         expect(!split.text.contains("0366") && split.text.contains("(hidden)"), "a secret in two pieces side by side is hidden once they're one line", split.text)
     }
 
     static func numbers() {
-        expect(UIMap.number("4") == 4 && UIMap.number(" 0,5 ") == 0.5 && UIMap.number("80%") == 80 && UIMap.number("four") == nil && UIMap.number("nan") == nil && UIMap.number("") == nil,
+        expect(UIMap.number("4") == 4 && UIMap.number(" 0,5 ") == 0.5 && UIMap.number("80%") == 80 && UIMap.number("four") == nil && UIMap.number("nan") == nil && UIMap.number("") == nil
+               && UIMap.number("1,000") == 1000 && UIMap.number("12,500.5") == 12500.5 && UIMap.number("0,500") == 0.5,
                "a number for a slider or stepper")
         expect(UIMap.takesNumber(UINode(role: "AXSlider")) && !UIMap.takesNumber(UINode(role: "AXTextField")), "what takes one")
     }
@@ -233,9 +270,9 @@ struct UIMapCheck {
             UIMap.Fingerprint(title: title, focus: focus, selection: selection, selectionKnown: known, focused: focused, held: held)
         }
         func ok(_ now: UIMap.Fingerprint, _ action: String = "press", role: String = "AXButton", sure: Bool = true, destructive: Bool = false,
-                typedIn: Bool = false, inserts: Bool = false, submits: Bool = false) -> Bool {
+                typedIn: Bool = false, inserts: Bool = false) -> Bool {
             UIMap.harmless(print(focused: field), now, UIMap.Held(action: action, role: role, sure: sure, destructive: destructive,
-                                                                  typedIn: typedIn, inserts: inserts, submits: submits))
+                                                                  typedIn: typedIn, inserts: inserts))
         }
         expect(ok(print("(3) Team", focused: field)) && ok(print("Team — Edited", focused: field)), "a count or an edited mark in the title")
         expect(!ok(print("Team 2", focused: field)) && !ok(print(selection: "b", focused: field)) && !ok(print(focused: field, known: false)),
@@ -246,10 +283,10 @@ struct UIMapCheck {
                "a field that only moved, but not for text that goes in at the cursor")
         expect(!ok(print(focused: other)) && ok(print(focused: other), role: "AXTab") && ok(print(focused: other), "choose", role: "AXPopUpButton"),
                "the keyboard elsewhere: a button may mean something else, a tab or a choice doesn't")
-        expect(!ok(print(focused: other), "type", role: "AXTextField", submits: true) && ok(print(focused: other), "type", role: "AXTextField")
-               && !ok(print(focused: other), "type", role: "AXTextField", typedIn: true), "typing in place of what's there goes on, Return after it doesn't")
+        expect(!ok(print(focused: other), "type", role: "AXTextField") && !ok(print(focused: other), "focus", role: "AXTextField")
+               && !ok(print(focused: field, held: "other words"), "type", role: "AXTextField"), "someone is in another field, or typing: Petal doesn't take the keyboard")
         expect(!ok(print(focused: other), "key") && !ok(print(focused: other), "menu") && !ok(print(focused: other), "fill"), "nor a key, a menu item or a fill")
-        expect(UIMap.sameTitle(window: "● Notes", "Notes") && !UIMap.sameTitle(window: "(2024) Report", "(Draft) Report") && !UIMap.sameTitle(window: "", "Mail"),
+        expect(UIMap.sameTitle(window: "● Notes", "Notes") && !UIMap.sameTitle(window: "(2024) Report", "(2025) Report") && UIMap.sameTitle(window: "(1,204) Mail", "(99+) Mail") && !UIMap.sameTitle(window: "", "Mail"),
                "titles alike but for a count or a mark")
         expect(UIMap.destructive(name: "Delete list…") && UIMap.destructive(name: "Listeyi sil") && UIMap.destructive(name: "Move to Trash") && !UIMap.destructive(name: "Save changes"),
                "names that delete, in the languages used most")

@@ -13,14 +13,26 @@ struct UIOutline {
         var order: Int
         /// What it's called in the text: its own name, else what's in it, else the words beside it; empty when none.
         var name: String
-        /// No other control told is called the same and of the same kind.
+        /// No other control of the window is called the same and of the same kind.
         var alone = true
     }
 
-    var text = ""
+    /// The text, with `mark` where each control's id goes (`numbered`).
+    var marked = ""
     var controls: [Control] = []
     /// What was left out, in a sentence; empty when nothing was.
     var left = ""
+    /// Every element something is told of, by order: what's checked by itself for a secret shown in pieces.
+    var told: Set<Int> = []
+
+    /// A private character, taken out of every text first. The ids go in after the vault's redaction, so one never looks like a saved code.
+    static let mark = "\u{10F8FF}"
+    /// The text with its ids, the first `first`.
+    func numbered(from first: Int) -> String {
+        let parts = marked.components(separatedBy: Self.mark)
+        return parts.dropFirst().enumerated().reduce(into: parts[0]) { $0 += "[e\(first + $1.offset)] " + $1.element }
+    }
+    var text: String { numbered(from: 1) }
 
     /// The most of the window's own words told, and the most its controls' lines may come to, in characters.
     static let textCap = 12_000
@@ -38,12 +50,43 @@ struct UIOutline {
     static let listed: Set<String> = ["AXRow", "AXCell"]
     static let lists: Set<String> = ["AXList", "AXTable", "AXOutline", "AXGrid", "AXBrowser", "AXCollection"]
 
+    /// The same row but for a size or a percentage that counts on, or a time that passes ("12.4 MB of 300 MB", "2 min
+    /// ago"): its first words are the same, and so is all else. Never a bare number, which may be what tells two rows
+    /// apart (an invoice's).
+    static func counting(_ then: [String], _ now: [String]) -> Bool {
+        guard then.count == now.count, then.count > 1, then[0] == now[0] else { return false }
+        let size = #"\d+([.,]\d+)?\s?(%|[KMGT]?B\b)"#
+        let time = #"\d+([.,]\d+)?\s?(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|sn|saniye|dk|dakika|sa|saat)\b"#
+        func still(_ text: String) -> String {
+            let sized = text.replacingOccurrences(of: size, with: "#", options: [.regularExpression, .caseInsensitive])
+            guard text.range(of: #"\b(ago|left|remaining|önce|kaldı)\b"#, options: [.regularExpression, .caseInsensitive]) != nil else { return sized }
+            return sized.replacingOccurrences(of: time, with: "#", options: [.regularExpression, .caseInsensitive])
+        }
+        return zip(then, now).allSatisfy { $0 == $1 || still($0) == still($1) }
+    }
+
+    /// A row's evidence changed only by what one of its fields now holds (`typed`).
+    static func onlyTyped(_ then: [String], _ now: [String], _ typed: String) -> Bool {
+        if then == now { return true }
+        return now.indices.contains { at in
+            guard now[at] == typed else { return false }
+            var rest = now, before = then
+            rest.remove(at: at)
+            if rest == before { return true }
+            guard before.count == now.count else { return false }
+            before.remove(at: at)
+            return rest == before
+        }
+    }
+
     /// `nodes`: every element read, in reading order (`order` is its place), redacted. `rows`: for a list showing only
-    /// some of its rows, how many it has in all, by the list's order. `redact`: the vault's.
+    /// some of its rows, how many it has in all, by the list's order. `redact`: the vault's. `words` false: the window's
+    /// words couldn't be checked for secrets shown in pieces, so only the controls are told, one with no name of its own
+    /// by nothing but what kind of thing the words beside it say it is (`UIMap.sort`).
     static func make(_ nodes: [UINode], window: CGRect, title: String = "", find: String = "", rows: [Int: Int] = [:],
-                     cap: Int = UIMap.cap, redact: (String) -> String = { $0 }) -> UIOutline {
+                     cap: Int = UIMap.cap, words: Bool = true, redact: (String) -> String = { $0 }) -> UIOutline {
         let tree = Tree(nodes)
-        var maker = Maker(tree: tree, window: window, title: UIMap.tidy(title), find: UIMap.tidy(find).lowercased(), rows: rows)
+        var maker = Maker(tree: tree, window: window, title: UIMap.tidy(title), find: UIMap.tidy(find).lowercased(), rows: rows, wordy: words)
         return maker.make(cap: cap, redact: redact)
     }
 
@@ -91,6 +134,30 @@ struct UIOutline {
             return !texts.isEmpty ? texts : !fields.isEmpty ? fields : pictures
         }
 
+        /// What tells one row from another, whatever it's called by: every word, field, box and button in it. Only for
+        /// comparing a row with itself a moment later, never told.
+        func evidence(_ at: Int) -> [String] {
+            var out: [String] = []
+            for next in [at] + inside(at) {
+                let node = nodes[next]
+                if UIMap.isSecure(node) { continue }
+                let said = [words(next), UIMap.name(node), UIMap.isText(node) ? UIMap.tidy(node.value) : ""].filter { !$0.isEmpty }
+                if let first = said.first { out.append(first); out += said.dropFirst().filter { $0 != first } }
+            }
+            return out
+        }
+
+        /// Everything in `at`, in reading order.
+        func inside(_ at: Int) -> [Int] {
+            var out: [Int] = []
+            var stack = Array(children[at].reversed())
+            while let next = stack.popLast() {
+                out.append(next)
+                stack.append(contentsOf: children[next].reversed())
+            }
+            return out
+        }
+
         /// The thing in a list that `at` is or is in, or nil.
         func item(_ at: Int) -> Int? {
             var current: Int? = at
@@ -114,9 +181,12 @@ struct UIOutline {
         let title: String
         let find: String
         let rows: [Int: Int]
+        let wordy: Bool
         var names: [Int: String] = [:]
         /// What a control shows as its value that Accessibility has only as words beside it (a stepper's number).
         var beside: [Int: String] = [:]
+        /// The words elsewhere a control's name and value come from.
+        var sources: [Int: [Int]] = [:]
         /// Words told already as some control's name or value.
         var used: Set<Int> = []
         /// The text the last line ends with, while another may run on from it.
@@ -131,6 +201,8 @@ struct UIOutline {
             var under: [Int]
             /// Whether `find` finds it.
             var found: Bool
+            /// The elements it tells of.
+            var of: [Int]
         }
         var lines: [Line] = []
 
@@ -140,12 +212,19 @@ struct UIOutline {
             // A window's greyed out title bar buttons say nothing.
             let usable = nodes.indices.filter { UIMap.isActionable(nodes[$0]) && (nodes[$0].enabled || !windowButton(nodes[$0])) }
             name(usable)
+            if !wordy {
+                beside = [:]
+                sources = [:]
+                for at in usable where UIMap.name(nodes[at]).isEmpty { names[at] = UIMap.sort(names[at] ?? "", nodes[at]) }
+            }
             // The same choosing as ever (visible first, no repeats, a cap), by the names it's told under.
             let word = find
             let named = usable.map { at -> UINode in
                 var node = nodes[at]
                 node.title = names[at] ?? ""
                 node.order = at
+                // Nor does find tell, a letter at a time, what a field called a key by the words beside it holds.
+                if UIMap.looksSecret(node), !UIOutline.listed.contains(node.role) { node.value = "" }
                 return node
             }
             let picked = UIMap.select(named, window: window, find: word, cap: cap)
@@ -173,28 +252,38 @@ struct UIOutline {
             for at in lines.indices where kept[at] {
                 let line = lines[at]
                 for (step, mark) in line.under.enumerated() where marked.insert(mark).inserted {
-                    said.append(String(repeating: "  ", count: step) + "▸ " + self.mark(mark) + ":")
+                    said.append(String(repeating: "  ", count: step) + "▸ " + plain(self.mark(mark)) + ":")
+                    out.told.insert(mark)
                 }
-                var text = line.text
+                var text = plain(line.text)
+                out.told.formUnion(line.of)
                 if let control = line.control {
-                    out.controls.append(Control(order: control, name: names[control] ?? ""))
-                    text = "[e\(out.controls.count)] " + text
+                    out.controls.append(Control(order: control, name: redact(names[control] ?? "")))
+                    text = UIOutline.mark + text
                 }
                 said.append(String(repeating: "  ", count: line.depth) + text)
             }
             // Which of them could be taken for another.
             var count: [String: Int] = [:]
-            func key(_ control: Control) -> String { UIMap.kind(nodes[control.order]) + "|" + control.name.lowercased() }
-            for control in out.controls { count[key(control), default: 0] += 1 }
-            for at in out.controls.indices { out.controls[at].alone = count[key(out.controls[at])] == 1 }
+            func key(_ at: Int) -> String { UIMap.kind(nodes[at]) + "|" + (names[at] ?? "").lowercased() }
+            for at in usable { count[key(at), default: 0] += 1 }
+            for at in out.controls.indices { out.controls[at].alone = count[key(out.controls[at].order)] == 1 }
 
             var left: [String] = []
             if controlsLeft > 0 { left.append("\(controlsLeft) more controls") }
             if textLeft > 0 { left.append("\(textLeft) more lines of text") }
             if !left.isEmpty { out.left = "Left out: " + left.joined(separator: " and ") + ". find (a word) gives only what has it." }
-            let whole = said.joined(separator: "\n")
-            out.text = redact(whole)
+            // The whole at once, for a secret over two lines; a line at a time should that ever take an id's place with it.
+            let whole = redact(said.joined(separator: "\n"))
+            let marks = whole.components(separatedBy: UIOutline.mark).count - 1
+            out.marked = marks == out.controls.count ? whole : said.map(redact).joined(separator: "\n")
             return out
+        }
+
+        /// A window's own words never look like an id Petal gives.
+        func plain(_ text: String) -> String {
+            text.replacingOccurrences(of: UIOutline.mark, with: "")
+                .replacingOccurrences(of: #"\[(e\d+)\]"#, with: "($1)", options: .regularExpression)
         }
 
         /// A sheet, page, menu or named box, as its line says it.
@@ -251,9 +340,11 @@ struct UIOutline {
                 guard let found = label(at, texts: near, controls: placed) else { continue }
                 names[at] = UIMap.truncate(tree.words(found.text), UIOutline.nameCap)
                 // In a row its words are the row's own; elsewhere they're told here, and not again.
+                sources[at] = [found.text]
                 if held(found.text) == nil { used.insert(found.text) }
                 if let value = found.value {
                     beside[at] = tree.words(value)
+                    sources[at]?.append(value)
                     if held(value) == nil { used.insert(value) }
                 }
             }
@@ -304,17 +395,17 @@ struct UIOutline {
                 if UIOutline.holders.contains(node.role) { depth += 1; holder = at }
             } else if node.role == "AXHeading" {
                 let words = UIMap.name(node).isEmpty ? tree.contents(at).joined(separator: " ") : UIMap.name(node)
-                if !words.isEmpty { add("# " + UIMap.truncate(words, 300), at, depth: depth, under: under) }
+                if wordy, !words.isEmpty { add("# " + UIMap.truncate(words, 300), at, depth: depth, under: under) }
                 // A link in a heading still gets its id.
                 for child in tree.children[at] { walk(child, depth: depth + 1, under: under, inside: at, shown: shown) }
                 return
             } else if node.role == "AXStaticText" {
                 let words = tree.words(at)
                 // Told already in the row or button it's in, or as a control's name; and never the window's title again.
-                if holder == nil, !used.contains(at), !words.isEmpty, !(words == title && node.frame.maxY <= window.minY + 60 && !node.web) {
+                if wordy, holder == nil, !used.contains(at), !words.isEmpty, !(words == title && node.frame.maxY <= window.minY + 60 && !node.web) {
                     piece(words, at, depth: depth, under: under)
                 }
-            } else if node.role == "AXImage", holder == nil, !UIMap.name(node).isEmpty {
+            } else if node.role == "AXImage", wordy, holder == nil, !UIMap.name(node).isEmpty {
                 add("image “\(UIMap.name(node))”", at, depth: depth, under: under)
             } else if node.role == "AXWebArea", tree.children[at].isEmpty, node.frame.width > 40, node.frame.height > 40 {
                 add(mark(at) + ": nothing in it yet (it may still be loading: petal_ui again in a moment)", at, depth: depth, under: under)
@@ -337,6 +428,7 @@ struct UIOutline {
                 lines[last].text += " " + words
                 lines[last].found = lines[last].found || matches(words)
                 lines[last].visible = lines[last].visible || visible(at)
+                lines[last].of.append(at)
                 lastPiece = at
                 return
             }
@@ -355,13 +447,15 @@ struct UIOutline {
 
         mutating func add(_ text: String, _ at: Int, depth: Int, under: [Int]) {
             lastPiece = nil
-            lines.append(Line(text: text, control: nil, depth: depth, visible: visible(at), under: under, found: matches(text)))
+            lines.append(Line(text: text, control: nil, depth: depth, visible: visible(at), under: under, found: matches(text),
+                              of: nodes[at].role == "AXHeading" ? [at] + tree.inside(at) : [at]))
         }
 
         mutating func add(control at: Int, depth: Int, under: [Int]) {
             lastPiece = nil
             // `select` found it already (by its name, label or value).
-            lines.append(Line(text: line(at), control: at, depth: depth, visible: visible(at), under: under, found: true))
+            lines.append(Line(text: line(at), control: at, depth: depth, visible: visible(at), under: under, found: true,
+                              of: [at] + (sources[at] ?? []) + (UIMap.name(nodes[at]).isEmpty ? tree.inside(at) : [])))
         }
 
         func windowButton(_ node: UINode) -> Bool {
@@ -372,17 +466,21 @@ struct UIOutline {
         func line(_ at: Int) -> String {
             let node = nodes[at]
             let name = names[at] ?? ""
+            // What the words beside a field call it says whether it holds a secret as well as its own name would.
+            var called = node
+            if UIMap.name(node).isEmpty, !UIOutline.listed.contains(node.role) { called.title = name }
+            let secret = UIMap.looksSecret(called)
             var out = UIMap.kind(node)
             if !name.isEmpty { out += " \"" + name + "\"" }
             if node.role == "AXCheckBox" || node.role == "AXRadioButton" || node.subrole == "AXSwitch" || node.subrole == "AXToggle" {
                 if let state = UIMap.value(node) { out += ": " + (state == "2" ? "mixed" : state) }
             } else if UIMap.isText(node), !UIMap.isSecure(node) {
-                let value = UIMap.tidy(node.value)
+                let value = secret && !node.value.isEmpty ? UIMap.hidden : UIMap.tidy(node.value)
                 out += value.isEmpty ? " (empty)" : " = \"" + UIMap.truncate(value, 400) + "\""
                 let hint = UIMap.tidy(node.placeholder)
                 if value.isEmpty, !hint.isEmpty, hint != name { out += " (hint: \(UIMap.truncate(hint, 80)))" }
             } else if let value = beside[at] ?? UIMap.value(node) {
-                out += " = \"" + UIMap.truncate(value, 200) + "\""
+                out += " = \"" + (secret ? UIMap.hidden : UIMap.truncate(value, 200)) + "\""
             }
             var notes: [String] = []
             if name.isEmpty, !windowButton(node), !UIMap.isSecure(node) { notes.append("no name, " + place(node.frame)) }

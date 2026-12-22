@@ -225,6 +225,8 @@ extension Acting {
                 if let done = Background.pressAction(actions) {
                     guard let pressed = gate.mutate({ AXUIElementPerformAction(element, done as CFString) }) else { return }
                     if pressed == .success { break }
+                    // No answer in time isn't a no: the app may be busy with that very press.
+                    if pressed == .cannotComplete { say(unanswered); break }
                 } else if actions.contains("AXOpen") {
                     outcome.needs = .opens
                     return
@@ -236,7 +238,8 @@ extension Acting {
                 outcome.error = "\(name) can't be pressed through Accessibility, and in the background Petal never clicks for real: try a menu item or a key, or ask the person to click it."
             case .choose:
                 guard let element else { break }
-                choose(options.text, in: element, name: name, map: map, cancel: cancel, gate: gate, quiet: true, outcome: &outcome)
+                choose(options.text, in: element, name: name, map: map, cancel: cancel, gate: gate, quiet: true,
+                       secret: entry.map { UIMap.looksSecret($0.node) } == true, outcome: &outcome)
             case .scroll:
                 guard let element else { break }
                 if options.direction.isEmpty {
@@ -424,6 +427,7 @@ extension Acting {
         // Its own change (text, caret, focus, scroll) becomes what's expected next, as in the foreground.
         if outcome.error == nil, outcome.needs == nil, !outcome.again, !cancel.stopped, ["type", "choose", "focus", "scroll", "key"].contains(action) {
             outcome.fingerprint = Reader.fingerprint(app: app, window: map.window, lists: map.lists)
+            outcome.contents = typedRow(entry, action: action)
         }
         return outcome
     }

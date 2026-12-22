@@ -121,7 +121,10 @@ enum UIMap {
 
     /// A number as a person or a model writes it ("4", "0,5", "80%"); nil when it isn't one.
     static func number(_ text: String) -> Double? {
-        let plain = tidy(text).trimmingCharacters(in: CharacterSet(charactersIn: "% ")).replacingOccurrences(of: ",", with: ".")
+        var plain = tidy(text).trimmingCharacters(in: CharacterSet(charactersIn: "% "))
+        // "1,000" is a thousand; "0,5" a half.
+        let thousands = plain.range(of: #"^-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$"#, options: .regularExpression) != nil
+        plain = plain.replacingOccurrences(of: ",", with: thousands ? "" : ".")
         return Double(plain).flatMap { $0.isFinite ? $0 : nil }
     }
 
@@ -215,6 +218,18 @@ enum UIMap {
         let words = [node.title, node.label, node.placeholder, node.help, node.identifier].joined(separator: " ").lowercased()
         return oneTimeWords.contains { words.contains($0) }
             || words.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { oneTimeShort.contains(String($0)) }
+    }
+
+    /// What the words beside a control say it is, as far as Petal's rules go, in Petal's own words and none of theirs.
+    static func sort(_ name: String, _ node: UINode) -> String {
+        var called = node
+        called.title = name
+        var out: [String] = []
+        if looksSecret(called) { out.append("secret") }
+        if looksOneTimeCode(called) { out.append("verification code") }
+        if mightCopy(called) { out.append("copy") }
+        if mightPaste(called) { out.append("paste") }
+        return out.joined(separator: ", ")
     }
 
     /// Why a one-time code isn't typed while signing in for the person is off (`aiSignIn`).
@@ -1236,8 +1251,6 @@ enum UIMap {
         var typedIn = false
         /// type, going in at the cursor.
         var inserts = false
-        /// type, with Return after.
-        var submits = false
     }
 
     /// Controls whose press only chooses or shows something, so what has the keyboard elsewhere doesn't matter to it.
@@ -1255,8 +1268,8 @@ enum UIMap {
         }
         guard !held.typedIn else { return false }
         switch held.action {
-        case "focus", "scroll", "choose": return true
-        case "type": return !held.inserts && !held.submits
+        // Never focus or typing: the person may be the one in the other field, and their keys would land in this one.
+        case "scroll", "choose": return true
         case "press": return choosing.contains(held.role)
         default: return false
         }
@@ -1269,7 +1282,9 @@ enum UIMap {
             for mark in ["• ", "● ", "* "] where text.hasPrefix(mark) { text = text.dropFirst(mark.count) }
             if text.first == "(", let end = text.firstIndex(of: ")"), text.index(after: end) < text.endIndex {
                 let inside = text[text.index(after: text.startIndex)..<end]
-                if !inside.isEmpty, inside.count <= 6, inside.allSatisfy({ $0.isNumber || $0 == "+" || $0 == "." || $0 == "," }) {
+                // A count, not a year: "(3)", "(99+)", "(1,204)".
+                if !inside.isEmpty, inside.count <= 6, inside.allSatisfy({ $0.isNumber || $0 == "+" || $0 == "." || $0 == "," }),
+                   inside.count != 4 || !inside.allSatisfy(\.isNumber) {
                     text = text[text.index(after: end)...]
                 }
             }

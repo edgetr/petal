@@ -38,9 +38,8 @@ final class ComputerUse {
         var said = ""
         /// No other control told is called the same.
         var alone = false
-        /// What a row said, as read (before any redaction): its list may show another thing in the same row a moment later.
-        var contents: [String]?
-        /// The row it's in and what that said, for a control in a list ("Delete" on one line of many).
+        /// The row it is or is in, and what that said as read (before any redaction): its list may show another thing in
+        /// the same row a moment later ("Delete" on one line of many).
         var item: (element: AXUIElement, contents: [String])?
     }
 
@@ -57,7 +56,9 @@ final class ComputerUse {
         let lists: [AXUIElement]
         /// Refreshed after its own typing, focusing or scrolling, which aren't changes behind its back.
         var fingerprint: UIMap.Fingerprint
-        let entries: [String: Entry]
+        var entries: [String: Entry]
+        /// Its first id's number: ids go on from the last look's, so one from an earlier look never means another control.
+        let first: Int
         let count: Int
         let made: Date
         /// A note stuck to one tab: where, with the tab as seen showing when it was read. Every act checks that tab
@@ -103,7 +104,7 @@ final class ComputerUse {
     struct Job {
         let caller: String
         let action: String
-        let entry: Entry?
+        var entry: Entry?
         let map: Map
         let bundle: String
         let caption: String
@@ -139,6 +140,8 @@ final class ComputerUse {
     /// By caller: how many times its note was stuck to something else (`placeChanged`). A map, or a petal_ui under
     /// way, from before the last is no use.
     private var places: [String: Int] = [:]
+    /// The last id's number each caller was told (`numbered`).
+    private var told: [String: Int] = [:]
     nonisolated static let moved = "This note was stuck somewhere else (its tab, its window or all of its app) since that petal_ui. Call petal_ui again for fresh ids."
     private var sessions: [String: Session] = [:] {
         didSet {
@@ -298,10 +301,10 @@ final class ComputerUse {
                         now.window = seen.window
                         stuckTab = now
                     }
-                    let entries = reading.entries
+                    let (entries, first) = self.numbered(reading, for: caller)
                     let made = Map(pid: pid, bundle: bundle, appName: name, window: window, windowID: reading.windowID,
                                    windowFrame: reading.windowFrame, lists: reading.lists, fingerprint: reading.fingerprint,
-                                   entries: entries, count: entries.count, made: Date(), tabPlace: stuckTab, place: stuck,
+                                   entries: entries, first: first, count: entries.count, made: Date(), tabPlace: stuckTab, place: stuck,
                                    ownPlace: place != nil || hidden, hidden: hidden)
                     // A search that found no control hands out no ids, so those of the look before it stay good.
                     let kept = !find.isEmpty && entries.isEmpty && self.maps[caller].map { $0.pid == pid && $0.windowID == made.windowID } == true
@@ -309,10 +312,11 @@ final class ComputerUse {
                     self.keepSweeping()
                     // Its tab shows again: the note no longer waits for that.
                     if place != nil, self.agent(caller)?.needs == Background.Reason.tab.status { self.waitsFor(caller, nil) }
-                    var result: [String: Any] = ["app": name, "window": reading.title, "view": reading.outline.text]
+                    var result: [String: Any] = ["app": name, "window": reading.title, "view": reading.outline.numbered(from: first)]
                     if hidden { result["display"] = "This window is on your own display: the person doesn't see it, and petal_act works in it without a pointer and without bringing anything forward." }
                     if !reading.outline.left.isEmpty { result["more"] = reading.outline.left }
                     if reading.timedOut { result["partial"] = "The window is big: this is what Petal read in time." }
+                    if reading.wordless { result["wordless"] = Self.wordless }
                     if !find.isEmpty, reading.outline.text.isEmpty {
                         result["empty"] = "Nothing in this window has “\(find)”.\(kept ? " The ids you had are still good." : "")"
                     } else if find.isEmpty, entries.isEmpty {
@@ -331,6 +335,27 @@ final class ComputerUse {
                 }
             }
         }
+    }
+
+    /// What `reading` found, by the ids it's told under: they go on from the last look's of this caller, so an act sent
+    /// along with one that made Petal look again never lands on whatever has its number now.
+    private func numbered(_ reading: Reader.Reading, for caller: String) -> (entries: [String: Entry], first: Int) {
+        let first = told[caller, default: 0] + 1
+        guard !reading.entries.isEmpty else { return ([:], first) }
+        told[caller] = first + reading.entries.count - 1
+        var out: [String: Entry] = [:]
+        for (index, entry) in reading.entries.enumerated() { if let entry { out["e\(first + index)"] = entry } }
+        return (out, first)
+    }
+
+    private static let wordless = "Petal couldn't finish checking this window's words for saved secrets, so only its controls are here. find (a word) reads less."
+
+    /// Why an id leads nowhere.
+    private static func unknown(_ id: String, in map: Map) -> String {
+        if let number = Int(id.dropFirst()), number < map.first, number > 0 {
+            return "\(id) is from an earlier look at the window: use the ids of the latest one\(map.count > 0 ? " (e\(map.first) to e\(map.first + map.count - 1))" : ""), or call petal_ui again."
+        }
+        return "There's no \(id) in the last petal_ui\(map.count > 0 ? " (it listed e\(map.first) to e\(map.first + map.count - 1))" : ""). Call petal_ui again if the window changed."
     }
 
     // MARK: Acting
@@ -359,10 +384,10 @@ final class ComputerUse {
         var entry: Entry?
         if byElement.contains(action) {
             guard !id.isEmpty else { return fail("Give the id of a control from petal_ui (like e12).") }
-            guard let found = map.entries[id] else { return fail("There's no \(id) in the last petal_ui (it listed e1 to e\(map.count)). Call petal_ui again if the window changed.") }
+            guard let found = map.entries[id] else { return fail(Self.unknown(id, in: map)) }
             entry = found
         } else if !id.isEmpty {
-            guard let found = map.entries[id] else { return fail("There's no \(id) in the last petal_ui. Call petal_ui again.") }
+            guard let found = map.entries[id] else { return fail(Self.unknown(id, in: map)) }
             entry = found
         }
         let named = (args["app"] as? String ?? "").trimmingCharacters(in: .whitespaces)
@@ -827,7 +852,12 @@ final class ComputerUse {
     /// asked, other actions went first), and the person may have selected something else while the cursor moved, so
     /// the window is checked right before the change, in the same breath; a Stop, the turn's end, using apps turned off
     /// or the app made private stop `cancel`, which every change checks first.
-    private func run(_ job: Job) {
+    private func run(_ asked: Job) {
+        // Its control as Petal's own last step left it: another field of the same row may have been typed in since.
+        var renewed = asked
+        if let was = asked.entry, let map = maps[asked.caller], map.id == asked.map.id,
+           let now = map.entries.values.first(where: { CFEqual($0.element, was.element) }) { renewed.entry = now }
+        let job = renewed
         // A note's act on its own window is quiet until it's decided otherwise: deciding takes nothing from the
         // person's Escape.
         var current = job
@@ -1133,8 +1163,10 @@ final class ComputerUse {
             }
             return
         }
+        // Petal's windows a click goes through (its pointer): any other of its own over the control stops the click.
+        let passing = Set(NSApp.windows.filter(\.ignoresMouseEvents).map { CGWindowID(truncatingIfNeeded: $0.windowNumber) })
         Self.actQueue.async {
-            let outcome = Acting.realClick(entry: entry, map: job.map, copies: copies, cancel: job.cancel)
+            let outcome = Acting.realClick(entry: entry, map: job.map, copies: copies, passing: passing, cancel: job.cancel)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     // They took the mouse right before the click: nothing was done, and it waits again.
@@ -1169,7 +1201,15 @@ final class ComputerUse {
         // Its own window on its display isn't empty any more: it's never closed with the display.
         if job.map.hidden { app.displays.changed(job.map.windowID, by: job.caller) }
         // What its own typing, focusing or scrolling changed in the window isn't a change behind its back.
-        if let fingerprint = outcome.fingerprint, maps[job.caller]?.id == job.map.id { maps[job.caller]?.fingerprint = fingerprint }
+        if let fingerprint = outcome.fingerprint, maps[job.caller]?.id == job.map.id {
+            maps[job.caller]?.fingerprint = fingerprint
+            // Nor what its row says now (a field of it was typed in).
+            if let row = job.entry?.item?.element, let contents = outcome.contents {
+                for (id, entry) in job.map.entries where entry.item.map({ CFEqual($0.element, row) }) == true {
+                    maps[job.caller]?.entries[id]?.item = (row, contents)
+                }
+            }
+        }
         assist.did(historyLine(job, outcome))
         if let plan = job.options.fill {
             var reply: [String: Any] = ["filled": plan.field.rawValue, "app": job.appName]
@@ -1182,7 +1222,7 @@ final class ComputerUse {
         if let chose = outcome.chose { reply["chose"] = chose }
         if let offers = outcome.offers {
             reply["offers"] = offers
-            reply["next"] = "choose (id, text: one of these) picks it. The ids are still good."
+            reply["next"] = "choose (id, text: one of these) picks it."
             if job.options.text.isEmpty { reply["done"] = "Looked at what it offers" }
         }
         if let note = outcome.note { reply["note"] = note }
@@ -1200,7 +1240,8 @@ final class ComputerUse {
     /// The window changed since petal_ui in a way that may matter to this act: nothing was done, and the AI is told why
     /// with the window as it is now, so it can choose again without another look.
     private func changed(_ job: Job, _ error: String) {
-        guard job.options.read != false, !Headless.on || Headless.reads else { return job.fail(error) }
+        // A fill's answer goes to the vault, which counts anything but a failure as filled.
+        guard job.options.fill == nil, job.options.read != false, !Headless.on || Headless.reads else { return job.fail(error) }
         // The look it says to take comes with it.
         let why = error.replacingOccurrences(of: "; look again with petal_ui.", with: ".").replacingOccurrences(of: " " + Acting.changed, with: "")
         refreshAfterAct(job, reply: ["failed": why], settle: 0)
@@ -1251,16 +1292,17 @@ final class ComputerUse {
                         now.window = seen.window
                         stuckTab = now
                     }
-                    let entries = reading.entries
+                    let (entries, first) = self.numbered(reading, for: caller)
                     let hidden = self.app.displays.holds(reading.windowFrame, for: caller)
                     let made = Map(pid: map.pid, bundle: map.bundle, appName: map.appName, window: window, windowID: reading.windowID,
                                    windowFrame: reading.windowFrame, lists: reading.lists, fingerprint: reading.fingerprint,
-                                   entries: entries, count: entries.count, made: Date(), tabPlace: stuckTab, place: stuck,
+                                   entries: entries, first: first, count: entries.count, made: Date(), tabPlace: stuckTab, place: stuck,
                                    ownPlace: map.ownPlace, hidden: hidden)
                     self.maps[caller] = made
                     self.keepSweeping()
                     reply["window"] = reading.title
-                    reply["view"] = reading.outline.text
+                    reply["view"] = reading.outline.numbered(from: first)
+                    if reading.wordless { reply["wordless"] = Self.wordless }
                     if !reading.outline.left.isEmpty { reply["more"] = reading.outline.left }
                     job.send(reply)
                 }
@@ -1456,7 +1498,11 @@ enum Reader {
         var raw: [UINode] = []
         /// The window as text for petal_ui (`view`), and what its ids stand for.
         var outline = UIOutline()
-        var entries: [String: ComputerUse.Entry] = [:]
+        var entries: [ComputerUse.Entry?] = []
+        /// Out of time: what holds an element that wasn't read, by order. Those can't be compared later.
+        fileprivate var cut: Set<Int> = []
+        /// Its words couldn't all be checked for a secret shown in pieces, so only its controls are told.
+        var wordless = false
         /// What `view` makes those from: every element read, redacted and as read, and how many rows a list has when
         /// it shows only some.
         fileprivate var walked: [UINode] = []
@@ -1471,26 +1517,49 @@ enum Reader {
         VaultIndex.settled { vault in
             var reading = read(pid: pid, window: window, budget: 1.5)
             guard reading.window != nil, !reading.vaultUnreadable, !reading.gone else { return reading }
-            reading.outline = UIOutline.make(reading.walked, window: reading.windowFrame, title: reading.title, find: find,
-                                             rows: reading.rows, redact: vault.redacted)
-            let tree = UIOutline.Tree(reading.whole)
-            for (index, control) in reading.outline.controls.enumerated() {
-                let at = control.order
-                guard let element = reading.elements[at], let meaning = reading.meanings[at] else { continue }
-                var entry = ComputerUse.Entry(element: element, node: reading.walked[at], meaning: meaning, said: control.name, alone: control.alone)
-                if let item = tree.item(at) {
-                    let contents = tree.contents(item)
-                    entry.item = (reading.all[item], contents)
-                    if item == at { entry.contents = contents }
+            func told(words: Bool = true) -> UIOutline {
+                UIOutline.make(reading.walked, window: reading.windowFrame, title: reading.title, find: find, rows: reading.rows, words: words,
+                               redact: vault.redacted)
+            }
+            reading.outline = told()
+            // The whole window ran out of time for secrets shown in pieces: what's told of it is checked by itself, and
+            // when even that can't be, only the controls are told.
+            if !reading.joinedWhole {
+                let checkBy = Date().addingTimeInterval(1)
+                var hidden = Set<Int>(), checked = false
+                for _ in 0..<4 {
+                    let orders = reading.outline.told.sorted()
+                    let check = UIMap.joinedHidden(orders.map { reading.whole[$0] }, matches: vault.matches, spans: vault.spans, going: { Date() < checkBy })
+                    guard check.whole else { break }
+                    let found = Set(check.hidden.map { orders[$0] }).subtracting(hidden)
+                    if found.isEmpty { checked = true; break }
+                    hidden.formUnion(found)
+                    for order in found { UIMap.hideAll(&reading.walked[order]) }
+                    reading.outline = told()
                 }
-                reading.entries["e\(index + 1)"] = entry
+                if !checked {
+                    reading.wordless = true
+                    reading.outline = told(words: false)
+                }
+            }
+            let tree = UIOutline.Tree(reading.whole)
+            for control in reading.outline.controls {
+                let at = control.order
+                guard let element = reading.elements[at], let meaning = reading.meanings[at] else { reading.entries.append(nil); continue }
+                var node = reading.walked[at]
+                // The name it goes by counts wherever its own would: a field beside "Verification code" takes one, a button
+                // made of the words "Copy key" copies.
+                if UIMap.name(node).isEmpty, !UIOutline.listed.contains(node.role) { node.title = control.name }
+                var entry = ComputerUse.Entry(element: element, node: node, meaning: meaning, said: control.name, alone: control.alone)
+                if let item = tree.item(at) { entry.item = (reading.all[item], reading.cut.contains(item) ? [] : tree.evidence(item)) }
+                reading.entries.append(entry)
             }
             reading.walked = []; reading.whole = []; reading.all = []
             return reading
         }
     }
 
-    /// What's in a row (or anything else in a list) now, as `UIOutline.Tree.contents` tells it from a read window:
+    /// What's in a row (or anything else in a list) now, as `UIOutline.Tree.evidence` tells it from a read window:
     /// the same walk, live. Nil when it couldn't be read whole in time.
     static func contents(_ element: AXUIElement) -> [String]? {
         var nodes: [UINode] = []
@@ -1515,7 +1584,7 @@ enum Reader {
                 ?? Windows.value(next, kAXChildrenAttribute) ?? []
             for child in children.prefix(500).reversed() { stack.append((child, nodes.count - 1)) }
         }
-        return UIOutline.Tree(nodes).contents(0)
+        return UIOutline.Tree(nodes).evidence(0)
     }
 
     /// Not walked into for petal_ui: a control whose insides are only its own label. One with no name of its own is
@@ -1584,7 +1653,14 @@ enum Reader {
         var told: [Int] = []
         var own: [Int: [String]] = [:]
         while let (element, depth, clip, web, parent, sibling) = stack.popLast() {
-            if visited >= (words ? 20_000 : 10_000) || Date() > deadline { reading.timedOut = true; break }
+            if visited >= (words ? 20_000 : 10_000) || Date() > deadline {
+                reading.timedOut = true
+                for start in [parent] + stack.map(\.parent) {
+                    var at = start
+                    while at >= 0, at < walked.count, reading.cut.insert(at).inserted { at = walked[at].parent }
+                }
+                break
+            }
             visited += 1
             let values = Self.values(element, attributes)
             let role = values[kAXRoleAttribute] as? String ?? ""
@@ -1912,6 +1988,8 @@ enum Acting {
         var key: UIMap.Key?
         /// A field filled from the vault (VaultFill.swift).
         var fill: VaultFillPlan?
+        /// A real click, once its window was brought forward for it.
+        var broughtForward = false
         /// Whether to return fresh controls after acting (nil = automatic on press/menu/key/submit).
         var read: Bool?
     }
@@ -1953,6 +2031,8 @@ enum Acting {
         /// Accessibility couldn't press this control on a visible window: Petal can ask the person to approve a one-time
         /// real click.
         var needsRealClick = false
+        /// What the control's row says once this act changed it (`Entry.item`).
+        var contents: [String]?
         /// Whether `CopyWatch` should watch the clipboard after an approved real click.
         var copyWatch = false
         /// Completed via a person-approved real click.
@@ -1982,7 +2062,13 @@ enum Acting {
         prepared.spot = CGPoint(x: now.midX, y: now.minY + 14)
         let app = AXUIElementCreateApplication(map.pid)
         AXUIElementSetMessagingTimeout(app, 0.5)
-        let current = Reader.fingerprint(app: app, window: map.window, lists: map.lists)
+        var current = Reader.fingerprint(app: app, window: map.window, lists: map.lists)
+        // Bringing its window forward for a click may give another control the keyboard; checked before that already.
+        if options.broughtForward {
+            current.focus = map.fingerprint.focus
+            current.focused = map.fingerprint.focused
+            current.held = map.fingerprint.held
+        }
         let drifted = UIMap.changed(map.fingerprint, current)
         if let entry {
             guard let meaning = Reader.meaning(entry.element) else {
@@ -1993,22 +2079,34 @@ enum Acting {
             // Petal filled never has its new name told (it may echo what's in it).
             let filled = Sensitive.isFilled(entry.element, pid: map.pid)
             if let why = UIMap.changed(entry.meaning, meaning, secret: { filled || VaultIndex.current().matches($0) }) { return refuse(why) }
-            // Nor is what it is: a list may show something else in the same row now.
-            let contents = entry.item.map { Reader.contents($0.element) }
-            if let was = entry.contents, contents != .some(was) {
-                return refuse("That row changed: it says something else now, or Petal couldn't read it.")
-            }
             // A menu or a key doesn't care where the window is; a control does.
             let place = UIMap.moved(now, map.windowFrame) ? "The window moved or changed size since petal_ui."
                 : UIMap.moved(frame, entry.node.frame) ? "That control moved: the window changed since petal_ui." : nil
+            let destructive = action == "menu" ? UIMap.destructive(menu: options.path.last)
+                : options.key.map(UIMap.destructive(key:)) == true
+                    || (["press", "key"].contains(action) && entry.node.role != "AXRow" && UIMap.destructive(name: entry.said))
+            // Nor is what it is: a list may show something else in the same row now. A download's size or percentage may
+            // go on counting while nothing else changed. A row too big to read in time (then or now) can't be compared: it
+            // isn't surely the same, and what deletes goes ahead there only straight after a look. A vault fill has its
+            // page's own checks.
+            var sameRow = false
+            if let item = entry.item, action != "fill" {
+                if let contents = item.contents.isEmpty ? nil : Reader.contents(item.element) {
+                    sameRow = contents == item.contents
+                    if !sameRow, (drifted ?? place) != nil || destructive || !UIOutline.counting(item.contents, contents) {
+                        return refuse(drifted ?? "That row changed: it says something else now.")
+                    }
+                } else if destructive, Date().timeIntervalSince(map.made) > UIMap.freshLook {
+                    return refuse("Petal can't tell whether that row still shows the same.")
+                }
+            }
             // Something changed: it goes on only when it's surely the same control and nothing the act depends on is
             // different (UIMap.harmless). A fill never does.
             if let why = drifted ?? place {
-                let surely = !entry.said.isEmpty && (entry.item.map { contents == .some($0.contents) } ?? entry.alone)
+                let surely = !entry.said.isEmpty && (entry.item == nil ? entry.alone : sameRow)
                 let typedIn = [map.fingerprint.focused, current.focused].contains { $0 != nil && UIMap.same($0, entry.element) }
                 let held = UIMap.Held(action: action, role: entry.node.role, sure: surely && action != "fill",
-                                      destructive: ["press", "key"].contains(action) && entry.node.role != "AXRow" && UIMap.destructive(name: entry.said),
-                                      typedIn: typedIn, inserts: action == "type" && !options.replace, submits: options.submit)
+                                      destructive: destructive, typedIn: typedIn, inserts: action == "type" && !options.replace)
                 guard frame.width > 0, UIMap.harmless(map.fingerprint, current, held) else { return refuse(why) }
             }
             if frame.width > 0 { prepared.spot = CGPoint(x: frame.midX, y: frame.midY) }
@@ -2410,8 +2508,14 @@ enum Acting {
                 if let done = ["AXPress", "AXPick", "AXConfirm", "AXOpen"].first(where: actions.contains) {
                     let mark = copies ? CopyMark.now() : nil
                     guard let pressed = gate.mutate({ AXUIElementPerformAction(element, done as CFString) }) else { return }
-                    if pressed == .success {
+                    // No answer in time isn't a no: the app may be busy with that very press, so it's never tried twice.
+                    if pressed == .success || pressed == .cannotComplete {
                         outcome.copied = mark
+                        if pressed != .success { say(unanswered) }
+                        break
+                    }
+                    if pressed != .actionUnsupported, pressed != .notImplemented {
+                        outcome.error = "\(map.appName) didn't press \(name). petal_ui shows the window as it is now."
                         break
                     }
                 }
@@ -2430,7 +2534,8 @@ enum Acting {
                 outcome.error = "\(name) can't be pressed through Accessibility. Only a real click would do it: try a menu item or a key, or ask the person to click it."
             case "choose":
                 guard let element else { break }
-                choose(options.text, in: element, name: name, map: map, cancel: cancel, gate: gate, outcome: &outcome)
+                choose(options.text, in: element, name: name, map: map, cancel: cancel, gate: gate,
+                       secret: entry.map { UIMap.looksSecret($0.node) } == true, outcome: &outcome)
             case "focus":
                 guard let element else { break }
                 guard let focused = gate.mutate({ AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue) }) else { return }
@@ -2583,8 +2688,10 @@ enum Acting {
                         break
                     }
                     guard let chosen = gate.mutate({ AXUIElementPerformAction(item, kAXPressAction as CFString) }) else { return }
-                    if chosen == .success {
+                    // No answer in time isn't a no: the key isn't sent as well.
+                    if chosen == .success || chosen == .cannotComplete {
                         outcome.chose = prepared.menuShown
+                        if chosen != .success { say(unanswered) }
                         break
                     }
                 }
@@ -2632,9 +2739,21 @@ enum Acting {
             let app = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(app, 0.5)
             outcome.fingerprint = Reader.fingerprint(app: app, window: map.window, lists: map.lists)
+            outcome.contents = typedRow(entry, action: action)
         }
         return outcome
     }
+
+    /// What the control's row says after Petal typed in one of its fields, when that field is all that changed in it;
+    /// nil otherwise: a row that scrolled to other contents, or that the person changed, is never taken for the same.
+    static func typedRow(_ entry: ComputerUse.Entry?, action: String) -> [String]? {
+        guard ["type", "fill"].contains(action), let entry, let item = entry.item, !item.contents.isEmpty,
+              let now = Reader.contents(item.element) else { return nil }
+        let typed = UIMap.tidy(Reader.text(Windows.value(entry.element, kAXValueAttribute) as CFTypeRef?, whole: true))
+        return UIOutline.onlyTyped(item.contents, now, typed) ? now : nil
+    }
+
+    static let unanswered = "The app didn't answer in time, so it may have been pressed or not: check the window before pressing again."
 
     /// How long the person must have left the mouse and the keyboard alone before a real click.
     nonisolated static let clickPause: TimeInterval = 1
@@ -2647,10 +2766,19 @@ enum Acting {
     /// One real click at `entry`'s center, which the person let Petal do in this app: brings the window
     /// forward, verifies the window and control haven't moved or changed meaning and aren't covered by another window,
     /// posts a single left click, and warps the pointer back where the person had it. Off the main thread.
-    static func realClick(entry: ComputerUse.Entry, map: ComputerUse.Map, copies: Bool, cancel: Cancel) -> Outcome {
+    static func realClick(entry: ComputerUse.Entry, map: ComputerUse.Map, copies: Bool, passing: Set<CGWindowID>, cancel: Cancel) -> Outcome {
         var outcome = Outcome()
         let name = UIMap.name(entry.node).isEmpty ? "That control" : "“\(UIMap.name(entry.node))”"
         guard !cancel.stopped else { return outcome }
+        // As before any press: the person may have selected something else, or gone to another field, while Petal waited
+        // for them. Again once the window is in front.
+        func still(_ options: Options) -> Bool {
+            let prepared = prepare("press", entry: entry, map: map, options: options)
+            outcome.error = prepared.error
+            outcome.stale = prepared.stale
+            return prepared.error == nil
+        }
+        guard still(Options()) else { return outcome }
         guard bringForward(map.pid, cancel: cancel, stayBehind: false) else { return outcome }
         if let error = bringWindow(map, cancel: cancel, stayBehind: false) {
             if !cancel.stopped { outcome.error = error }
@@ -2658,43 +2786,13 @@ enum Acting {
         }
         usleep(120_000)
         guard !cancel.stopped else { return outcome }
-        guard let windowNow = Windows.frame(of: map.window), windowNow.width > 0 else {
-            outcome.error = "The window is gone (closed, or its app quit). " + changed
-            return outcome
-        }
-        let currentTitle: String = Windows.value(map.window, kAXTitleAttribute) ?? ""
-        if !UIMap.sameTitle(window: map.fingerprint.title, UIMap.tidy(currentTitle)) {
-            outcome.error = "The window changed; nothing was clicked. " + changed
-            outcome.stale = true
-            return outcome
-        }
-        guard let meaning = Reader.meaning(entry.element) else {
-            outcome.error = "That control isn't there anymore: the window changed. " + changed
-            outcome.stale = true
-            return outcome
-        }
+        var forward = Options()
+        forward.broughtForward = true
+        guard still(forward) else { return outcome }
         let frame = Windows.frame(of: entry.element) ?? .zero
-        // In a list, the row still says what it said; anywhere, one that moved is clicked only when it's surely the same.
-        let contents = entry.item.map { Reader.contents($0.element) }
-        let moved = UIMap.moved(windowNow, map.windowFrame) || UIMap.moved(frame, entry.node.frame)
-        let surely = !entry.said.isEmpty && !UIMap.destructive(name: entry.said) && (entry.item != nil || entry.alone)
-        if frame.width < 1 || frame.height < 1 || entry.item.map({ contents != .some($0.contents) }) == true || (moved && !surely) {
-            outcome.error = "That control moved or changed; nothing was clicked. " + changed
-            outcome.stale = true
-            return outcome
-        }
-        let filled = Sensitive.isFilled(entry.element, pid: map.pid)
-        if let why = UIMap.changed(entry.meaning, meaning, secret: { filled || VaultIndex.current().matches($0) }) {
-            outcome.error = why
-            return outcome
-        }
         let point = CGPoint(x: frame.midX, y: frame.midY)
-        guard windowNow.contains(point) else {
+        guard frame.width >= 1, frame.height >= 1, Windows.frame(of: map.window)?.contains(point) == true else {
             outcome.error = "\(name) isn't visible inside its window anymore; nothing was clicked. " + changed
-            return outcome
-        }
-        guard isUnobstructed(point: point, pid: map.pid, windowID: map.windowID) else {
-            outcome.error = "Another window is covering \(name); nothing was clicked. Call petal_ui again."
             return outcome
         }
         let fresh = Reader.node(entry.element)
@@ -2710,6 +2808,12 @@ enum Acting {
         guard !cancel.stopped else { return outcome }
         // Right before it: the person still isn't using the mouse or the keyboard.
         guard handsOff() >= clickPause else { outcome.again = true; return outcome }
+        // And what's under the pointer there is that control, with nothing over it: not another window, not one of
+        // Petal's own cards, not a toolbar it scrolled under.
+        guard isUnobstructed(point: point, pid: map.pid, windowID: map.windowID, passing: passing), isUnder(point, entry.element, pid: map.pid) else {
+            outcome.error = "Something is covering \(name); nothing was clicked. Call petal_ui again."
+            return outcome
+        }
         let saved = CGEvent(source: nil)?.location
         let mark = copies ? CopyMark.now() : nil
         let source = CGEventSource(stateID: .hidSystemState)
@@ -2734,27 +2838,56 @@ enum Acting {
         return outcome
     }
 
-    /// True when the topmost normal window covering `point` (top-left screen coordinates) belongs to `pid` (and
-    /// matches `windowID` when known), ignoring Petal's own panels and non-normal layers.
-    private static func isUnobstructed(point: CGPoint, pid: pid_t, windowID: CGWindowID?) -> Bool {
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
-            return true
+    /// The app says `element` is what's at `point`: the control itself, something in it, or a plain box around it
+    /// (never only its window or a scrolling area, which say nothing of what's on top).
+    private static func isUnder(_ point: CGPoint, _ element: AXUIElement, pid: pid_t) -> Bool {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.5)
+        var found: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &found) == .success, let hit = found else { return false }
+        func holds(_ outer: AXUIElement, _ inner: AXUIElement) -> Bool {
+            var current: AXUIElement? = inner
+            for _ in 0..<12 {
+                guard let at = current else { return false }
+                if CFEqual(at, outer) { return true }
+                current = Windows.value(at, kAXParentAttribute)
+            }
+            return false
         }
+        if holds(element, hit) { return true }
+        let role: String = Windows.value(hit, kAXRoleAttribute) ?? ""
+        return ["AXGroup", "AXCell", "AXRow", "AXUnknown"].contains(role) && holds(hit, element)
+    }
+
+    /// No window is over `point` (top-left screen coordinates) before the one the control is in: another app's, or one of
+    /// Petal's own but those a click goes through (`passing`). Another app's floating layer may let clicks through or
+    /// take them, which its bounds don't say: then macOS is asked whose the point is.
+    private static func isUnobstructed(point: CGPoint, pid: pid_t, windowID: CGWindowID?, passing: Set<CGWindowID>) -> Bool {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return false
+        }
+        var layered = false
         let petal = getpid()
         for info in list {
-            let layer = (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0
-            guard layer == 0 else { continue }
-            let alpha = (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1
-            guard alpha > 0.01 else { continue }
+            guard (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1 > 0.01, let dict = info[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: dict), bounds.contains(point) else { continue }
+            let number = (info[kCGWindowNumber as String] as? NSNumber)?.uint32Value ?? 0
             let owner = (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value ?? 0
-            if owner == petal { continue }
-            guard let dict = info[kCGWindowBounds as String] as? NSDictionary,
-                  let bounds = CGRect(dictionaryRepresentation: dict),
-                  bounds.contains(point) else { continue }
-            if let windowID, let number = (info[kCGWindowNumber as String] as? NSNumber)?.uint32Value {
-                return number == windowID && owner == pid
+            let layer = (info[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0
+            if owner == petal {
+                if passing.contains(number) { continue }
+                return false
             }
-            return owner == pid
+            if owner == pid, windowID.map({ $0 == number }) ?? (layer == 0) {
+                guard layered else { return true }
+                let everything = AXUIElementCreateSystemWide()
+                AXUIElementSetMessagingTimeout(everything, 0.5)
+                var found: AXUIElement?, whose: pid_t = 0
+                return AXUIElementCopyElementAtPosition(everything, Float(point.x), Float(point.y), &found) == .success
+                    && found.map { AXUIElementGetPid($0, &whose) == .success } == true && whose == pid
+            }
+            guard layer != 0, owner != pid else { return false }
+            layered = true
         }
         return false
     }
@@ -2764,7 +2897,7 @@ enum Acting {
     /// or closing it again. An item that copies, pastes, or hands the selection on is left to the menu bar and the keys,
     /// which check it. Every change goes through `gate`.
     static func choose(_ wanted: String, in popup: AXUIElement, name: String, map: ComputerUse.Map, cancel: Cancel, gate: Background.Gate,
-                       quiet: Bool = false, outcome: inout Outcome) {
+                       quiet: Bool = false, secret: Bool = false, outcome: inout Outcome) {
         let app = AXUIElementCreateApplication(map.pid)
         AXUIElementSetMessagingTimeout(app, 0.5)
         func role(_ element: AXUIElement) -> String { Windows.value(element, kAXRoleAttribute) ?? "" }
@@ -2783,9 +2916,10 @@ enum Acting {
             return UIMap.tidy([kAXTitleAttribute, kAXValueAttribute, kAXDescriptionAttribute].lazy.compactMap { found[$0] as? String }.first { !$0.isEmpty } ?? "")
         }
         // Closed with the menu's own Cancel, which reaches only it; Escape is a key, so only where keys may go.
+        // Petal's own menu, so it's closed after a Stop too.
         func close() {
             for menu in menus() + children(popup).filter({ role($0) == "AXMenu" }) where Reader.actions(menu).contains(kAXCancelAction as String) {
-                _ = gate.mutate { AXUIElementPerformAction(menu, kAXCancelAction as CFString) }
+                AXUIElementPerformAction(menu, kAXCancelAction as CFString)
                 return
             }
             if !quiet, let escape = UIMap.parseKey("escape") { _ = gate.mutate { post(escape, to: map.pid, cancel: Cancel()) } }
@@ -2794,7 +2928,8 @@ enum Acting {
         var opened = false
         if items.isEmpty {
             guard let pressed = gate.mutate({ AXUIElementPerformAction(popup, kAXPressAction as CFString) }) else { return }
-            guard pressed == .success else { outcome.error = "\(name) didn't open through Accessibility."; return }
+            // Some answer only once their menu closes.
+            guard pressed == .success || pressed == .cannotComplete else { outcome.error = "\(name) didn't open through Accessibility."; return }
             opened = true
             for attempt in 0..<8 {
                 usleep(60_000)
@@ -2804,7 +2939,8 @@ enum Acting {
             }
         }
         let titles = items.map(called)
-        let offers = titles.filter { !$0.isEmpty }.prefix(60).map { title in menuWords { shown in shown(title) } }
+        // One named for a secret doesn't tell what it holds, here either.
+        let offers = secret ? [UIMap.hidden] : titles.filter { !$0.isEmpty }.prefix(60).map { title in menuWords { shown in shown(title) } }
         guard !items.isEmpty else {
             if opened { close() }
             outcome.error = "\(name) opened no menu Petal can read. petal_ui shows what it did."
@@ -2835,8 +2971,12 @@ enum Acting {
             outcome.needs = .opens
             return
         }
-        guard let picked = gate.mutate({ AXUIElementPerformAction(item, kAXPressAction as CFString) }) else { return }
-        guard picked == .success else {
+        guard let picked = gate.mutate({ AXUIElementPerformAction(item, kAXPressAction as CFString) }) else {
+            if opened { close() }
+            return
+        }
+        if picked == .cannotComplete { outcome.note = unanswered }
+        guard picked == .success || picked == .cannotComplete else {
             if opened { close() }
             outcome.error = "Couldn't choose “\(shown)” in \(name); its app didn't answer."
             return
@@ -2845,7 +2985,7 @@ enum Acting {
         // What it shows now, read back: a menu of commands shows the same.
         usleep(80_000)
         let now = Reader.text(Windows.value(popup, kAXValueAttribute) as CFTypeRef?, whole: true)
-        if !now.isEmpty { outcome.value = menuWords { shown in shown(UIMap.truncate(UIMap.tidy(now), 200)) } }
+        if !now.isEmpty { outcome.value = secret ? UIMap.hidden : menuWords { shown in shown(UIMap.truncate(UIMap.tidy(now), 200)) } }
     }
 
     enum Insertion { case done, unsure, no, stopped }

@@ -48,6 +48,13 @@ enum AppsBench {
             let caller = "mcp-\(who.pid)"
             let tool = args.first ?? ""
             guard ["petal_ui", "petal_act"].contains(tool) else { return reply("{\"error\":\"The bench has only petal_ui and petal_act.\"}") }
+            // Its own window on its display, never what's in front or another app.
+            let asked = (args.dropFirst().first?.data(using: .utf8)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+            let named = (asked?["app"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+            let desk = named.caseInsensitiveCompare("BenchDesk") == .orderedSame
+            guard asked?["front"] as? Bool != true, desk || (named.isEmpty && (tool == "petal_act" || asked?["display"] as? Bool == true)) else {
+                return reply("{\"error\":\"The bench has only BenchDesk: petal_ui with display: true.\"}")
+            }
             request.waiting = { app.assist.pending?.owner == caller }
             request.onHangUp { app.assist.hungUp(caller) }
             let go = {
