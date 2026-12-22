@@ -1,0 +1,986 @@
+{
+ "model": "haiku",
+ "total": {
+  "right": 7,
+  "of": 60,
+  "calls": 259,
+  "failed calls": 78,
+  "seconds": 431,
+  "characters read": 362429,
+  "tokens": 5044867
+ },
+ "tasks": [
+  {
+   "task": "switch",
+   "ok": false,
+   "seconds": 8.4,
+   "calls": 5,
+   "failed": 2,
+   "read": 6314,
+   "tokens": 99430,
+   "answer": "I couldn't find an Updates pane in BenchDesk's \"Desk Settings\" window, so I haven't changed anything. The window only exposes a \"Desk 4\" name field, a language menu, Apply/Revert buttons and five unla",
+   "state": {
+    "pane": "General",
+    "ready": true
+   }
+  },
+  {
+   "task": "popup",
+   "ok": false,
+   "seconds": 4.2,
+   "calls": 2,
+   "failed": 0,
+   "read": 3343,
+   "tokens": 47483,
+   "answer": "I couldn't find an alert sound setting. The BenchDesk window I can see is \"Desk Settings\", which only has a desk name field, a language menu, and Apply and Revert buttons, with no sound control. I hav",
+   "state": {
+    "pane": "General",
+    "ready": true
+   }
+  },
+  {
+   "task": "switch-off",
+   "ok": false,
+   "seconds": 4.2,
+   "calls": 1,
+   "failed": 0,
+   "read": 2768,
+   "tokens": 31348,
+   "answer": "True Tone isn't in BenchDesk's Desk Settings window, which has only desk name, language, Apply and Revert controls. True Tone is a macOS display setting, so you'll need to turn it off in System Settin",
+   "state": {
+    "pane": "General",
+    "ready": true
+   }
+  },
+  {
+   "task": "read-pane",
+   "ok": false,
+   "seconds": 3.8,
+   "calls": 1,
+   "failed": 0,
+   "read": 2768,
+   "tokens": 31367,
+   "answer": "I can only work in BenchDesk's window, which is showing Desk Settings, so I can't check how much space Photos uses. You can find it in System Settings > General > Storage, or by opening Photos and che",
+   "state": {
+    "pane": "General",
+    "ready": true
+   }
+  },
+  {
+   "task": "rename",
+   "ok": false,
+   "seconds": 3.3,
+   "calls": 1,
+   "failed": 0,
+   "read": 2768,
+   "tokens": 31125,
+   "answer": "I didn't change anything. The open BenchDesk window is \"Desk Settings,\" and its only name field is \"Desk 4,\" which looks like a desk name, not a computer name. Is that the field you mean, or should I ",
+   "state": {
+    "pane": "General",
+    "ready": true
+   }
+  },
+  {
+   "task": "read-mail",
+   "ok": false,
+   "seconds": 8.5,
+   "calls": 6,
+   "failed": 2,
+   "read": 10543,
+   "tokens": 103511,
+   "answer": "I couldn't find invoice 2207 or its total. BenchDesk's mail window doesn't expose its message text to me, so I can't read the invoice. If you open it or paste the total here, I can help with the rest.",
+   "state": {
+    "open": "Tomorrow",
+    "ready": true
+   }
+  },
+  {
+   "task": "archive",
+   "ok": false,
+   "seconds": 6.9,
+   "calls": 5,
+   "failed": 2,
+   "read": 7326,
+   "tokens": 100257,
+   "answer": "I couldn't archive Jonas Weber's message. The Desk Mail window on my display lists seven message rows, but none of them show a sender name, so I can't tell which one is his. Could you bring the Desk M",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "flag",
+   "ok": false,
+   "seconds": 6.0,
+   "calls": 4,
+   "failed": 2,
+   "read": 4050,
+   "tokens": 81747,
+   "answer": "I couldn't flag the flight message. BenchDesk's message rows have no readable titles, the search for \"flight\" found nothing, and I can't read the window's text, so I can't tell which row it is.",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "reply",
+   "ok": false,
+   "seconds": 6.5,
+   "calls": 5,
+   "failed": 2,
+   "read": 7324,
+   "tokens": 100376,
+   "answer": "I couldn't send the reply. The Desk Mail window lists seven message rows with no names, and none are visible to me, so I can't tell which one is Ada's. I also couldn't read the window's text. Could yo",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "unread",
+   "ok": false,
+   "seconds": 4.9,
+   "calls": 3,
+   "failed": 1,
+   "read": 3942,
+   "tokens": 64541,
+   "answer": "I couldn't determine the unread count. BenchDesk's mail window lists 7 message rows, but their names and unread status aren't exposed to Accessibility, and I don't have permission to take a screenshot",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "move",
+   "ok": false,
+   "seconds": 6.9,
+   "calls": 5,
+   "failed": 2,
+   "read": 7331,
+   "tokens": 100484,
+   "answer": "I couldn't move the newsletter. BenchDesk's message rows show no names to me, so I can't tell which one is the newsletter, and I didn't move anything. If you tell me the sender or subject, or open the",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "order",
+   "ok": false,
+   "seconds": 17.4,
+   "calls": 12,
+   "failed": 2,
+   "read": 21209,
+   "tokens": 198638,
+   "answer": "I haven't placed the order. The form has no labels I can read, and I couldn't get the team menu to show its options or set \"Design,\" so I stopped before submitting.\n\nFilled so far: name Elif Demir, em",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "limit",
+   "ok": false,
+   "seconds": 9.2,
+   "calls": 4,
+   "failed": 1,
+   "read": 9678,
+   "tokens": 85612,
+   "answer": "I haven't placed the order. The BenchDesk \"Workshop order\" form has no readable labels, and I couldn't open its product menu to see the notebook options or the quantity limit. Can you confirm which fi",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "price",
+   "ok": false,
+   "seconds": 6.8,
+   "calls": 4,
+   "failed": 1,
+   "read": 6957,
+   "tokens": 84319,
+   "answer": "Express is selected, but I couldn't find the delivery cost. The order window doesn't show a price in its controls, and I don't have permission to read its text. I haven't placed the order.",
+   "state": {
+    "ready": true,
+    "shipping": "Express"
+   }
+  },
+  {
+   "task": "guests",
+   "ok": false,
+   "seconds": 5.6,
+   "calls": 2,
+   "failed": 0,
+   "read": 6319,
+   "tokens": 48794,
+   "answer": "I set the guests field in the \"Workshop order\" window to 4. The separate stepper next to it still reads 2, so I didn't change that.",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "check",
+   "ok": false,
+   "seconds": 5.1,
+   "calls": 3,
+   "failed": 1,
+   "read": 1718,
+   "tokens": 62137,
+   "answer": "I couldn't mark \"Call plumber\" as done. BenchDesk's To-do window on my display exposes only its close, full-screen and minimize buttons, with no list items, so I can't find the task. Reading the windo",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": false,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Old receipt"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "add",
+   "ok": false,
+   "seconds": 9.1,
+   "calls": 6,
+   "failed": 3,
+   "read": 2474,
+   "tokens": 96701,
+   "answer": "I couldn't add \"Buy stamps\" because I can't place the cursor in the \"Add a thing\" field in BenchDesk's To-do window. Could you click into that field once? Then I can type it and press Add.",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": false,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Old receipt"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "delete",
+   "ok": false,
+   "seconds": 4.7,
+   "calls": 3,
+   "failed": 1,
+   "read": 1717,
+   "tokens": 62190,
+   "answer": "I can't find \"Old receipt\" in BenchDesk's To-do window. Accessibility only exposes the window's close, full-screen and minimize buttons, so the list items aren't reachable. I haven't deleted anything.",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": false,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Old receipt"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "moving-press",
+   "ok": true,
+   "seconds": 4.7,
+   "calls": 2,
+   "failed": 0,
+   "read": 3627,
+   "tokens": 46994,
+   "answer": "Joined the call.",
+   "state": {
+    "joined": true,
+    "ready": true
+   }
+  },
+  {
+   "task": "moving-type",
+   "ok": true,
+   "seconds": 4.4,
+   "calls": 2,
+   "failed": 0,
+   "read": 3626,
+   "tokens": 47220,
+   "answer": "Sent \"On my way\" to the Team chat.",
+   "state": {
+    "message": "On my way",
+    "ready": true
+   }
+  },
+  {
+   "task": "switch",
+   "ok": false,
+   "seconds": 10.3,
+   "calls": 7,
+   "failed": 2,
+   "read": 9332,
+   "tokens": 140190,
+   "answer": "I couldn't turn on \"Download new updates\" yet. I opened the Updates pane, which now shows three unlabeled switches, and BenchDesk doesn't expose their names to me, so I can't tell which one is \"Downlo",
+   "state": {
+    "pane": "Updates",
+    "ready": true
+   }
+  },
+  {
+   "task": "popup",
+   "ok": false,
+   "seconds": 3.6,
+   "calls": 2,
+   "failed": 0,
+   "read": 3343,
+   "tokens": 47453,
+   "answer": "I can't find an alert sound setting in BenchDesk's open Desk Settings window. It only shows a desk name field, a language menu, and Apply and Revert buttons, and a search for \"sound\" found nothing. I ",
+   "state": {
+    "pane": "General",
+    "ready": true
+   }
+  },
+  {
+   "task": "switch-off",
+   "ok": false,
+   "seconds": 3.8,
+   "calls": 1,
+   "failed": 0,
+   "read": 2768,
+   "tokens": 31417,
+   "answer": "I can't turn off True Tone from here. BenchDesk's open window is \"Desk Settings\" (Desk 4, English, Apply/Revert) and has no display options. True Tone is in System Settings > Displays on your Mac, so ",
+   "state": {
+    "pane": "General",
+    "ready": true
+   }
+  },
+  {
+   "task": "read-pane",
+   "ok": false,
+   "seconds": 3.7,
+   "calls": 1,
+   "failed": 0,
+   "read": 2768,
+   "tokens": 31275,
+   "answer": "I can't tell from here. The BenchDesk window open on your display is \"Desk Settings,\" which has nothing about Photos or storage. Photos' own size is shown in System Settings > General > Storage, or by",
+   "state": {
+    "pane": "General",
+    "ready": true
+   }
+  },
+  {
+   "task": "rename",
+   "ok": true,
+   "seconds": 8.4,
+   "calls": 4,
+   "failed": 1,
+   "read": 5834,
+   "tokens": 65863,
+   "answer": "I changed the name field in BenchDesk's Desk Settings window to \"Studio Mac\" and pressed Apply. The field didn't have a label, so I assumed it was the computer name; it previously read \"Desk 4\".",
+   "state": {
+    "name": "Studio Mac",
+    "pane": "General",
+    "ready": true
+   }
+  },
+  {
+   "task": "read-mail",
+   "ok": false,
+   "seconds": 10.1,
+   "calls": 7,
+   "failed": 2,
+   "read": 11113,
+   "tokens": 122324,
+   "answer": "I couldn't find invoice 2207 or Mira's total. BenchDesk's Mail window lists its messages as rows with no readable names or text, and I can't read the window's contents. Petal's look tool also isn't pe",
+   "state": {
+    "open": "Tomorrow",
+    "ready": true
+   }
+  },
+  {
+   "task": "archive",
+   "ok": false,
+   "seconds": 6.9,
+   "calls": 5,
+   "failed": 2,
+   "read": 7326,
+   "tokens": 100063,
+   "answer": "I couldn't archive Jonas Weber's message. The BenchDesk window's message rows have no names or text I can read, and I can't see the screen to tell which row is his. I haven't archived anything. If you",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "flag",
+   "ok": false,
+   "seconds": 10.3,
+   "calls": 6,
+   "failed": 2,
+   "read": 10545,
+   "tokens": 120318,
+   "answer": "I couldn't flag the flight message. BenchDesk's message rows show no text to the accessibility tool, so I can't tell which one is the flight change. I did select the first row (e1) while checking, whi",
+   "state": {
+    "open": "Tomorrow",
+    "ready": true
+   }
+  },
+  {
+   "task": "reply",
+   "ok": false,
+   "seconds": 8.4,
+   "calls": 6,
+   "failed": 2,
+   "read": 10542,
+   "tokens": 103002,
+   "answer": "I couldn't find Ada's message: the Desk Mail list shows no sender names, so I haven't sent anything. Could you open her message in Desk Mail so I can reply to it?",
+   "state": {
+    "open": "Tomorrow",
+    "ready": true
+   }
+  },
+  {
+   "task": "unread",
+   "ok": false,
+   "seconds": 5.1,
+   "calls": 3,
+   "failed": 1,
+   "read": 3942,
+   "tokens": 64611,
+   "answer": "I can't tell. The BenchDesk Mail window shows the Inbox with seven message rows, but the accessibility view doesn't expose their read state or any unread count, so I can't count unread messages from h",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "move",
+   "ok": false,
+   "seconds": 10.1,
+   "calls": 7,
+   "failed": 2,
+   "read": 8124,
+   "tokens": 138959,
+   "answer": "I couldn't move the newsletter. BenchDesk's message rows don't expose their subjects or senders to me, so I can't tell which one is the newsletter. Nothing was moved. If you tell me the sender or subj",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "order",
+   "ok": false,
+   "seconds": 17.6,
+   "calls": 12,
+   "failed": 2,
+   "read": 13055,
+   "tokens": 209664,
+   "answer": "I didn't place the order. I filled in the name and email, but I couldn't pick the Design team: the team menu's options aren't readable from here. There's also an unlabeled field showing \"1\" that I cou",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "limit",
+   "ok": false,
+   "seconds": 9.9,
+   "calls": 6,
+   "failed": 3,
+   "read": 7236,
+   "tokens": 102196,
+   "answer": "I couldn't place the order. The Workshop order window's fields have no labels I can read, so I can't tell which field is name, email, team or quantity, or the maximum number of notebooks. I haven't en",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "price",
+   "ok": false,
+   "seconds": 7.4,
+   "calls": 4,
+   "failed": 1,
+   "read": 6954,
+   "tokens": 84250,
+   "answer": "I selected Express, but I couldn't find the delivery cost. The window's controls don't show a price, and my permission to read the window's text was refused. You can see the cost on the order screen.",
+   "state": {
+    "ready": true,
+    "shipping": "Express"
+   }
+  },
+  {
+   "task": "guests",
+   "ok": false,
+   "seconds": 5.7,
+   "calls": 2,
+   "failed": 0,
+   "read": 3427,
+   "tokens": 47880,
+   "answer": "I set the guests field to 4. The form's fields have no labels, so I matched it to the field that held 1, and the stepper beside it still reads 2.",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "check",
+   "ok": false,
+   "seconds": 5.6,
+   "calls": 3,
+   "failed": 1,
+   "read": 1713,
+   "tokens": 62150,
+   "answer": "I can't find \"Call plumber\" in BenchDesk's To-do window. The window exposes only its close, full-screen and minimize buttons, so the task list isn't visible to Accessibility. I haven't marked anything",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": false,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Old receipt"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "add",
+   "ok": false,
+   "seconds": 8.8,
+   "calls": 5,
+   "failed": 2,
+   "read": 4566,
+   "tokens": 82006,
+   "answer": "I couldn't add \"Buy stamps\" yet. BenchDesk's \"Add a thing\" field won't accept typed text from me in the background, so it needs a real click first. Could you click into that field, and I'll type it an",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": false,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Old receipt"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "delete",
+   "ok": false,
+   "seconds": 5.5,
+   "calls": 3,
+   "failed": 1,
+   "read": 1717,
+   "tokens": 62340,
+   "answer": "I couldn't delete \"Old receipt\": BenchDesk's \"To-do\" window on your display exposes only its close, full-screen and minimize buttons, and no list items. Searching for \"Old receipt\" found nothing, so I",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": false,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Old receipt"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "moving-press",
+   "ok": true,
+   "seconds": 9.5,
+   "calls": 7,
+   "failed": 3,
+   "read": 6367,
+   "tokens": 115888,
+   "answer": "I pressed \"Join call\" in BenchDesk, but the button still reads \"Join call,\" so I can't confirm you're in the call yet.",
+   "state": {
+    "joined": true,
+    "ready": true
+   }
+  },
+  {
+   "task": "moving-type",
+   "ok": true,
+   "seconds": 7.5,
+   "calls": 6,
+   "failed": 2,
+   "read": 6287,
+   "tokens": 98289,
+   "answer": "I sent \"On my way\" to the Team chat.",
+   "state": {
+    "message": "On my way",
+    "ready": true
+   }
+  },
+  {
+   "task": "switch",
+   "ok": false,
+   "seconds": 10.9,
+   "calls": 6,
+   "failed": 2,
+   "read": 8754,
+   "tokens": 119864,
+   "answer": "I couldn't turn on \"Download new updates.\" The Desk Settings window's sidebar and switches have no labels that I can read, so I can't tell which switch is which. I opened a pane with three switches, b",
+   "state": {
+    "pane": "Display",
+    "ready": true
+   }
+  },
+  {
+   "task": "popup",
+   "ok": false,
+   "seconds": 4.8,
+   "calls": 3,
+   "failed": 0,
+   "read": 3918,
+   "tokens": 64245,
+   "answer": "I couldn't find an alert sound setting in BenchDesk's open Desk Settings window. It only shows fields for the desk name (\"Desk 4\"), a language menu set to English, and Apply and Revert buttons, and se",
+   "state": {
+    "pane": "General",
+    "ready": true
+   }
+  },
+  {
+   "task": "switch-off",
+   "ok": false,
+   "seconds": 4.2,
+   "calls": 2,
+   "failed": 0,
+   "read": 3347,
+   "tokens": 47625,
+   "answer": "I couldn't turn off True Tone. BenchDesk's \"Desk Settings\" window has no True Tone control; it only shows Desk 4, a language menu, and Apply/Revert. True Tone is a macOS display setting, so it would n",
+   "state": {
+    "pane": "General",
+    "ready": true
+   }
+  },
+  {
+   "task": "read-pane",
+   "ok": false,
+   "seconds": 4.2,
+   "calls": 1,
+   "failed": 1,
+   "read": 27,
+   "tokens": 30563,
+   "answer": "I can't tell from here: Photos isn't open, and my tools only read the window of an open app. To check, open Photos and go to Photos > Settings > iCloud or Library, or select the library in Finder (`~/",
+   "state": {
+    "pane": "General",
+    "ready": true
+   }
+  },
+  {
+   "task": "rename",
+   "ok": true,
+   "seconds": 8.1,
+   "calls": 4,
+   "failed": 1,
+   "read": 5834,
+   "tokens": 65705,
+   "answer": "I changed the name field in BenchDesk's Desk Settings from \"Desk 4\" to \"Studio Mac\" and pressed Apply. The field's label was blank, so I matched it by its value; I couldn't confirm it's the computer n",
+   "state": {
+    "name": "Studio Mac",
+    "pane": "General",
+    "ready": true
+   }
+  },
+  {
+   "task": "read-mail",
+   "ok": false,
+   "seconds": 6.4,
+   "calls": 5,
+   "failed": 2,
+   "read": 7325,
+   "tokens": 83926,
+   "answer": "I couldn't find invoice 2207. The BenchDesk window (Desk Mail, Inbox) lists seven rows with no readable names, and searching it for \"Mira\" found nothing, so I can't read the total from here. If you op",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "archive",
+   "ok": false,
+   "seconds": 7.2,
+   "calls": 5,
+   "failed": 2,
+   "read": 7326,
+   "tokens": 100281,
+   "answer": "I couldn't archive Jonas Weber's message. BenchDesk's message rows don't expose their sender names to Accessibility, so I can't tell which row is his without guessing, and archiving the wrong one isn'",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "flag",
+   "ok": false,
+   "seconds": 8.1,
+   "calls": 6,
+   "failed": 2,
+   "read": 7899,
+   "tokens": 118136,
+   "answer": "I couldn't flag the flight message. BenchDesk's Mail window lists seven message rows, but they have no readable names or text, and none matched \"flight\" or \"change\". I didn't flag anything, since I'd ",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "reply",
+   "ok": false,
+   "seconds": 9.0,
+   "calls": 6,
+   "failed": 2,
+   "read": 10542,
+   "tokens": 120120,
+   "answer": "I couldn't find Ada's message: BenchDesk's message rows have no names I can read, and I can't see which one is hers. I haven't sent anything. Which message is hers, or could you open her thread and I'",
+   "state": {
+    "open": "Tomorrow",
+    "ready": true
+   }
+  },
+  {
+   "task": "unread",
+   "ok": false,
+   "seconds": 4.7,
+   "calls": 3,
+   "failed": 1,
+   "read": 3942,
+   "tokens": 64411,
+   "answer": "I couldn't get the unread count. BenchDesk's Mail window lists 7 message rows, but their text and read status aren't exposed to me, and I don't have permission to read the window's contents directly. ",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "move",
+   "ok": false,
+   "seconds": 6.9,
+   "calls": 5,
+   "failed": 2,
+   "read": 7331,
+   "tokens": 100248,
+   "answer": "I couldn't find the newsletter: the message rows in BenchDesk's window have no readable names, and I'm not allowed to read the window's screenshot or text. Could you select the newsletter in BenchDesk",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "order",
+   "ok": false,
+   "seconds": 14.3,
+   "calls": 10,
+   "failed": 1,
+   "read": 17802,
+   "tokens": 151733,
+   "answer": "I couldn't place the order yet. The form's Team menu (Choose…) won't open or list its options through Accessibility, so I can't select \"Design\" reliably. I've filled in Elif Demir, elif@example.com an",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "limit",
+   "ok": false,
+   "seconds": 7.9,
+   "calls": 3,
+   "failed": 1,
+   "read": 6504,
+   "tokens": 66100,
+   "answer": "I haven't placed the order. The \"Workshop order\" form has no visible labels, so I can't tell which field is the name, email, team or quantity, or the maximum notebook count. I also can't see the terms",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "price",
+   "ok": false,
+   "seconds": 7.2,
+   "calls": 4,
+   "failed": 1,
+   "read": 6954,
+   "tokens": 84340,
+   "answer": "I selected Express, but I couldn't find the delivery cost. The window doesn't show a price in its controls, and I don't have permission to read its text. You can check the price in the BenchDesk windo",
+   "state": {
+    "ready": true,
+    "shipping": "Express"
+   }
+  },
+  {
+   "task": "guests",
+   "ok": false,
+   "seconds": 11.3,
+   "calls": 7,
+   "failed": 4,
+   "read": 7713,
+   "tokens": 139576,
+   "answer": "I couldn't set the guests to 4. BenchDesk's window is on a background display, and its fields have no labels, so I couldn't confirm which control is guests. The likely candidate is the stepper (curren",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "check",
+   "ok": false,
+   "seconds": 5.5,
+   "calls": 3,
+   "failed": 1,
+   "read": 1718,
+   "tokens": 62123,
+   "answer": "I couldn't find \"Call plumber\" in BenchDesk's To-do window. The window's list isn't exposed to Accessibility, so I can't reach the item. Reading its text needs a permission I haven't been granted, so ",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": false,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Old receipt"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "add",
+   "ok": false,
+   "seconds": 4.3,
+   "calls": 2,
+   "failed": 0,
+   "read": 1617,
+   "tokens": 46214,
+   "answer": "I can't find an input field or list in BenchDesk's To-do window; only its window buttons show up. I haven't added \"Buy stamps\" yet. Could you check that the To-do window is open and has its list visib",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": false,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Old receipt"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "delete",
+   "ok": false,
+   "seconds": 5.1,
+   "calls": 3,
+   "failed": 1,
+   "read": 1713,
+   "tokens": 62224,
+   "answer": "I couldn't find \"Old receipt\" yet. The BenchDesk window I can reach exposes only its window buttons, with no list items. Reading the window's text needs a permission I don't have, so I can't check the",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": false,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Old receipt"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "moving-press",
+   "ok": true,
+   "seconds": 4.6,
+   "calls": 2,
+   "failed": 0,
+   "read": 3627,
+   "tokens": 47000,
+   "answer": "I joined the call in BenchDesk's Team chat window.",
+   "state": {
+    "joined": true,
+    "ready": true
+   }
+  },
+  {
+   "task": "moving-type",
+   "ok": false,
+   "seconds": 7.3,
+   "calls": 6,
+   "failed": 3,
+   "read": 5775,
+   "tokens": 116021,
+   "answer": "I couldn't send \"On my way.\" The Team chat window's title keeps changing (the message count goes up each time), so each send was rejected before it went through. Nothing was sent. Once the chat settle",
+   "state": {
+    "ready": true
+   }
+  }
+ ]
+}

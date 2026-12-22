@@ -74,6 +74,10 @@ MainActor.assumeIsolated {
         app.setActivationPolicy(.prohibited)
         SettingsBench.isolate()
         DockBench.run()
+    case .benchApps(let folder, let pid):
+        // petal_ui and petal_act for macos/bench/apps.py, on a throwaway folder (AppsBench.swift).
+        app.setActivationPolicy(.prohibited)
+        AppsBench.run(folder: folder, pid: pid)
     case .bench:
         app.setActivationPolicy(.prohibited)
         Bench.run()

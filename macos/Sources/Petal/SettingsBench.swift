@@ -8,6 +8,8 @@ import SwiftUI
 /// measures and never touches the person's things.
 enum Headless {
     nonisolated(unsafe) static var on = false
+    /// `--bench-apps` alone: an act's answer reads its window again, as in the running Petal.
+    nonisolated(unsafe) static var reads = false
 }
 
 /// How many times key views' bodies ran, while a bench counts (a debug counter: nothing otherwise).
