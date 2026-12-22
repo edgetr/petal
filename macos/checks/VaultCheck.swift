@@ -416,6 +416,13 @@ struct VaultCheck {
         func isRefuse(_ d: Vault.Decision) -> Bool { if case .refuse = d { return true }; return false }
 
         // Logins.
+        // Signing in (aiSignIn): off, a login's password asks first; its username, anything else, and an agent outside
+        // Petal (asked by its own card) don't ask here. On, nothing does.
+        expect(Vault.asksToSignIn(login, [.username, .password], allowed: false, outside: false), "signing in off: a login asks")
+        expect(!Vault.asksToSignIn(login, [.username, .password], allowed: true, outside: false), "on: it doesn't")
+        expect(!Vault.asksToSignIn(login, [.username], allowed: false, outside: false), "a username alone is no sign-in")
+        expect(!Vault.asksToSignIn(login, [.password], allowed: false, outside: true), "an outside agent was asked already")
+        expect(!Vault.asksToSignIn(VaultItem(kind: .contact, title: "Me"), [.email], allowed: false, outside: false), "contact info isn't a login")
         expect(Vault.decide(login, .password, target: secure, place: web("https://github.com/login")) == .fill, "own site fills")
         expect(Vault.decide(login, .password, target: secure, place: web("https://github.com/session", tab: "https://github.com/session")) == .fill, "tab agrees")
         expect(Vault.decide(login, .username, target: text, place: web("https://accounts.github.com/")) == .fill, "a subdomain fills")
@@ -558,6 +565,20 @@ struct VaultCheck {
         expect(UIMap.looksSecret(field), "a card number field by its autofill id")
         field.identifier = "quantity"
         expect(!UIMap.looksSecret(field), "a quantity field isn't")
+        // One-time code fields, by their name, placeholder or autofill hint; other codes aren't.
+        for (name, hint) in [("Verification code", ""), ("Enter the code we sent to your phone", ""), ("Two-factor authentication", ""), ("", "one-time-code"), ("", "otp-input-1"), ("2FA", ""), ("Code", "totp")] {
+            var node = UINode(role: "AXTextField")
+            node.label = name
+            node.identifier = hint
+            expect(UIMap.looksOneTimeCode(node), "a one-time code field: \(name)\(hint)")
+            node.role = "AXStaticText"
+            expect(!UIMap.looksOneTimeCode(node), "words about one aren't a field: \(name)\(hint)")
+        }
+        for name in ["Postal code", "Promo code", "Security code", "Confirmation code", "Country code", "Code", "Source code", "Photo password", "Laptop"] {
+            var node = UINode(role: "AXTextField")
+            node.label = name
+            expect(!UIMap.looksOneTimeCode(node), "not a one-time code: \(name)")
+        }
         // What Petal typed is listed with every form of it (a card number's fours).
         let typed = UIMap.SecretIndex(Vault.secrets(.number, "5555444433331111") + Vault.secrets(.password, "typed-only-pw"))
         expect(typed.matches("5555 4444 3333 1111") && typed.matches("pw typed-only-pw"), "a typed secret is hidden too")

@@ -376,6 +376,8 @@ private final class HelpersChecker {
         twentySeventh()
         twentyEighth()
         twentyNinth()
+        thirtieth()
+        thirtyFirst()
         if ai { real() }
         settle()
         print(failures == 0 ? "helpers-check: all passed" : "helpers-check: \(failures) failed")
@@ -1389,15 +1391,17 @@ private final class HelpersChecker {
             let bounce = config.bool("bounce"), hidden = config.strings("aiNeverLook"), allowedBefore = config.strings("aiAllowed")
             // As the person has them, set in Petal: using apps off, one thing allowed, an app of theirs kept private.
             config.set("computerUse", false)
+            config.set("aiSignIn", false)
             config.set("aiAllowed", ["quit"])
             config.set("aiNeverLook", hidden + ["com.example.bank"])
             expect(wait(10) { listed(onDisk(), "aiNeverLook").contains("com.example.bank") && listed(onDisk(), "aiAllowed") == ["quit"] }, "the person's own settings were written")
             expect(config.string("claudeAccess") != "full", "the check starts without Full access")
 
-            // The file changed from outside to ask for more of all four, and to change one ordinary setting.
+            // The file changed from outside to ask for more of all five, and to change one ordinary setting.
             var more = onDisk()
             more["claudeAccess"] = "full"
             more["computerUse"] = true
+            more["aiSignIn"] = true
             more["aiAllowed"] = ["quit", "trash", "computer:com.apple.Safari"]
             more["aiNeverLook"] = [String]()
             more["bounce"] = !bounce
@@ -1406,11 +1410,12 @@ private final class HelpersChecker {
             expect(wait(15) { config.bool("bounce") == !bounce }, "the rest of the file was taken")
             expect(wait(15) {
                 let disk = onDisk()
-                return disk["claudeAccess"] as? String != "full" && disk["computerUse"] as? Bool == false && listed(disk, "aiAllowed") == ["quit"]
+                return disk["claudeAccess"] as? String != "full" && disk["computerUse"] as? Bool == false && disk["aiSignIn"] as? Bool != true && listed(disk, "aiAllowed") == ["quit"]
                     && Set(listed(disk, "aiNeverLook")) == Set(hidden + ["com.example.bank"])
             }, "the file was written back to what Petal goes by (\(onDisk().filter { ConfigRules.personsOwn.contains($0.key) }))")
             expect(config.string("claudeAccess") != "full", "Full access stayed off")
             expect(!config.bool("computerUse"), "using apps stayed off")
+            expect(!config.bool("aiSignIn"), "signing in for them stayed off")
             expect(config.strings("aiAllowed") == ["quit"], "nothing more is allowed without asking (\(config.strings("aiAllowed")))")
             expect(Set(config.strings("aiNeverLook")) == Set(hidden + ["com.example.bank"]), "every app kept private still is (\(config.strings("aiNeverLook")))")
             expect(onDisk()["bounce"] as? Bool == !bounce, "and the ordinary setting stayed as the file said")
@@ -1431,6 +1436,68 @@ private final class HelpersChecker {
             expect(wait(10) { listed(onDisk(), "aiNeverLook") == hidden }, "a change made in Petal lands as before")
             expect(config.strings("aiNeverLook") == hidden, "and an app the person takes off the private list in Petal comes off")
             return "Full access, using apps, more allowed and a shorter private list asked for in the file were put back; less was taken; the rest of the file was taken either way"
+        }
+    }
+
+    /// 30. The AI app ends well without a word: said so, never "Done.".
+    func thirtieth() {
+        step("30", "an answer with nothing in it") {
+            let id = note("Tidy this up")
+            let line = "@Petal tidy this up"
+            plan("chat", [session(), runs("ls notes"), result("")])
+            ask(id, line)
+            expect(wait(15) { self.state(id) == .failed }, "it ends as not answered (\(String(describing: state(id))))")
+            let sent = request(id, line)
+            expect(sent?.end == .failed && sent?.said == NoteHelp.noAnswer && sent?.again == true, "its bubble says so, with Try again (\(String(describing: sent)))")
+            expect(disk(id)?.ink.isEmpty == true && !diskText(id).contains("Done."), "nothing is written as an answer")
+            return "said on its bubble (“\(sent?.said ?? "")”), nothing written as ink"
+        }
+    }
+
+    /// 31. The person's own chat goes on: a changed instruction is told in its next message, something new remembered
+    /// too, and something forgotten starts a new session that never hears it.
+    func thirtyFirst() {
+        step("31", "a chat goes on after what it was told changed") {
+            let agent = app.claude.agent, assist = app.assist
+            let instructions = app.config.instructionsFile
+            defer { agent.reset(); try? fm.removeItem(at: instructions) }
+            agent.reset()
+            let secretMemory = "Allergic to pistachios"
+            let kept = assist.remember("Likes window seats", learned: false), gone = assist.remember(secretMemory, learned: false)
+            defer { assist.forget(id: kept.id, matching: nil); assist.forget(id: gone.id, matching: nil) }
+            @MainActor func say(_ words: String, _ lines: [String]) -> Call? {
+                let before = calls("chat").count
+                plan("chat", lines)
+                agent.send(words)
+                expect(wait(15) { self.calls("chat").count == before + 1 && !agent.running && self.calls("chat").last?.alive == false }, "“\(words)” was answered")
+                return calls("chat").last
+            }
+            let first = say("Find a seat to Rome", turn("The 9:40 has one.", session: "one"))
+            expect(first?.prompt == "Find a seat to Rome" && first?.arguments.contains("--resume") == false && first?.arguments.contains(secretMemory) == true, "a new chat is told what's remembered")
+            let second = say("And back?", turn("The 18:05.", session: "one"))
+            expect(second?.prompt == "And back?" && second?.arguments.contains("--resume\none") == true, "nothing changed: the same session, the message alone (\(second?.prompt ?? ""))")
+            try? "Always answer in Turkish.".write(to: instructions, atomically: true, encoding: .utf8)
+            let third = say("And a hotel?", turn("Otel Roma.", session: "one"))
+            expect(third?.arguments.contains("--resume\none") == true && third?.prompt.hasPrefix("<petal-update>") == true && third?.prompt.contains("Always answer in Turkish.") == true
+                   && third?.prompt.hasSuffix("And a hotel?") == true, "a new instruction is said in the same session (\(third?.prompt ?? ""))")
+            assist.forget(id: gone.id, matching: nil)
+            let fourth = say("What about dessert?", turn("Tiramisù.", session: "two"))
+            expect(fourth?.arguments.contains("--resume") == false, "something forgotten: a new session")
+            expect(fourth.map { !($0.arguments + $0.prompt).contains(secretMemory) } == true, "which never hears it")
+            expect(fourth?.prompt.contains("The 9:40 has one.") == true && fourth?.prompt.contains("User: And a hotel?") == true && fourth?.arguments.contains("Likes window seats") == true,
+                   "but knows the conversation and the rest (\(fourth?.prompt ?? ""))")
+            let saved = agent.saved
+            expect(saved?.session == "two" && saved?.told != nil, "the chat is kept with the new session and what it was told")
+            // Quit and picked from the list again: it carries on in that session.
+            agent.reset()
+            if let saved { agent.restore(saved, switchProvider: false) }
+            let fifth = say("Thanks", turn("Any time.", session: "two"))
+            expect(fifth?.prompt == "Thanks" && fifth?.arguments.contains("--resume\ntwo") == true, "picked again, it goes on as it was (\(fifth?.prompt ?? ""))")
+            // Kept by a Petal that didn't say what it was told: begun again, once.
+            if var old = saved { old.told = nil; agent.reset(); agent.restore(old, switchProvider: false) }
+            let sixth = say("One more", turn("Sure.", session: "three"))
+            expect(sixth?.arguments.contains("--resume") == false && sixth?.prompt.contains("Tiramisù.") == true, "a chat from an older Petal starts again with its conversation")
+            return "the same session while nothing changed; a new instruction said in it; a forgotten memory left with the old session, the conversation carried over; kept and picked again"
         }
     }
 

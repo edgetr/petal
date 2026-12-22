@@ -1334,12 +1334,14 @@ final class Assist {
     }
 
     /// What the chat is told it remembers: each thing as one short line, however it got into the file.
-    func memoryBrief() -> String {
-        guard config.bool("aiMemory") else { return "" }
+    func memoryBrief() -> String { memoryLines().joined(separator: "\n") }
+
+    func memoryLines() -> [String] {
+        guard config.bool("aiMemory") else { return [] }
         return memories.prefix(Self.memoryMost).compactMap { memory -> String? in
             let line = Self.memoryLine(memory.text)
             return line.isEmpty ? nil : "- \(line) [\(Self.memoryLine(memory.id))]"
-        }.joined(separator: "\n")
+        }
     }
 
     /// The most things remembered, and the most one of them says.

@@ -34,7 +34,8 @@ Gatekeeper warning.
   own (yours never moves). What changes something asks first: Allow, Always or Don't. Stop or Escape
   ends it.
 - **The vault.** Logins, addresses, cards and API keys in your Keychain. Petal AI logs in, fills
-  forms and checks out with them without ever seeing a password, a card number or a key. Your own
+  forms and checks out with them without ever seeing a password, a card number or a key. It asks
+  before each login, unless you let it sign in for you. Your own
   agents in a terminal can use it too, once you allow them for a project (`petal run`).
 - **Routines.** "Keep my Downloads tidy." Describe it once and Petal does it by itself. Files are
   moved, never deleted.

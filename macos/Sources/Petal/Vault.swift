@@ -732,6 +732,13 @@ enum Vault {
         }
     }
 
+    /// Petal AI asks the person before it signs in: a login whose password is about to fill, unless they let it sign in
+    /// for them (`aiSignIn`). Only what would fill by itself: a place that doesn't match has its own card either way.
+    /// (An agent outside Petal has asked already, or was granted it: AgentAccess.)
+    static func asksToSignIn(_ item: VaultItem, _ fields: [VaultField], allowed: Bool, outside: Bool) -> Bool {
+        item.kind == .login && fields.contains(.password) && !allowed && !outside
+    }
+
     /// Why an unsorted secret is asked about wherever it goes, with what Petal can tell of the place.
     static func unsortedWhy(_ item: VaultItem, _ place: Place) -> String {
         let what = "Petal doesn't know what “\(item.title)” is or where it belongs (it was saved before the vault sorted things), so it can't tell this is the right place. Fill it only if you're sure, and sort it in Settings › Vault so Petal can tell next time."

@@ -114,6 +114,10 @@ enum MCP {
             if let use = changes["computerUse"], (use as? Bool) != false, !computerUseOn(current) {
                 throw Failure("Only the person can turn on using apps (computerUse), in Petal's settings.")
             }
+            // Signing in for them: the same.
+            if let sign = changes["aiSignIn"], (sign as? Bool) != false, current["aiSignIn"] as? Bool != true {
+                throw Failure("Only the person can let Petal AI sign in for them (aiSignIn), in Petal's settings.")
+            }
             if changes.keys.contains("aiNeverLook"), !(changes["aiNeverLook"] is [String]) {
                 throw Failure("aiNeverLook is a list of app ids.")
             }

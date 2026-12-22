@@ -489,6 +489,9 @@ extension SettingsList {
     static let usingApps = SettingsBlock("Using your apps", when: hasAI, [
         SettingsEntry(SettingToggle(key: "computerUse", title: "Let Petal AI use your apps", detail: "It asks before each app, and Stop or Esc ends it."),
                       words: "computer use press type click pointer"),
+        SettingsEntry(SettingToggle(key: "aiSignIn", title: "Let Petal AI sign in for you",
+                                    detail: "Fills your saved logins and types one-time codes without asking each time."),
+                      words: "login log in password 2fa two-factor code verification", when: { $0.config.bool("computerUse") }),
         SettingsEntry(SettingToggle(key: "selectionAsk", title: "“Ask Petal AI” by selected text"), words: "selection select highlight note popup button"),
         SettingsEntry("runDisplays", "Let Petal AI work on a hidden screen", words: "hidden display background screen run own") { RunDisplaysRow(title: $0) },
     ])

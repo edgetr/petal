@@ -693,7 +693,15 @@ extension Assist {
                 }
                 // One card for every field that doesn't match, naming them all. Payment info a Buy covers fills on that
                 // Buy, without asking to use the browser.
-                guard let askPlace else { return go(item.kind == .card) }
+                guard let askPlace else {
+                    // Signing in, while the person keeps that to themselves: one card for the login, the username with it.
+                    guard Vault.asksToSignIn(item, plans.map(\.field), allowed: self.config.bool("aiSignIn"), outside: pass != nil) else { return go(item.kind == .card) }
+                    return self.ask("vault-login", Vault.question(item, plans.map(\.field), place: places[0]),
+                                    detail: "Petal AI wants to sign in for you. It doesn't see the password.", always: true, allow: "Fill", owner: caller) { allowed in
+                        guard allowed else { return send(["declined": self.declined("The person didn't want Petal to sign in. Don't find another way.")]) }
+                        go(true)
+                    }
+                }
                 self.ask("vault-fill", Vault.question(item, asked, place: askPlace), detail: reasons.joined(separator: " "), always: true, warn: true,
                          allow: "Fill anyway", owner: caller) { allowed in
                     guard allowed else { return send(["declined": self.declined("The person didn't let Petal fill it. Don't find another way.")]) }

@@ -95,6 +95,7 @@ enum Settings {
         Setting("claudeAccess", .string("auto"), "Petal AI's permissions in the chat: auto (safe actions run, risky ones ask) or full."),
         Setting("chatWhileWorking", .string("steer"), "Writing in the AI chat while it works: steer (it stops where it is and carries on from the new message) or queue (sent once it's done)."),
         Setting("ai", .bool(true), "Quick answers (as Settings calls it): the chat AI's small model (Claude Haiku, Codex's Luna): routines that sort files by what they are, and notes' quick answers."),
+        Setting("aiSignIn", .bool(false), "Petal AI signs in for the user: it fills a saved login on its own site or app without asking each time, and may read a one-time code from their mail or messages and type it. Off: a login asks on Petal's card every time, and one-time codes are the user's to enter. Paying, new accounts and what stays hidden are the same either way. Only the user turns it on, in Petal's settings."),
         Setting("claudeUsage", .bool(true), "The usage ring around the AI button."),
         Setting("otherAgents", .bool(true), "Let the user's other AI agents, in any app or a terminal, change Petal: Petal sets up its MCP server, skill and `petal` command for Claude Code and Codex."),
         Setting("aiMemory", .bool(true), "Petal AI remembers what helps: what the user asks it to, and what it notices (memory.json). petal_remember / petal_forget / petal_memories."),

@@ -1298,9 +1298,9 @@ final class NoteHelpers {
                 // Nothing to say (an agent sends nothing empty): the run ends here, never left at work.
                 guard !words.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return self.fail(run, NoteHelp.bareHint.text + ".") }
                 // Its whole system prompt, made only of Shielded parts (no window or tab title, no raw text), as told now.
-                agent.helperSystem = NoteHelp.system(told, provider: launch.provider == .claude ? "Claude Code" : "Codex",
-                                                     computerUse: self.app.config.bool("computerUse"), runDisplays: self.app.displays.on,
-                                                     brief: launch.brief(told))
+                agent.helperSystem = NoteHelp.systemParts(told, provider: launch.provider == .claude ? "Claude Code" : "Codex",
+                                                          computerUse: self.app.config.bool("computerUse"), runDisplays: self.app.displays.on,
+                                                          signIn: self.app.config.bool("aiSignIn"), brief: launch.brief(told))
                 if !run.launched {
                     run.from = agent.messages.count
                     run.launched = true
@@ -2067,7 +2067,8 @@ final class NoteHelpers {
         case .succeeded:
             break
         }
-        let answer = messages.last { $0.kind == .claude }?.text ?? "Done."
+        // It ended cleanly but said nothing: not an answer, so it's never written as one, and nothing waiting on it runs.
+        guard let answer = NoteHelp.answer(messages.filter { $0.kind == .claude }.map(\.text)) else { return fail(run, NoteHelp.noAnswer) }
         let steps = messages.filter { $0.kind == .step }.map(\.text)
         // Something said meanwhile, to this run: its answer so far is ink, and the run goes on with it.
         let next = followUps.next(note: noteID, current: run.token)

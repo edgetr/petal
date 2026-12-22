@@ -51,7 +51,7 @@ Use, in this order:
    the user on a card every time before performing a single real click and restoring their pointer. After `press`,
    `menu`, `key` or `type` (`submit: true`), `petal_act` returns the updated window's elements with fresh ids. To open
    an address in a new tab in the user's own browser, use `petal_apps` `action: open_tab`. Only the user turns
-   `computerUse` on.
+   `computerUse` on, and `aiSignIn` (below).
    A hidden display for each run (`runDisplays`, on unless the user turned it off): `petal_apps` with
    `action: open` puts the window it makes on a display of your own that the user doesn't see and their pointer can't
    reach (the default for a helper in a note and for a session outside Petal; `on: "screen"` opens on the user's
@@ -89,8 +89,11 @@ Use, in this order:
    and `petal_ui` on their window, as always.
    The vault (`petal_vault`): logins, contact info, addresses, payment info and API keys, filled by Petal
    into fields from `petal_ui` without the AI seeing a secret (`action: fill`, the item and `fields`
-   {field: id}). A login fills by itself on its own site or app, an API key on its service's site, this Mac or an
-   app; elsewhere Petal asks the user. An `unsorted` item (saved before the vault had kinds) shows only its title
+   {field: id}). A login fills on its own site or app (Petal AI asks the user on a card each time, unless `aiSignIn`
+   is on), an API key on its service's site, this Mac or an app; elsewhere Petal asks the user. A one-time code (2FA)
+   is the user's to enter while `aiSignIn` is off: `petal_act` and `petal_browser` don't type into its field, so ask
+   them; on, read the code where it arrives and type it, only for a sign-in you started. Never write a password or
+   a code anywhere else. An `unsorted` item (saved before the vault had kinds) shows only its title
    and always asks before it fills (field `value`); the user sorts it in Settings › Vault. Payment info waits for one "Buy?" card per checkout (pass what you're buying
    and the price). Missing details: `action: request` (the user types them into Petal's card); a new account:
    `action: new_login`. Never ask for a password, card or key in the chat. From a session outside Petal's own chat
@@ -156,8 +159,8 @@ Use, in this order:
 3. The files in `~/.config/petal/`; Petal reloads them within a second:
 
 - `settings.json`: settings; `petal_get_state` (or `petal get`) lists every key with its default and help.
-  Four of them widen only in Petal's own windows (Settings, the chat's options, Always on a card), never from
-  this file or a tool, whether Petal is running or not: `claudeAccess` to full, `computerUse` on, more in
+  Five of them widen only in Petal's own windows (Settings, the chat's options, Always on a card), never from
+  this file or a tool, whether Petal is running or not: `claudeAccess` to full, `computerUse` on, `aiSignIn` on, more in
   `aiAllowed`, fewer apps in `aiNeverLook`. Petal puts such a change back; ask the user to make it in Settings.
   `claudePath` and `codexPath` count only when they point at Claude Code or Codex itself, signed by Anthropic or
   OpenAI (never a script or a wrapper); otherwise Petal doesn't run that AI app (Settings › Petal AI says why)

@@ -132,8 +132,9 @@ extension Assist {
     /// vault's redaction.
     private func browserRun(_ action: String, _ args: [String: Any], address: String, key: RunBrowserRules.Key?, id: String, bound: RunBrowser.Bound?, direction: String,
                             browser: RunBrowser, caller: String, token: Acting.Cancel, send: @escaping (Any) -> Void, fail: @escaping (String) -> Void) {
+        let signIn = config.bool("aiSignIn")
         browser.queue.async {
-            let outcome = BrowserActs.perform(action, args, address: address, key: key, id: id, bound: bound, direction: direction, browser: browser, cancel: token)
+            let outcome = BrowserActs.perform(action, args, address: address, key: key, id: id, bound: bound, direction: direction, signIn: signIn, browser: browser, cancel: token)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     if let line = outcome.did { self.did(line) }
@@ -366,7 +367,7 @@ enum BrowserActs {
     static let changed = "The page may have changed: call read again before using more ids."
 
     static func perform(_ action: String, _ args: [String: Any], address: String, key: RunBrowserRules.Key?, id: String, bound: RunBrowser.Bound?, direction: String,
-                        browser: RunBrowser, cancel: Acting.Cancel) -> Outcome {
+                        signIn: Bool, browser: RunBrowser, cancel: Acting.Cancel) -> Outcome {
         func failed(_ why: String, did: HistoryLine? = nil) -> Outcome { Outcome(error: why, did: did) }
         guard browser.alive else { return failed(RunBrowser.Problem.closed.words) }
         // What can't be checked isn't shown, and isn't done either: an answer couldn't say what happened.
@@ -423,6 +424,7 @@ enum BrowserActs {
             let at = site()
             let text = args["text"] as? String ?? ""
             guard !cancel.stopped else { return failed(ComputerUse.stoppedText) }
+            if !signIn, let node = bound?.ref.node ?? (try? browser.ref(id).get())?.ref.node, UIMap.looksOneTimeCode(node.ui(order: 0)) { return failed(UIMap.codeIsTheirs) }
             let answer: [String: Any]
             switch browser.act(id, bound: bound, "type", ["text": text, "replace": args["replace"] as? Bool ?? true, "secret": false]) {
             case .failure(let problem): return failed(problem.words)
