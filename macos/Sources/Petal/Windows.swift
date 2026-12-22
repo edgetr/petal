@@ -51,6 +51,11 @@ struct AppWindow: Identifiable, Equatable {
 enum Windows {
     nonisolated static var trusted: Bool { AXIsProcessTrusted() }
 
+    /// macOS ties a permission to the signature Petal had when it was given. One given to 2.1.5 or earlier (signed
+    /// with Petal's own certificate, before Apple's Developer ID) still shows as on in System Settings, but no longer
+    /// counts, and Petal can't read that list: so wherever a permission is missing, it says how to give it again.
+    nonisolated static let giveAgain = "Already on in System Settings? Remove Petal there with −, then add it again with +."
+
     /// Every Accessibility call gives up after 0.3 s, so a hung app can't hang the dock. Called once at start.
     static func limitWaiting() {
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.3)

@@ -196,8 +196,8 @@ enum UIMap {
     /// a promo code or a booking's confirmation code isn't one, and "security code" is a card's (`paymentWords`).
     static let oneTimeWords = ["one-time code", "one time code", "one-time-code", "one-time pass", "one time pass", "verification code", "verification-code",
                                "verification_code", "verificationcode", "authentication code", "authenticator code", "two-factor", "two factor", "twofactor",
-                               "two-step", "2-step", "sign-in code", "login code", "code we sent", "code sent to"]
-    static let oneTimeShort: Set<String> = ["otp", "otc", "totp", "2fa", "mfa"]
+                               "two-step", "2-step", "sign-in code", "login code", "code we sent", "code sent to", "totp"]
+    static let oneTimeShort: Set<String> = ["otp", "otc", "2fa", "mfa"]
 
     /// A field one types into whose name, placeholder or autofill hint says it takes a one-time code.
     static func looksOneTimeCode(_ node: UINode) -> Bool {

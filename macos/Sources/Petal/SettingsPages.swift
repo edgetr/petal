@@ -799,13 +799,14 @@ struct Permissions: View {
 
     var body: some View {
         let _ = BodyCount.hit("PermissionsSettings")
-        PermissionRow(symbol: "accessibility", title: "Accessibility", help: "Windows, badges, notes on windows, using your apps") {
+        PermissionRow(symbol: "accessibility", title: "Accessibility",
+                      help: trusted ? "Windows, badges, notes on windows, using your apps" : "For your windows, badges and apps. " + Windows.giveAgain) {
             if trusted { Allowed() } else { AccentButton(title: "Allow…") { Windows.askForPermission() } }
         }
         .onReceive(timer) { _ in check() }
         .onAppear { check() }
         PermissionRow(symbol: "rectangle.dashed.badge.record", title: "Screen Recording",
-                      help: !capture && askedCapture ? "Once it’s allowed, restart Petal to finish." : "A still of each window in previews, never a recording") {
+                      help: !capture && askedCapture ? "Once it’s allowed, restart Petal to finish. " + Windows.giveAgain : "A still of each window in previews, never a recording") {
             if capture { Allowed() } else { AccentButton(title: "Allow…") { Capture.askForPermission(); askedCapture = true } }
         }
         PermissionRow(symbol: "safari", title: "Browsers", help: "Which site a tab is on") {
@@ -998,7 +999,7 @@ struct DoctorRows: View {
     private var permissionFindings: [Doctor.Finding] {
         guard !findings.isEmpty else { return [] }
         return [Doctor.Finding(level: Windows.trusted ? "ok" : "warn", area: "permissions",
-                               text: Windows.trusted ? "Petal can see your windows." : "Petal can't see your windows yet: allow it under Privacy."),
+                               text: Windows.trusted ? "Petal can see your windows." : "Petal can't see your windows yet: allow it under Privacy. " + Windows.giveAgain),
                 Doctor.Finding(level: Capture.allowed ? "ok" : "warn", area: "permissions",
                                text: Capture.allowed ? "Window previews are allowed." : "Window previews need Screen Recording (optional).")]
     }

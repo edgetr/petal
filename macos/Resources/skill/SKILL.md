@@ -257,7 +257,9 @@ When the user says "get the Anthropic key from Petal to test this" or "use the l
   hand, also when it's still hidden with Petal's dock off (`petal doctor` reports that). Permissions it may need: Accessibility (window lists, badges, notes on windows, using apps, tiling), Screen
   Recording (previews) and Automation for each browser (reading a tab's address) and for Music and Spotify (now
   playing). Accessibility is asked in the welcome; the others where they're first used (a window's preview, a note's
-  place menu in a browser, a player's preview), and all four are listed in Settings › Privacy.
+  place menu in a browser, a player's preview), and all four are listed in Settings › Privacy. Accessibility or Screen Recording on in System Settings but missing
+  in Petal was given to 2.1.5 or earlier, before Petal's signature changed: the user removes Petal from that list
+  with −, then adds it again with +.
 
 ## Changing Petal itself
 

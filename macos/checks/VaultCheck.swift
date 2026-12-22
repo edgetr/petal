@@ -566,7 +566,7 @@ struct VaultCheck {
         field.identifier = "quantity"
         expect(!UIMap.looksSecret(field), "a quantity field isn't")
         // One-time code fields, by their name, placeholder or autofill hint; other codes aren't.
-        for (name, hint) in [("Verification code", ""), ("Enter the code we sent to your phone", ""), ("Two-factor authentication", ""), ("", "one-time-code"), ("", "otp-input-1"), ("2FA", ""), ("Code", "totp")] {
+        for (name, hint) in [("Verification code", ""), ("Enter the code we sent to your phone", ""), ("Two-factor authentication", ""), ("", "one-time-code"), ("", "otp-input-1"), ("2FA", ""), ("Code", "totp"), ("", "totpmfa"), ("", "totpPin")] {
             var node = UINode(role: "AXTextField")
             node.label = name
             node.identifier = hint

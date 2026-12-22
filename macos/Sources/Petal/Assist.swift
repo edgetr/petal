@@ -631,8 +631,11 @@ final class Assist {
     /// AI is told so, in a line.
     static func askScreenRecording() -> String {
         let now = askOnce("screen") { Capture.askForPermission() }
-        return "Petal can't take pictures yet: it \(now ? "just asked" : "is waiting for") the person to allow Screen Recording (Settings › Privacy shows it too). Tell them in one line; ask again once it's allowed."
+        return "Petal can't take pictures yet: it \(now ? "just asked" : "is waiting for") the person to allow Screen Recording (Settings › Privacy shows it too). \(alreadyOn) Tell them in a line or two; ask again once it's allowed."
     }
+
+    /// What to tell a person whose permission is on in System Settings but doesn't count (`Windows.giveAgain`).
+    nonisolated static let alreadyOn = "If Petal is already on in System Settings, macOS gave that to an earlier version (2.1.5 or before): they remove Petal from the list with −, then add it again with +."
 
     /// The same for Accessibility, which reading and using apps need.
     @discardableResult
@@ -641,7 +644,7 @@ final class Assist {
         return accessibilityAsked
     }
 
-    nonisolated static let accessibilityAsked = "Petal can't read or use apps yet: it just asked the person to allow Accessibility (Settings › Privacy shows it too). Tell them in one line; ask again once it's allowed."
+    nonisolated static let accessibilityAsked = "Petal can't read or use apps yet: it just asked the person to allow Accessibility (Settings › Privacy shows it too). \(alreadyOn) Tell them in a line or two; ask again once it's allowed."
 
     nonisolated static let tooMuchClipboard = "The clipboard holds too much to check for saved secrets: Petal doesn't read it."
     nonisolated static let selectionInSecret = "The selection is in a field holding a secret (a password, key, card number or security code): Petal doesn't read it."
