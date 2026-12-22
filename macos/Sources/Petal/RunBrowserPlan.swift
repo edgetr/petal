@@ -181,7 +181,9 @@ enum RunBrowserRules {
             "--deny-permission-prompts", "--mute-audio",
             "--disable-session-crashed-bubble", "--hide-crash-restore-bubble", "--noerrdialogs", "--disable-breakpad",
             "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling",
-            "--disable-features=Translate,MediaRouter,AutofillServerCommunication,OptimizationHints",
+            // MacAppCodeSignClone: Chrome links a copy of its own app at each start, and macOS takes that for Petal
+            // changing other apps ("“Petal” was prevented from modifying apps on your Mac").
+            "--disable-features=Translate,MediaRouter,AutofillServerCommunication,OptimizationHints,MacAppCodeSignClone",
             // Its pages always have their accessibility tree, so a picture of the display is checked whole (Sensitive).
             "--force-renderer-accessibility",
         ]
