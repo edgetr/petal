@@ -173,7 +173,8 @@ html:not([data-theme]) .theme-toggle { display: none; }
 
 .dfoot { padding-block: 28px 40px; font-size: 15px; font-weight: 600; }
 .dfoot .dwrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 32px; }
-.dfoot nav { display: flex; gap: 22px; }
+.dfoot nav { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.dfoot .family { width: 100%; }
 .dfoot a { text-decoration: none; }
 .dfoot a:hover { text-decoration: underline; text-underline-offset: 3px; }
 

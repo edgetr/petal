@@ -612,8 +612,17 @@ figure {
   margin: auto;
 }
 .end {
+  flex-wrap: wrap;
+  gap: 4px 32px;
+  height: auto;
+  padding-block: 28px;
   font-size: 15px;
   font-weight: 530;
+}
+.end .family {
+  width: 100%;
+  flex-wrap: wrap;
+  row-gap: 0;
 }
 dialog {
   background: #19141a;
@@ -763,6 +772,9 @@ body:has(dialog[open]) {
     order: 3;
     width: 100%;
     justify-content: center;
+  }
+  .end .family {
+    row-gap: 0;
   }
   .outro:before {
     background-size: 155% 110%;
