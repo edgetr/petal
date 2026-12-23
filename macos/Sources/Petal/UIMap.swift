@@ -14,6 +14,7 @@ struct UINode: Equatable {
     var frame = CGRect.zero  // top-left origin, as Accessibility counts
     var enabled = true
     var focused = false
+    var selected = false     // a row, cell or tab that says it's the one selected
     var pressable = false    // a group, image or text that says it can be pressed
     var web = false          // inside a web page
     var order = 0            // reading order (depth first)
@@ -115,9 +116,21 @@ enum UIMap {
         }
     }
 
+    /// A control that holds a number and has nowhere to type it: `type` sets it.
+    static func takesNumber(_ node: UINode) -> Bool { ["AXSlider", "AXIncrementor", "AXStepper"].contains(node.role) }
+
+    /// A number as a person or a model writes it ("4", "0,5", "80%"); nil when it isn't one.
+    static func number(_ text: String) -> Double? {
+        var plain = tidy(text).trimmingCharacters(in: CharacterSet(charactersIn: "% "))
+        // "1,000" is a thousand; "0,5" a half.
+        let thousands = plain.range(of: #"^-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$"#, options: .regularExpression) != nil
+        plain = plain.replacingOccurrences(of: ",", with: thousands ? "" : ".")
+        return Double(plain).flatMap { $0.isFinite ? $0 : nil }
+    }
+
     /// What it holds, in a few words: never a password field's; a checkbox's as on or off.
     static func value(_ node: UINode) -> String? {
-        guard !isSecure(node), valueRoles.contains(node.role) else { return nil }
+        guard !isSecure(node), valueRoles.contains(node.role) || isToggle(role: node.role, subrole: node.subrole) else { return nil }
         let text = tidy(node.value)
         guard !text.isEmpty else { return nil }
         if ["AXCheckBox", "AXRadioButton"].contains(node.role) || node.subrole == "AXSwitch" || node.subrole == "AXToggle" {
@@ -205,6 +218,18 @@ enum UIMap {
         let words = [node.title, node.label, node.placeholder, node.help, node.identifier].joined(separator: " ").lowercased()
         return oneTimeWords.contains { words.contains($0) }
             || words.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { oneTimeShort.contains(String($0)) }
+    }
+
+    /// What the words beside a control say it is, as far as Petal's rules go, in Petal's own words and none of theirs.
+    static func sort(_ name: String, _ node: UINode) -> String {
+        var called = node
+        called.title = name
+        var out: [String] = []
+        if looksSecret(called) { out.append("secret") }
+        if looksOneTimeCode(called) { out.append("verification code") }
+        if mightCopy(called) { out.append("copy") }
+        if mightPaste(called) { out.append("paste") }
+        return out.joined(separator: ", ")
     }
 
     /// Why a one-time code isn't typed while signing in for the person is off (`aiSignIn`).
@@ -673,6 +698,8 @@ enum UIMap {
         var selectionKnown = true
         /// The control with the keyboard itself (an AXUIElement): two empty fields alike are still two fields.
         var focused: AnyObject?
+        /// `focus` without where it is and where its caret is: the same while a field only moves on the screen.
+        var held = ""
 
         static func == (a: Fingerprint, b: Fingerprint) -> Bool {
             a.title == b.title && a.focus == b.focus && a.selection == b.selection && a.selectionKnown == b.selectionKnown
@@ -722,7 +749,8 @@ enum UIMap {
         let focus = focusRole.isEmpty ? "" : "\(focusRole)/\(focusSubrole)#\(focusIdentifier)@\(place)[\(focusRange)]=" + value
         let rows = selection ?? Self.selection(selected.isEmpty ? [] : [Selected(count: selected.count, rows: selected)])
         return Fingerprint(title: tidy(title), focus: focus, selection: rows.text, selectionKnown: rows.known,
-                           focused: focusRole.isEmpty ? nil : focused)
+                           focused: focusRole.isEmpty ? nil : focused,
+                           held: focusRole.isEmpty ? "" : "\(focusRole)/\(focusSubrole)#\(focusIdentifier)=" + value)
     }
 
     /// Text as keystroke batches of up to 16 UTF-16 units, split only between whole characters: an emoji (a
@@ -1207,6 +1235,76 @@ enum UIMap {
         return nil
     }
 
+    // MARK: Changes that don't matter
+
+    /// An act about to go on a control of a window that changed since `petal_ui`, for telling a change that doesn't
+    /// matter to it (the window moved, a chat's count went up, lines above pushed the control down) from one that does.
+    struct Held {
+        var action: String
+        var role: String
+        /// It's surely the control the AI chose: the same element, saying the same, with a name, and either the only
+        /// one called that or in a row that still says what it said.
+        var sure: Bool
+        /// Its name says it deletes, trashes, closes or quits: never on a window that changed at all.
+        var destructive: Bool
+        /// What has the keyboard, then or now, is this very control.
+        var typedIn = false
+        /// type, going in at the cursor.
+        var inserts = false
+    }
+
+    /// Controls whose press only chooses or shows something, so what has the keyboard elsewhere doesn't matter to it.
+    static let choosing: Set<String> = ["AXRow", "AXTab", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXDisclosureTriangle"]
+
+    /// Whether the act can go ahead although its window isn't as it was: nothing it depends on changed. What's
+    /// selected must be the same, the title too but for a count or an "edited" mark, and what has the keyboard, unless the
+    /// act has nothing to do with it.
+    static func harmless(_ then: Fingerprint, _ now: Fingerprint, _ held: Held) -> Bool {
+        guard held.sure, !held.destructive, then.selectionKnown, now.selectionKnown, then.selection == now.selection,
+              sameTitle(window: then.title, now.title) else { return false }
+        if same(then.focused, now.focused), then.held == now.held {
+            // It only moved, or its caret did: that matters to what goes in at the cursor.
+            return !held.inserts || then.focus == now.focus
+        }
+        guard !held.typedIn else { return false }
+        switch held.action {
+        // Never focus or typing: the person may be the one in the other field, and their keys would land in this one.
+        case "scroll", "choose": return true
+        case "press": return choosing.contains(held.role)
+        default: return false
+        }
+    }
+
+    /// The same window title but for a count before it ("(3) Team chat") or a mark that it's edited.
+    static func sameTitle(window a: String, _ b: String) -> Bool {
+        func plain(_ title: String) -> String {
+            var text = Substring(title)
+            for mark in ["• ", "● ", "* "] where text.hasPrefix(mark) { text = text.dropFirst(mark.count) }
+            if text.first == "(", let end = text.firstIndex(of: ")"), text.index(after: end) < text.endIndex {
+                let inside = text[text.index(after: text.startIndex)..<end]
+                // A count, not a year: "(3)", "(99+)", "(1,204)".
+                if !inside.isEmpty, inside.count <= 6, inside.allSatisfy({ $0.isNumber || $0 == "+" || $0 == "." || $0 == "," }),
+                   inside.count != 4 || !inside.allSatisfy(\.isNumber) {
+                    text = text[text.index(after: end)...]
+                }
+            }
+            for mark in [" — Edited", " - Edited"] where text.hasSuffix(mark) { text = text.dropLast(mark.count) }
+            return tidy(String(text))
+        }
+        let x = plain(a), y = plain(b)
+        return a == b || (!x.isEmpty && x == y)
+    }
+
+    /// Any word of a control's name deletes, trashes, closes, quits or the like, in the languages Petal's people
+    /// use most.
+    static func destructive(name: String) -> Bool {
+        let folded = words(fold(name))
+        return folded.contains { destructiveWords.contains($0) || destructiveFolded.contains($0) }
+    }
+    private static let destructiveFolded: Set<String> = Set(["sil", "kaldır", "kapat", "çık", "boşalt", "löschen", "entfernen", "schließen", "beenden",
+                                                             "supprimer", "fermer", "quitter", "eliminar", "borrar", "cerrar", "elimina", "chiudi",
+                                                             "clear", "reset", "uninstall", "leave", "archive", "unsubscribe", "cancel"].map(fold))
+
     // MARK: Has the control changed?
 
     /// What a control means, as `petal_ui` saw it: what it is, what it says, and a switch's state. The same button may
@@ -1375,6 +1473,7 @@ enum UIMap {
         let thing = name.isEmpty ? "the \(kind)" : name
         switch action {
         case "press": return "Pressing \(thing)"
+        case "choose": return "Choosing in \(thing)"
         case "type": return "Typing in \(thing)"
         case "focus": return "Going to \(thing)"
         case "scroll": return "Scrolling \(thing)"

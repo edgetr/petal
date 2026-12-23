@@ -539,11 +539,10 @@ extension SettingsList {
                     }
                 }
             },
-            SettingsEntry("claudeAccess", "Access", words: "permissions full risky ask allow") { title in
+            SettingsEntry("claudeAccess", "Allow everything", words: "access permissions bypass full risky ask clicks downloads uploads") { title in
                 WithApp { app in
-                    ChoiceRow(title: title, help: "Full access never asks before a step.",
-                              options: [("auto", app.chatProvider == .codex ? "Safe steps only" : "Ask before risky steps"), ("full", "Full access")],
-                              selection: Binding(get: { app.config.string("claudeAccess") }, set: { app.config.set("claudeAccess", $0) }), menu: true)
+                    SwitchRow(title: title, help: "Petal AI never asks before a step. Paying and your vault still ask.",
+                              isOn: Binding(get: { app.config.string("claudeAccess") == "full" }, set: { app.config.set("claudeAccess", $0 ? "full" : "auto") }))
                 }
             },
         ]),
@@ -799,8 +798,8 @@ struct Permissions: View {
 
     var body: some View {
         let _ = BodyCount.hit("PermissionsSettings")
-        PermissionRow(symbol: "accessibility", title: "Accessibility",
-                      help: trusted ? "Windows, badges, notes on windows, using your apps" : "For your windows, badges and apps. " + Windows.giveAgain) {
+        PermissionRow(symbol: "accessibility", title: Windows.list,
+                      help: trusted ? "Windows, badges, notes on windows, using your apps" : "For your windows, badges and apps. " + Windows.howToAllow) {
             if trusted { Allowed() } else { AccentButton(title: "Allow…") { Windows.askForPermission() } }
         }
         .onReceive(timer) { _ in check() }
@@ -999,7 +998,7 @@ struct DoctorRows: View {
     private var permissionFindings: [Doctor.Finding] {
         guard !findings.isEmpty else { return [] }
         return [Doctor.Finding(level: Windows.trusted ? "ok" : "warn", area: "permissions",
-                               text: Windows.trusted ? "Petal can see your windows." : "Petal can't see your windows yet: allow it under Privacy. " + Windows.giveAgain),
+                               text: Windows.trusted ? "Petal can see your windows." : "Petal can't see your windows yet: allow it under Privacy. " + Windows.howToAllow),
                 Doctor.Finding(level: Capture.allowed ? "ok" : "warn", area: "permissions",
                                text: Capture.allowed ? "Window previews are allowed." : "Window previews need Screen Recording (optional).")]
     }

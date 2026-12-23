@@ -85,6 +85,7 @@ struct BackgroundCheck {
         expect(plan("press") == .press, "a button is pressed through Accessibility")
         expect(plan("press", front: true, main: false) == .press, "pressing works even in the app the person uses")
         expect(plan("press", clipboard: true) == .needs(.clipboard), "a Copy button needs the window: it uses the person's clipboard")
+        expect(plan("choose") == .choose && plan("choose", front: true) == .choose, "a pop-up's item is chosen through Accessibility, wherever the person is")
         expect(plan("scroll", front: true) == .scroll, "scrolling never needs the window")
         expect(plan("focus") == .focus, "focus inside a background app")
         expect(plan("focus", front: true) == .needs(.focus), "never moves the cursor in the app the person uses")

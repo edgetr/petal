@@ -436,7 +436,7 @@ extension Viewers {
         let writing = "\(comments.count) note\(comments.count == 1 ? "" : "s") into \(pdf.lastPathComponent) as comments"
         app.assist.ask("pdfComments", "Write \(writing)?", wants: "write \(writing)",
                        detail: "Petal keeps the PDF as it is now beside it, named “… (before notes)”.",
-                       always: true, owner: caller) { allowed in
+                       always: true, everything: true, owner: caller) { allowed in
             guard allowed else { return fail("The person said Don't: nothing was written.") }
             write()
         }

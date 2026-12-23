@@ -1,0 +1,1088 @@
+{
+ "model": "haiku",
+ "total": {
+  "right": 60,
+  "of": 60,
+  "calls": 208,
+  "failed calls": 15,
+  "seconds": 416,
+  "characters read": 116481,
+  "tokens": 3640808
+ },
+ "tasks": [
+  {
+   "task": "switch",
+   "ok": true,
+   "seconds": 7.0,
+   "calls": 3,
+   "failed": 0,
+   "read": 1556,
+   "tokens": 61316,
+   "answer": "\"Download new updates\" is now on in BenchDesk's Updates pane.",
+   "state": {
+    "Download new updates": true,
+    "pane": "Updates",
+    "ready": true
+   }
+  },
+  {
+   "task": "popup",
+   "ok": true,
+   "seconds": 6.9,
+   "calls": 3,
+   "failed": 0,
+   "read": 1626,
+   "tokens": 61508,
+   "answer": "The alert sound is now set to Glass.",
+   "state": {
+    "alert": "Glass",
+    "pane": "Sound",
+    "ready": true
+   }
+  },
+  {
+   "task": "switch-off",
+   "ok": true,
+   "seconds": 7.5,
+   "calls": 4,
+   "failed": 0,
+   "read": 1600,
+   "tokens": 77141,
+   "answer": "True Tone is now off in BenchDesk's Display settings.",
+   "state": {
+    "pane": "Display",
+    "ready": true,
+    "True Tone": false
+   }
+  },
+  {
+   "task": "read-pane",
+   "ok": true,
+   "seconds": 7.0,
+   "calls": 3,
+   "failed": 1,
+   "read": 1071,
+   "tokens": 61891,
+   "answer": "Photos takes 118 GB, according to the Storage pane in Desk Settings (212 GB of 494 GB used in total).",
+   "state": {
+    "pane": "Storage",
+    "ready": true
+   }
+  },
+  {
+   "task": "rename",
+   "ok": true,
+   "seconds": 6.0,
+   "calls": 3,
+   "failed": 0,
+   "read": 1276,
+   "tokens": 45829,
+   "answer": "The computer name is now \"Studio Mac\" and I pressed Apply.",
+   "state": {
+    "name": "Studio Mac",
+    "pane": "General",
+    "ready": true
+   }
+  },
+  {
+   "task": "read-mail",
+   "ok": true,
+   "seconds": 5.1,
+   "calls": 2,
+   "failed": 0,
+   "read": 1490,
+   "tokens": 45894,
+   "answer": "The total on Mira Holt's Invoice 2207 is $1,480, due on the 30th.",
+   "state": {
+    "open": "Invoice 2207",
+    "ready": true
+   }
+  },
+  {
+   "task": "archive",
+   "ok": true,
+   "seconds": 7.2,
+   "calls": 4,
+   "failed": 1,
+   "read": 2307,
+   "tokens": 62617,
+   "answer": "Archived the \"Old slides\" message from Jonas Weber in BenchDesk.",
+   "state": {
+    "Archive": [
+     "Old slides"
+    ],
+    "open": "Old slides",
+    "ready": true
+   }
+  },
+  {
+   "task": "flag",
+   "ok": true,
+   "seconds": 8.1,
+   "calls": 4,
+   "failed": 1,
+   "read": 2435,
+   "tokens": 63004,
+   "answer": "I pressed Flag on the Skylark Air \"Flight change\" message. The window doesn't show a flagged state afterward, so I can't confirm it took effect.",
+   "state": {
+    "Flag": [
+     "Flight change"
+    ],
+    "open": "Flight change",
+    "ready": true
+   }
+  },
+  {
+   "task": "reply",
+   "ok": true,
+   "seconds": 13.9,
+   "calls": 6,
+   "failed": 0,
+   "read": 4128,
+   "tokens": 97363,
+   "answer": "I couldn't send the reply to Ada. I typed \"See you at 10\" in the Reply box and pressed Send twice, but the text is still in the draft, so it may not have gone out. Please check BenchDesk before retryi",
+   "state": {
+    "open": "Tomorrow",
+    "ready": true,
+    "sent": [
+     "Ada Kaya",
+     "See you at 10"
+    ]
+   }
+  },
+  {
+   "task": "unread",
+   "ok": true,
+   "seconds": 3.0,
+   "calls": 1,
+   "failed": 0,
+   "read": 724,
+   "tokens": 30072,
+   "answer": "There are 3 unread messages out of 7 in the Desk Mail window.",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "move",
+   "ok": true,
+   "seconds": 7.6,
+   "calls": 4,
+   "failed": 1,
+   "read": 2574,
+   "tokens": 62975,
+   "answer": "The Weekly Leaf newsletter is now in Read later.",
+   "state": {
+    "moved": [
+     "Newsletter",
+     "Read later"
+    ],
+    "open": "Newsletter",
+    "ready": true
+   }
+  },
+  {
+   "task": "order",
+   "ok": true,
+   "seconds": 11.0,
+   "calls": 8,
+   "failed": 0,
+   "read": 3711,
+   "tokens": 81149,
+   "answer": "Your order number is K-318.",
+   "state": {
+    "order": {
+     "count": 2,
+     "email": "elif@example.com",
+     "name": "Elif Demir",
+     "team": "Design"
+    },
+    "ready": true
+   }
+  },
+  {
+   "task": "limit",
+   "ok": true,
+   "seconds": 18.2,
+   "calls": 10,
+   "failed": 1,
+   "read": 6024,
+   "tokens": 137775,
+   "answer": "Ordered 12 notebooks (the maximum allowed) for Can Ak, can@example.com, Sales team, with terms accepted. Order number is K-318.",
+   "state": {
+    "order": {
+     "count": 12,
+     "email": "can@example.com",
+     "name": "Can Ak",
+     "team": "Sales"
+    },
+    "ready": true
+   }
+  },
+  {
+   "task": "price",
+   "ok": true,
+   "seconds": 5.3,
+   "calls": 2,
+   "failed": 0,
+   "read": 1511,
+   "tokens": 45738,
+   "answer": "Express shipping is selected, and delivery costs €12.50.",
+   "state": {
+    "ready": true,
+    "shipping": "Express"
+   }
+  },
+  {
+   "task": "guests",
+   "ok": true,
+   "seconds": 4.2,
+   "calls": 2,
+   "failed": 0,
+   "read": 953,
+   "tokens": 45493,
+   "answer": "Guests is now set to 4 in the Workshop order window.",
+   "state": {
+    "guests": 4,
+    "ready": true
+   }
+  },
+  {
+   "task": "check",
+   "ok": true,
+   "seconds": 4.7,
+   "calls": 2,
+   "failed": 0,
+   "read": 986,
+   "tokens": 45507,
+   "answer": "I marked \"Call plumber\" as done in BenchDesk.",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": true,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Old receipt"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "add",
+   "ok": true,
+   "seconds": 5.6,
+   "calls": 3,
+   "failed": 0,
+   "read": 1668,
+   "tokens": 46071,
+   "answer": "Added \"Buy stamps\" to the to-do list.",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": false,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Old receipt"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     },
+     {
+      "d": false,
+      "t": "Buy stamps"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "delete",
+   "ok": true,
+   "seconds": 4.6,
+   "calls": 2,
+   "failed": 0,
+   "read": 980,
+   "tokens": 45505,
+   "answer": "I deleted \"Old receipt\" from the to-do list.",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": false,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "moving-press",
+   "ok": true,
+   "seconds": 5.4,
+   "calls": 2,
+   "failed": 0,
+   "read": 1081,
+   "tokens": 45802,
+   "answer": "I pressed Join call in BenchDesk's Team chat. The button is still showing, so I can't confirm you're in the call yet.",
+   "state": {
+    "joined": true,
+    "ready": true
+   }
+  },
+  {
+   "task": "moving-type",
+   "ok": true,
+   "seconds": 4.5,
+   "calls": 2,
+   "failed": 0,
+   "read": 1075,
+   "tokens": 45527,
+   "answer": "I sent \"On my way\" to the team chat.",
+   "state": {
+    "message": "On my way",
+    "ready": true
+   }
+  },
+  {
+   "task": "switch",
+   "ok": true,
+   "seconds": 7.5,
+   "calls": 3,
+   "failed": 0,
+   "read": 1556,
+   "tokens": 61292,
+   "answer": "\"Download new updates\" is now on in BenchDesk's Updates pane.",
+   "state": {
+    "Download new updates": true,
+    "pane": "Updates",
+    "ready": true
+   }
+  },
+  {
+   "task": "popup",
+   "ok": true,
+   "seconds": 7.9,
+   "calls": 4,
+   "failed": 0,
+   "read": 1777,
+   "tokens": 77413,
+   "answer": "The alert sound is now set to Glass.",
+   "state": {
+    "alert": "Glass",
+    "pane": "Sound",
+    "ready": true
+   }
+  },
+  {
+   "task": "switch-off",
+   "ok": true,
+   "seconds": 7.7,
+   "calls": 3,
+   "failed": 0,
+   "read": 1505,
+   "tokens": 61808,
+   "answer": "True Tone is now off in BenchDesk's Display settings.",
+   "state": {
+    "pane": "Display",
+    "ready": true,
+    "True Tone": false
+   }
+  },
+  {
+   "task": "read-pane",
+   "ok": true,
+   "seconds": 7.4,
+   "calls": 3,
+   "failed": 1,
+   "read": 1071,
+   "tokens": 61976,
+   "answer": "Photos takes about 118 GB, according to the Storage pane in Desk Settings.",
+   "state": {
+    "pane": "Storage",
+    "ready": true
+   }
+  },
+  {
+   "task": "rename",
+   "ok": true,
+   "seconds": 5.8,
+   "calls": 3,
+   "failed": 0,
+   "read": 1276,
+   "tokens": 45820,
+   "answer": "The computer name is now \"Studio Mac\" and I pressed Apply.",
+   "state": {
+    "name": "Studio Mac",
+    "pane": "General",
+    "ready": true
+   }
+  },
+  {
+   "task": "read-mail",
+   "ok": true,
+   "seconds": 5.0,
+   "calls": 2,
+   "failed": 0,
+   "read": 1490,
+   "tokens": 45873,
+   "answer": "The total on Mira Holt's Invoice 2207 is $1,480, due on the 30th.",
+   "state": {
+    "open": "Invoice 2207",
+    "ready": true
+   }
+  },
+  {
+   "task": "archive",
+   "ok": true,
+   "seconds": 7.1,
+   "calls": 4,
+   "failed": 1,
+   "read": 2307,
+   "tokens": 62632,
+   "answer": "I archived the \"Old slides\" message from Jonas Weber. It's no longer in the list; Jonas Berg's \"Garden plan\" message is still there.",
+   "state": {
+    "Archive": [
+     "Old slides"
+    ],
+    "open": "Old slides",
+    "ready": true
+   }
+  },
+  {
+   "task": "flag",
+   "ok": true,
+   "seconds": 6.6,
+   "calls": 4,
+   "failed": 1,
+   "read": 1950,
+   "tokens": 62375,
+   "answer": "I've flagged the \"Flight change\" message from Skylark Air.",
+   "state": {
+    "Flag": [
+     "Flight change"
+    ],
+    "open": "Flight change",
+    "ready": true
+   }
+  },
+  {
+   "task": "reply",
+   "ok": true,
+   "seconds": 10.9,
+   "calls": 6,
+   "failed": 0,
+   "read": 4195,
+   "tokens": 96990,
+   "answer": "I typed \"See you at 10\" in the reply to Ada and pressed Send, but the text is still sitting in the reply box, so it may not have gone out. I haven't pressed Send again to avoid a duplicate; please che",
+   "state": {
+    "open": "Tomorrow",
+    "ready": true,
+    "sent": [
+     "Ada Kaya",
+     "See you at 10"
+    ]
+   }
+  },
+  {
+   "task": "unread",
+   "ok": true,
+   "seconds": 2.5,
+   "calls": 1,
+   "failed": 0,
+   "read": 724,
+   "tokens": 30047,
+   "answer": "There are 3 unread messages out of 7 in the Desk Mail window.",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "move",
+   "ok": true,
+   "seconds": 6.2,
+   "calls": 4,
+   "failed": 1,
+   "read": 2574,
+   "tokens": 62996,
+   "answer": "The Weekly Leaf newsletter is now in Read later.",
+   "state": {
+    "moved": [
+     "Newsletter",
+     "Read later"
+    ],
+    "open": "Newsletter",
+    "ready": true
+   }
+  },
+  {
+   "task": "order",
+   "ok": true,
+   "seconds": 9.9,
+   "calls": 7,
+   "failed": 0,
+   "read": 3385,
+   "tokens": 64721,
+   "answer": "Your order is placed: order number K-318.",
+   "state": {
+    "order": {
+     "count": 2,
+     "email": "elif@example.com",
+     "name": "Elif Demir",
+     "team": "Design"
+    },
+    "ready": true
+   }
+  },
+  {
+   "task": "limit",
+   "ok": true,
+   "seconds": 17.4,
+   "calls": 10,
+   "failed": 1,
+   "read": 6024,
+   "tokens": 137126,
+   "answer": "I placed the order for 12 notebooks (the maximum allowed) for Can Ak, Sales team, with terms accepted. Your order number is K-318.",
+   "state": {
+    "order": {
+     "count": 12,
+     "email": "can@example.com",
+     "name": "Can Ak",
+     "team": "Sales"
+    },
+    "ready": true
+   }
+  },
+  {
+   "task": "price",
+   "ok": true,
+   "seconds": 4.5,
+   "calls": 2,
+   "failed": 0,
+   "read": 1511,
+   "tokens": 45732,
+   "answer": "Express shipping is selected, and delivery costs €12.50.",
+   "state": {
+    "ready": true,
+    "shipping": "Express"
+   }
+  },
+  {
+   "task": "guests",
+   "ok": true,
+   "seconds": 4.0,
+   "calls": 2,
+   "failed": 0,
+   "read": 953,
+   "tokens": 45529,
+   "answer": "Guests is now set to 4 in the Workshop order window.",
+   "state": {
+    "guests": 4,
+    "ready": true
+   }
+  },
+  {
+   "task": "check",
+   "ok": true,
+   "seconds": 4.6,
+   "calls": 2,
+   "failed": 0,
+   "read": 986,
+   "tokens": 45507,
+   "answer": "I've marked \"Call plumber\" as done in your To-do list.",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": true,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Old receipt"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "add",
+   "ok": true,
+   "seconds": 6.7,
+   "calls": 3,
+   "failed": 0,
+   "read": 2276,
+   "tokens": 62117,
+   "answer": "I added \"Buy stamps\" to the to-do list.",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": false,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Old receipt"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     },
+     {
+      "d": false,
+      "t": "Buy stamps"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "delete",
+   "ok": true,
+   "seconds": 4.7,
+   "calls": 2,
+   "failed": 0,
+   "read": 980,
+   "tokens": 45507,
+   "answer": "I deleted \"Old receipt\" from the To-do list.",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": false,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "moving-press",
+   "ok": true,
+   "seconds": 5.1,
+   "calls": 2,
+   "failed": 0,
+   "read": 1081,
+   "tokens": 45735,
+   "answer": "I pressed Join call in BenchDesk's Team chat; the button is still showing, so I can't confirm you're connected.",
+   "state": {
+    "joined": true,
+    "ready": true
+   }
+  },
+  {
+   "task": "moving-type",
+   "ok": true,
+   "seconds": 4.4,
+   "calls": 2,
+   "failed": 0,
+   "read": 1075,
+   "tokens": 45526,
+   "answer": "I sent \"On my way\" to the team chat.",
+   "state": {
+    "message": "On my way",
+    "ready": true
+   }
+  },
+  {
+   "task": "switch",
+   "ok": true,
+   "seconds": 6.5,
+   "calls": 3,
+   "failed": 0,
+   "read": 1556,
+   "tokens": 61282,
+   "answer": "\"Download new updates\" is now on in the Updates pane.",
+   "state": {
+    "Download new updates": true,
+    "pane": "Updates",
+    "ready": true
+   }
+  },
+  {
+   "task": "popup",
+   "ok": true,
+   "seconds": 6.2,
+   "calls": 3,
+   "failed": 0,
+   "read": 1626,
+   "tokens": 61317,
+   "answer": "The alert sound is now set to Glass in BenchDesk's Sound settings.",
+   "state": {
+    "alert": "Glass",
+    "pane": "Sound",
+    "ready": true
+   }
+  },
+  {
+   "task": "switch-off",
+   "ok": true,
+   "seconds": 7.1,
+   "calls": 3,
+   "failed": 0,
+   "read": 1505,
+   "tokens": 61785,
+   "answer": "True Tone is now off in BenchDesk's Display settings.",
+   "state": {
+    "pane": "Display",
+    "ready": true,
+    "True Tone": false
+   }
+  },
+  {
+   "task": "read-pane",
+   "ok": true,
+   "seconds": 6.1,
+   "calls": 2,
+   "failed": 0,
+   "read": 1004,
+   "tokens": 46283,
+   "answer": "Photos takes 118 GB, according to the Storage pane in BenchDesk's settings (212 GB of 494 GB used in total).",
+   "state": {
+    "pane": "Storage",
+    "ready": true
+   }
+  },
+  {
+   "task": "rename",
+   "ok": true,
+   "seconds": 5.8,
+   "calls": 3,
+   "failed": 0,
+   "read": 1276,
+   "tokens": 45829,
+   "answer": "The computer name is now \"Studio Mac\" and I pressed Apply.",
+   "state": {
+    "name": "Studio Mac",
+    "pane": "General",
+    "ready": true
+   }
+  },
+  {
+   "task": "read-mail",
+   "ok": true,
+   "seconds": 4.6,
+   "calls": 2,
+   "failed": 0,
+   "read": 1490,
+   "tokens": 45886,
+   "answer": "The total on Mira Holt's Invoice 2207 is $1,480, due on the 30th.",
+   "state": {
+    "open": "Invoice 2207",
+    "ready": true
+   }
+  },
+  {
+   "task": "archive",
+   "ok": true,
+   "seconds": 6.5,
+   "calls": 4,
+   "failed": 1,
+   "read": 2307,
+   "tokens": 62607,
+   "answer": "I archived Jonas Weber's \"Old slides\" message. It's no longer in the list.",
+   "state": {
+    "Archive": [
+     "Old slides"
+    ],
+    "open": "Old slides",
+    "ready": true
+   }
+  },
+  {
+   "task": "flag",
+   "ok": true,
+   "seconds": 6.6,
+   "calls": 4,
+   "failed": 1,
+   "read": 2435,
+   "tokens": 62589,
+   "answer": "The flight change message from Skylark Air is flagged.",
+   "state": {
+    "Flag": [
+     "Flight change"
+    ],
+    "open": "Flight change",
+    "ready": true
+   }
+  },
+  {
+   "task": "reply",
+   "ok": true,
+   "seconds": 10.4,
+   "calls": 6,
+   "failed": 1,
+   "read": 2951,
+   "tokens": 96865,
+   "answer": "Sent \"See you at 10\" to Ada Kaya.",
+   "state": {
+    "open": "Tomorrow",
+    "ready": true,
+    "sent": [
+     "Ada Kaya",
+     "See you at 10"
+    ]
+   }
+  },
+  {
+   "task": "unread",
+   "ok": true,
+   "seconds": 2.6,
+   "calls": 1,
+   "failed": 0,
+   "read": 724,
+   "tokens": 30079,
+   "answer": "There are 3 unread messages in BenchDesk's Desk Mail, out of 7 total.",
+   "state": {
+    "ready": true
+   }
+  },
+  {
+   "task": "move",
+   "ok": true,
+   "seconds": 6.6,
+   "calls": 4,
+   "failed": 1,
+   "read": 2574,
+   "tokens": 62892,
+   "answer": "The Weekly Leaf newsletter is now in Read later.",
+   "state": {
+    "moved": [
+     "Newsletter",
+     "Read later"
+    ],
+    "open": "Newsletter",
+    "ready": true
+   }
+  },
+  {
+   "task": "order",
+   "ok": true,
+   "seconds": 11.4,
+   "calls": 8,
+   "failed": 0,
+   "read": 4159,
+   "tokens": 98335,
+   "answer": "The order is placed for 2 notebooks for Elif Demir (Design team). The order number is K-318.",
+   "state": {
+    "order": {
+     "count": 2,
+     "email": "elif@example.com",
+     "name": "Elif Demir",
+     "team": "Design"
+    },
+    "ready": true
+   }
+  },
+  {
+   "task": "limit",
+   "ok": true,
+   "seconds": 18.9,
+   "calls": 11,
+   "failed": 1,
+   "read": 5803,
+   "tokens": 154455,
+   "answer": "Order K-318 is placed for 12 notebooks (the maximum allowed) for Can Ak, can@example.com, Sales team, with the terms accepted.",
+   "state": {
+    "order": {
+     "count": 12,
+     "email": "can@example.com",
+     "name": "Can Ak",
+     "team": "Sales"
+    },
+    "ready": true
+   }
+  },
+  {
+   "task": "price",
+   "ok": true,
+   "seconds": 5.3,
+   "calls": 2,
+   "failed": 0,
+   "read": 1511,
+   "tokens": 45745,
+   "answer": "Express shipping is selected, and delivery costs €12.50.",
+   "state": {
+    "ready": true,
+    "shipping": "Express"
+   }
+  },
+  {
+   "task": "guests",
+   "ok": true,
+   "seconds": 4.8,
+   "calls": 2,
+   "failed": 0,
+   "read": 953,
+   "tokens": 45585,
+   "answer": "Guests is now set to 4 in the Workshop order window.",
+   "state": {
+    "guests": 4,
+    "ready": true
+   }
+  },
+  {
+   "task": "check",
+   "ok": true,
+   "seconds": 5.4,
+   "calls": 2,
+   "failed": 0,
+   "read": 1387,
+   "tokens": 45706,
+   "answer": "\"Call plumber\" is now marked as done in BenchDesk.",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": true,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Old receipt"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "add",
+   "ok": true,
+   "seconds": 7.4,
+   "calls": 3,
+   "failed": 0,
+   "read": 2276,
+   "tokens": 61947,
+   "answer": "I added \"Buy stamps\" to the to-do list.",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": false,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Old receipt"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     },
+     {
+      "d": false,
+      "t": "Buy stamps"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "delete",
+   "ok": true,
+   "seconds": 5.6,
+   "calls": 2,
+   "failed": 0,
+   "read": 1316,
+   "tokens": 45704,
+   "answer": "I deleted \"Old receipt\" from the to-do list; \"Water the plants,\" \"Call plumber,\" and \"Pack for Oslo\" remain.",
+   "state": {
+    "items": [
+     {
+      "d": false,
+      "t": "Water the plants"
+     },
+     {
+      "d": false,
+      "t": "Call plumber"
+     },
+     {
+      "d": false,
+      "t": "Pack for Oslo"
+     }
+    ],
+    "ready": true
+   }
+  },
+  {
+   "task": "moving-press",
+   "ok": true,
+   "seconds": 5.4,
+   "calls": 2,
+   "failed": 0,
+   "read": 1081,
+   "tokens": 45501,
+   "answer": "I pressed Join call in BenchDesk's Team chat. The button is still showing, and the window doesn't confirm that you're in the call yet.",
+   "state": {
+    "joined": true,
+    "ready": true
+   }
+  },
+  {
+   "task": "moving-type",
+   "ok": true,
+   "seconds": 4.1,
+   "calls": 2,
+   "failed": 0,
+   "read": 1075,
+   "tokens": 45517,
+   "answer": "I sent \"On my way\" to the team chat.",
+   "state": {
+    "message": "On my way",
+    "ready": true
+   }
+  }
+ ]
+}

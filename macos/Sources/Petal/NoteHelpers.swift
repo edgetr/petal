@@ -2173,7 +2173,7 @@ final class NoteHelpers {
 
     // MARK: Cards and stamps on the note
 
-    /// An automatic approval (an Always given earlier, or Full access) for `owner`: when it's a note's helper, the
+    /// An automatic approval (an Always given earlier, or Allow everything) for `owner`: when it's a note's helper, the
     /// grant is registered on its run's token before it goes ahead (taking the Always back cancels every run using
     /// it); a helper with no run going on is refused. Anything else is allowed as before.
     func authorized(_ owner: String?, _ grant: String) -> Bool {

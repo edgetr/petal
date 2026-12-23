@@ -294,7 +294,7 @@ final class Routines {
     ///
     /// One that opens something or runs a Shortcut, new there or changed (or turned on) there, isn't taken on: it's
     /// kept off, in the file too, until the person says yes on Petal AI's card (kind `routine`, asked every time:
-    /// whoever edited the file, neither Full access nor an Always given to Petal AI says yes for them), as when
+    /// whoever edited the file, neither Allow everything nor an Always given to Petal AI says yes for them), as when
     /// Petal AI saves one (RoutineRules.savingAsks).
     ///
     /// `ours`: what Petal itself had when it wrote the file (a save that found the file changed meanwhile): a routine
@@ -1276,7 +1276,7 @@ final class Routines {
     /// A routine that opens something or runs a Shortcut goes on doing it by itself, so the person is asked before
     /// Petal AI saves, changes or runs one: Petal AI's card (kind `routine`, which Always covers), showing what the
     /// routine does. `owner`: the chat or AI session asking. The check answers through `answering`, else never asks.
-    /// `always`: asked every time, whatever Full access or an Always says (a routine written into the file by hand).
+    /// `always`: asked every time, whatever Allow everything or an Always says (a routine written into the file by hand).
     private func allow(_ title: String, _ detail: String, owner: String?, always: Bool = false, done: @escaping (Bool) -> Void) {
         if let answering { return done(answering(Self.card, title, detail)) }
         guard !standalone else { return done(true) }

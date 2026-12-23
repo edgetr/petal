@@ -2397,7 +2397,7 @@ extension NoteHelp {
     }
 
     /// The authorization an automatic approval stands for (registered on the asking run's token before it goes on):
-    /// an Always given earlier, or Full access; nil when the person must be asked. Full access and Always cover Petal
+    /// an Always given earlier, or Allow everything; nil when the person must be asked. Allow everything and Always cover Petal
     /// AI and the person's own Claude Code and Codex; any other caller is asked every time, whatever they say.
     static func autoGrant(kind: String, fullAccess: Bool, allowed: [String], asker: Asker) -> String? {
         guard asker != .outside else { return nil }

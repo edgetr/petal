@@ -398,6 +398,8 @@ enum Background {
     enum Step: Equatable {
         /// AXPress, AXPick, AXConfirm or AXOpen, or selecting a row, cell or tab.
         case press
+        /// An item of a pop-up menu, opened and closed through Accessibility.
+        case choose
         /// AXScrollToVisible, or the scroll bar's value.
         case scroll
         /// The control takes its app's keyboard focus, inside that app only.
@@ -429,6 +431,7 @@ enum Background {
         switch target.action {
         case "fill": return .needs(.vault)
         case "press": return target.clipboard ? .needs(.clipboard) : .press
+        case "choose": return .choose
         case "scroll": return .scroll
         case "focus": return keysGo ? .focus : .needs(.focus)
         case "type":

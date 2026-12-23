@@ -58,7 +58,8 @@ curl -fsSL https://petal.codes/install.sh | bash
 ```
 
 Petal asks for Accessibility (to see your windows, and to use apps when you ask it to) and Screen
-Recording (for window previews).
+Recording (for window previews). On macOS 27.3 or later, Accessibility for Petal is under System & App
+Protection Override in Privacy & Security: add Petal with +, then choose Override System Protections.
 
 **Updates are automatic:** Petal checks [GitHub Releases](https://github.com/edgetr/petal/releases)
 now and then. The mark in the menu bar turns blue when a new version is ready, and Petal restarts

@@ -118,7 +118,7 @@ enum Provider: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The folder Codex works in for a chat without Full access or a folder of its own: in the temporary folder,
+    /// The folder Codex works in for a chat without Allow everything or a folder of its own: in the temporary folder,
     /// which its sandbox may write anyway, made when it's needed.
     static var scratch: String {
         let folder = (NSTemporaryDirectory() as NSString).appendingPathComponent("Petal chat")

@@ -232,7 +232,7 @@ final class Config {
     /// Both files as they are on disk. One that's there but doesn't read as JSON (an editor halfway through writing
     /// it, a typo) keeps what was read before until it does: the dock never loses its apps to a file being edited.
     /// What Petal AI may do grows only in Petal itself (`ConfigRules.taken`): a change in the file that would turn
-    /// on Full access or using apps, allow more without asking, take an app off the private list or point Petal at
+    /// on Allow everything or using apps, allow more without asking, take an app off the private list or point Petal at
     /// another program for its AI isn't taken, and the file is written to say what Petal goes by again. One that
     /// narrows any of them is taken. At launch the file is weighed the same way against what Petal last went by,
     /// kept in the Keychain (`ConfigRules.first`), so a change written while Petal wasn't running isn't taken either.
@@ -253,7 +253,7 @@ final class Config {
         if parsed != nil || !exists { loaded = true }
         // While the Keychain hasn't given what the person last set, Petal goes by the defaults in memory only: neither
         // the Keychain record nor settings.json is written over with them (a locked or busy Keychain at launch would
-        // otherwise erase Full access and the rest for good). A change made in Petal itself ends this (`update`).
+        // otherwise erase Allow everything and the rest for good). A change made in Petal itself ends this (`update`).
         if loaded, !ownUnreadable { keep() }
         guard !refused.isEmpty, !ownUnreadable else { return }
         // Once for the file as it is now: one that can't be written is left, and Petal goes by what it has.

@@ -65,7 +65,7 @@ struct WelcomeView: View {
                         Toggle("", isOn: $bringDock).toggleStyle(.switch).labelsHidden().controlSize(.small)
                     }
                     ProviderList(welcome: true)
-                    WelcomeRow(title: "Let Petal see your windows") {
+                    WelcomeRow(title: "Let Petal see your windows", help: Windows.overrides && !trusted ? Windows.howToAdd : nil) {
                         Image(systemName: "macwindow.on.rectangle")
                     } trailing: {
                         if trusted {
@@ -257,6 +257,8 @@ struct PartMark: View {
 /// One line of the welcome: a small mark, what it is, and its one control at the end.
 struct WelcomeRow<Mark: View, Trailing: View>: View {
     let title: String
+    /// A small line under the title, only for what its button can't say.
+    var help: String?
     @ViewBuilder var mark: Mark
     @ViewBuilder var trailing: Trailing
 
@@ -264,7 +266,10 @@ struct WelcomeRow<Mark: View, Trailing: View>: View {
         HStack(spacing: 12) {
             mark.font(.system(size: TextSize.heading)).foregroundStyle(.secondary)
                 .frame(width: WelcomeLook.mark, height: WelcomeLook.mark)
-            Text(title).font(.system(size: TextSize.body, weight: .medium))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: TextSize.body, weight: .medium))
+                if let help { Text(help).font(.system(size: TextSize.small)).foregroundStyle(.secondary).lineLimit(1) }
+            }
             Spacer(minLength: 12)
             trailing
         }

@@ -51,6 +51,8 @@ enum PetalProcess {
         /// `Petal --browser-check`: a run's own browser driven for real, headless, on pages of a local server it
         /// starts (BrowserCheck.swift). `--live <folder>`: with a real hidden display and a real installed browser: it
         /// changes the screens for a few seconds, so only ever run on purpose, by a person.
+        /// `Petal --bench-apps <folder> <pid>`: petal_ui and petal_act for macos/bench/apps.py.
+        case benchApps(folder: String, pid: Int32)
         case browserCheck(live: String?)
         /// `Petal --look-check <bundle id>`: what petal_look's text would answer for that app's front window, read
         /// only (LookCheck.swift): it never activates, clicks or types.
@@ -71,7 +73,8 @@ enum PetalProcess {
         "--bench-windows": "Petal --bench-windows [--runs <n>] [--only <window>] [--json <file>] [--png <folder>]",
         "--bench-settings": "Petal --bench-settings [--runs <n>] [--only <window>] [--json <file>] [--png <folder>]",
         "--bench-notes": "Petal --bench-notes [--json <file>]",
-        "--bench": "Petal --bench | --bench-dock [folder] | --bench-settings | --bench-windows | --bench-windows-child [settings] | --bench-windows-idle <window> | --bench-notes",
+        "--bench-apps": "Petal --bench-apps <folder> <pid>",
+        "--bench": "Petal --bench | --bench-dock [folder] | --bench-settings | --bench-windows | --bench-windows-child [settings] | --bench-windows-idle <window> | --bench-notes | --bench-apps <folder> <pid>",
     ]
 
     static func parse(_ arguments: [String]) -> Launch {
@@ -88,7 +91,7 @@ enum PetalProcess {
         }
         func usage(_ flag: String) -> Launch { .usage("usage: " + (usages[flag] ?? usages["--bench"]!)) }
         if words.contains("--restore-dock") { return .restoreDock }
-        let known: Set<String> = ["--bench", "--bench-dock", "--bench-settings", "--bench-windows", "--bench-windows-child", "--bench-windows-idle", "--bench-notes"]
+        let known: Set<String> = ["--bench", "--bench-dock", "--bench-settings", "--bench-windows", "--bench-windows-child", "--bench-windows-idle", "--bench-notes", "--bench-apps"]
         if let unknown = words.first(where: { $0.hasPrefix(benchPrefix) && !known.contains($0) }) {
             return .usage("petal: no benchmark \"\(unknown)\"\n" + "usage: " + usages["--bench"]!)
         }
@@ -106,6 +109,10 @@ enum PetalProcess {
         if words.contains("--bench-notes") {
             if words.contains("--json"), value(after: "--json") == nil { return usage("--bench-notes") }
             return .benchNotes
+        }
+        if let at = words.firstIndex(of: "--bench-apps") {
+            guard words.count > at + 2, words[at + 1].hasPrefix("/"), let pid = Int32(words[at + 2]) else { return usage("--bench-apps") }
+            return .benchApps(folder: words[at + 1], pid: pid)
         }
         if words.contains("--bench-dock") { return .benchDock }
         if words.contains("--bench") { return .bench }

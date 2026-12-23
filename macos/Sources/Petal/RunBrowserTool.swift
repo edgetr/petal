@@ -166,7 +166,7 @@ extension Assist {
                     let what = !label.isEmpty ? "Press “\(label)” and save" : !address.isEmpty ? "Download from \(site) and save" : "Save"
                     let detail = "\(what) into ~/Downloads/Petal."
                     self.ask("browser-download", "Allow download from \(site)?", wants: "download a file from \(site)",
-                             detail: detail, always: true, allow: "Allow download", owner: caller) { [weak self] allowed in
+                             detail: detail, always: true, everything: true, allow: "Allow download", owner: caller) { [weak self] allowed in
                         guard let self else { return }
                         guard self.computer.live(caller, token) else { return fail(Self.browserOver) }
                         guard allowed else {
@@ -191,7 +191,7 @@ extension Assist {
     }
 
     /// One person-approved file upload in the run's browser (`bound` file input, or the page's intercepted file chooser).
-    /// Always asks the person on Petal's card with the file's real path, size, and the target site the browser reports.
+    /// Asks the person every time (but with Allow everything) on Petal's card with the file's real path, size, and the target site the browser reports.
     private func browserUpload(_ args: [String: Any], file: (real: String, display: String, name: String, size: Int64), bound: RunBrowser.Bound?,
                                browser: RunBrowser, caller: String, token: Acting.Cancel, send: @escaping (Any) -> Void, fail: @escaping (String) -> Void) {
         let testing = runBrowsers.downloadFolderOverride != nil
@@ -209,7 +209,7 @@ extension Assist {
                     let site = info.place.host ?? info.place.where_
                     let detail = "\(file.display) (\(RunBrowserRules.formatBytes(file.size)))"
                     self.ask("browser-upload", "Upload “\(file.name)” to \(site)?", wants: "upload “\(file.name)” to \(site)",
-                             detail: detail, always: true, warn: true, allow: "Upload", owner: caller) { [weak self] allowed in
+                             detail: detail, always: true, everything: true, warn: true, allow: "Upload", owner: caller) { [weak self] allowed in
                         guard let self else { return }
                         guard self.computer.live(caller, token) else { return fail(Self.browserOver) }
                         guard allowed else {

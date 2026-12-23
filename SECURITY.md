@@ -27,7 +27,7 @@ Petal has no server and no analytics. Everything below is on the person's own Ma
 | Settings, the dock's apps, what Petal AI remembers, routines | Plain files in `~/.config/petal/` | Not secrets, and not encrypted. |
 | Notes | Markdown files in iCloud Drive (`Petal Notes`) | Protected as any file there is; Petal doesn't encrypt them. |
 | Chats, what Petal AI did | `~/Library/Application Support/Petal/` | What Petal AI did is put through the vault's redaction before it's kept. |
-| Agents' grants, and what the person last set for how far Petal AI may go | The Keychain, service `tech.edgetr.petal.own` | A grant holds no secret. Kept there, not in a file, so another program can't grant itself a key or turn on Full access by writing a file. |
+| Agents' grants, and what the person last set for how far Petal AI may go | The Keychain, service `tech.edgetr.petal.own` | A grant holds no secret. Kept there, not in a file, so another program can't grant itself a key or turn on Allow everything by writing a file. |
 
 The AI never sees a password, a card number, a security code or a key. Petal fills those itself, decides from what it reads of the page or app (never from what the AI says) whether a login belongs there, asks first anywhere else, and takes every vault secret out of what the AI is shown.
 
@@ -61,5 +61,5 @@ These are how Petal works today, not holes:
 - A Private notebook is kept from Petal AI and from Petal's own pictures; it is not protection from another app recording the screen.
 - `petal run` takes a key out of what a command prints. A command written to leak a key in another form still can.
 - An agent's Always for a project covers anything that can start or set up that agent in that project.
-- Full access and an earlier Always for Petal AI also cover the person's own Claude Code and Codex outside Petal, and so whatever those run.
+- Allow everything (Settings › Petal AI, off by default) lets Petal AI take any step without asking, real clicks, downloads and uploads too; only paying and the vault still ask. It and an earlier Always for Petal AI also cover the person's own Claude Code and Codex outside Petal, and so whatever those run.
 - A picture Petal AI is given hides the secrets an app shows to Accessibility. Text an app draws itself, or a photo of a card, isn't hidden.

@@ -31,7 +31,7 @@ enum AgentSetup {
     }
 
     /// The SHA-256 of each SKILL.md an earlier release copied into the agents' skills folders (1.0.0, 2.0.1, 2.1.0,
-    /// 2.1.2 and 2.1.3's, the same, and 2.1.4's): a copy left by an older Petal is Petal's own too, so turning other agents
+    /// 2.1.2 and 2.1.3's, the same, 2.1.4's and 2.1.8's): a copy left by an older Petal is Petal's own too, so turning other agents
     /// off takes it back. `macos/checks/run.sh` checks every released tag's skill is here; a release that changes
     /// the skill adds the one it replaced.
     static let earlierSkills: Set<String> = [
@@ -42,6 +42,7 @@ enum AgentSetup {
         "8dd9cba3558a0270f8bd67be3d72fcc1cd27c421fe3557314b81cf20cded91ee",
         "32d2770a9e2cd0e86dcd9e84877892727ca4cef5d2ada345f5ca4387a814cfd2",
         "5d6a94a2fdd5dced91882ec93d13f2f705538061b31cb805cb0e0907801cdc82",
+        "fe5cec0f6faf40248962e671eb493da37e04c3c16f1457972ba68c7431046163",
     ]
 
     /// SKILL.md's bytes as `earlierSkills` names them.

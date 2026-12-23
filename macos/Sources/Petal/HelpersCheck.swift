@@ -1377,7 +1377,7 @@ private final class HelpersChecker {
     }
 
     /// 18. settings.json changed outside Petal while it runs (an editor, another program): everything in it is taken
-    /// but what would let Petal AI do more (Full access, using apps, more allowed without asking, an app off the
+    /// but what would let Petal AI do more (Allow everything, using apps, more allowed without asking, an app off the
     /// private list), which stays as Petal has it and is written back; what lets it do less is taken.
     func nineteenth() {
         step("19", "settings.json changed outside Petal") {
@@ -1395,7 +1395,7 @@ private final class HelpersChecker {
             config.set("aiAllowed", ["quit"])
             config.set("aiNeverLook", hidden + ["com.example.bank"])
             expect(wait(10) { listed(onDisk(), "aiNeverLook").contains("com.example.bank") && listed(onDisk(), "aiAllowed") == ["quit"] }, "the person's own settings were written")
-            expect(config.string("claudeAccess") != "full", "the check starts without Full access")
+            expect(config.string("claudeAccess") != "full", "the check starts without Allow everything")
 
             // The file changed from outside to ask for more of all five, and to change one ordinary setting.
             var more = onDisk()
@@ -1413,7 +1413,7 @@ private final class HelpersChecker {
                 return disk["claudeAccess"] as? String != "full" && disk["computerUse"] as? Bool == false && disk["aiSignIn"] as? Bool != true && listed(disk, "aiAllowed") == ["quit"]
                     && Set(listed(disk, "aiNeverLook")) == Set(hidden + ["com.example.bank"])
             }, "the file was written back to what Petal goes by (\(onDisk().filter { ConfigRules.personsOwn.contains($0.key) }))")
-            expect(config.string("claudeAccess") != "full", "Full access stayed off")
+            expect(config.string("claudeAccess") != "full", "Allow everything stayed off")
             expect(!config.bool("computerUse"), "using apps stayed off")
             expect(!config.bool("aiSignIn"), "signing in for them stayed off")
             expect(config.strings("aiAllowed") == ["quit"], "nothing more is allowed without asking (\(config.strings("aiAllowed")))")
@@ -1435,7 +1435,7 @@ private final class HelpersChecker {
             config.set("aiNeverLook", hidden)
             expect(wait(10) { listed(onDisk(), "aiNeverLook") == hidden }, "a change made in Petal lands as before")
             expect(config.strings("aiNeverLook") == hidden, "and an app the person takes off the private list in Petal comes off")
-            return "Full access, using apps, more allowed and a shorter private list asked for in the file were put back; less was taken; the rest of the file was taken either way"
+            return "Allow everything, using apps, more allowed and a shorter private list asked for in the file were put back; less was taken; the rest of the file was taken either way"
         }
     }
 
