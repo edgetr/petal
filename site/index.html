@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Petal — Sticky notes that do things, for Mac</title>
+    <title>Petal: sticky notes and a dock for your Mac</title>
     <meta
       name="description"
-      content="Stick a note to any sentence, chat, or PDF on your Mac. Write @Petal to ask your own Claude Code or Codex for help. Free and open source."
+      content="Stick a note to a page, chat or PDF on your Mac. Write @Petal on it to give the task to your own Claude Code or Codex. Free and open source."
     />
     <link rel="icon" href="assets/icon.svg" />
     <link
@@ -34,16 +34,6 @@
           d="M12 .5C5.4.5 0 5.9 0 12.5c0 5.3 3.44 9.8 8.2 11.38.6.11.82-.26.82-.58v-2.27c-3.34.72-4.04-1.42-4.04-1.42-.55-1.38-1.34-1.75-1.34-1.75-1.09-.75.09-.73.09-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.94 0-1.31.47-2.38 1.24-3.22-.13-.31-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.29-1.23 3.29-1.23.66 1.66.25 2.87.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.62-2.81 5.63-5.48 5.93.43.37.81 1.1.81 2.22v3.33c0 .32.22.7.83.58A12 12 0 0 0 24 12.5C24 5.9 18.63.5 12 .5Z"
         />
       </symbol>
-      <symbol id="arrow" viewBox="0 0 20 20">
-        <path
-          d="M3 17 17 3M5 3h12v12"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          fill="none"
-        />
-      </symbol>
       <symbol id="play" viewBox="0 0 24 24">
         <path d="M7 5q0-3 2.6-1.5l12 7q2.5 1.5 0 3l-12 7Q7 22 7 19Z" />
       </symbol>
@@ -54,15 +44,13 @@
           <a class="brand" href="#top"><img alt="" src="assets/mark.svg" />Petal</a>
           <nav aria-label="Main">
             <a href="#notes">Notes</a><a href="#ai">Petal AI</a><a href="#customize">Dock</a
-            ><a href="https://petal.codes/docs"
-              >Docs <svg><use href="#arrow" /></svg
-            ></a>
+            ><a href="/docs">Docs</a>
           </nav>
           <div class="utilities">
-            <a class="github" href="https://github.com/edgetr/petal"
-              ><svg><use href="#git" /></svg>GitHub</a
-            >
-            <button id="theme" aria-label="Switch to dark mode">
+            <a class="round" href="https://github.com/edgetr/petal" aria-label="Petal on GitHub" title="GitHub"
+              ><svg aria-hidden="true"><use href="#git" /></svg
+            ></a>
+            <button id="theme" class="round" aria-label="Switch to dark mode">
               <svg viewBox="0 0 24 24" class="moon">
                 <path d="M21 14A9.9 9.9 0 0 1 10.2 3 9.38 9.38 0 1 0 21 14Z" />
               </svg>
@@ -78,21 +66,21 @@
         <div class="intro">
           <h1 id="headline">
             Sticky notes<br />
-            <em>that do things.</em>
+            <em>for your Mac</em>
           </h1>
           <p>
-            Stick a note to a page, chat or PDF on your Mac. Write @Petal to hand it to Claude Code or
-            Codex, all from one dock.
+            Stick a note to a page, chat or PDF. Write @Petal on it to give the task to your own Claude
+            Code or Codex.
           </p>
           <div class="actions">
             <a class="download" href="https://petal.codes/download/mac"
               ><svg><use href="#mac" /></svg>Download for Mac</a
             >
             <a id="watch" href="petal-promo.mp4"
-              ><svg><use href="#play" /></svg>Watch the 29s film</a
+              ><svg><use href="#play" /></svg>Watch the video</a
             >
           </div>
-          <span class="meta">Free &amp; open source <b>·</b> No Petal account</span>
+          <span class="meta">Free and open source, for macOS 26 or later</span>
         </div>
         <!-- An interactive illustration with Petal's dock controls and sample apps. No system interaction. -->
         <div id="dock" class="playground">
@@ -140,8 +128,8 @@
                 />
               </svg>
             </button>
-            <button aria-label="Calendar, JUN 24" data-demo="calendar">
-              <span class="calendar"><b>JUN</b> 24</span>
+            <button aria-label="Calendar" data-demo="calendar">
+              <span class="calendar"><b>Jun</b> 24</span>
             </button>
             <button aria-label="Music" data-demo="music">
               <svg viewBox="0 0 64 64" class="music">
@@ -175,18 +163,19 @@
       </section>
       <section class="spread" id="notes">
         <div class="copy">
-          <span class="label"><img src="assets/dock-pad.webp" alt="" />Petal Notes</span>
           <h2>
-            Right where<br />
-            you <em>left it.</em>
+            Notes stay<br />
+            <em>in place</em>
           </h2>
           <p>
-            Drag a note from the dock onto a sentence, a chat or a document. Close the window, come back
-            next week, and your note is still waiting there.
+            Drag a note from the dock onto a sentence, a chat or a document. It’s there again the next
+            time you open that window.
           </p>
-          <div class="choices" role="group" aria-label="See notes in context">
-            <button aria-pressed="true">Sentence</button><button aria-pressed="false">Person</button
-            ><button aria-pressed="false">PDF</button><button aria-pressed="false">Notebook</button>
+          <div class="choices" role="group" aria-label="Where a note can go">
+            <button data-show="sentence" aria-pressed="true">Sentence</button
+            ><button data-show="person" aria-pressed="false">Person</button
+            ><button data-show="pdf" aria-pressed="false">PDF</button
+            ><button data-show="notebook" aria-pressed="false">Notebook</button>
           </div>
         </div>
         <figure>
@@ -196,27 +185,23 @@
             <img hidden src="assets/viewer.webp" alt="A PDF with two green notes beside the page" />
             <img hidden src="assets/window-grid.webp" alt="A notebook full of garden plans" />
           </div>
-          <figcaption aria-live="polite">
-            Mark a line on a page and leave a note right beside it.
-          </figcaption>
         </figure>
       </section>
       <section class="assistant" id="ai">
         <div class="spread">
           <div class="copy">
-            <span class="label"><img src="assets/dock-ai.webp" alt="" />Petal AI</span>
             <h2>
-              Write @Petal.<br />
-              <em>Get a hand.</em>
+              Ask Petal AI<br />
+              <em>on a note</em>
             </h2>
             <p>
-              Type <strong>@Petal</strong> on a note and press Return. Your own Claude Code or Codex gets
-              to work and writes the reply right on the paper.
+              Write <strong>@Petal</strong> and what you need, then press Return. The answer appears on
+              the note.
             </p>
             <div class="queries" role="group" aria-label="Sample requests">
-              <button aria-pressed="true">Bring this back Friday</button>
-              <button aria-pressed="false">Watch a lamp’s price</button>
-              <button aria-pressed="false">Fix a bug in my project</button>
+              <button data-show="reminder" aria-pressed="true">Bring this back Friday</button>
+              <button data-show="price" aria-pressed="false">Watch a lamp’s price</button>
+              <button data-show="bug" aria-pressed="false">Fix a bug in my project</button>
             </div>
           </div>
           <figure>
@@ -236,77 +221,33 @@
                 alt="A coding helper fixes a bug and links the pull request"
               />
             </div>
-            <figcaption aria-live="polite">
-              “@Petal bring this back Friday with Slides.” Both pop back up at 9:00.
-            </figcaption>
           </figure>
         </div>
       </section>
       <section class="extra">
-        <h2>Fits <em>your Mac.</em></h2>
+        <h2>Also in Petal</h2>
         <div class="tools">
-          <article id="customize">
-            <div class="glyph">
-              <svg viewBox="0 0 40 40">
-                <path d="M5 11h6m9 0h15M5 20h18m9 0h3M5 29h8m9 0h13" />
-                <circle cx="15.5" cy="11" r="4" />
-                <circle cx="27.5" cy="20" r="4" />
-                <circle cx="17.5" cy="29" r="4" />
-              </svg>
-            </div>
-            <h3>Shape the dock</h3>
-            <p>
-              Resize icons, pin the dock to the left, tint it, or ask Petal to add something new, like a
-              clock.
-            </p>
-            <a href="https://petal.codes/docs/customize"
-              >Customize Petal <svg><use href="#arrow" /></svg
-            ></a>
-          </article>
-          <article id="routines">
-            <div class="glyph">
-              <svg viewBox="0 0 40 40">
-                <path
-                  d="M7 14a14 14 0 0 1 26-1M26 14h8V6M33 26a14 14 0 0 1-26 1M14 26H6v8M20 13v8l5 2"
-                />
-              </svg>
-            </div>
-            <h3>Set a routine once</h3>
-            <p>
-              Ask Petal to keep Downloads tidy or hide Messages when Xcode opens. It sorts files without
-              deleting them.
-            </p>
-            <a href="https://petal.codes/docs/routines"
-              >See routines <svg><use href="#arrow" /></svg
-            ></a>
-          </article>
-          <article id="vault">
-            <div class="glyph">
-              <svg viewBox="0 0 40 40">
-                <rect x="8" y="16" width="24" height="19" rx="5" />
-                <path d="M13 15V11a7 7 0 0 1 14 0v4M20 25v3" />
-                <circle cx="20" cy="24" r="1.6" />
-              </svg>
-            </div>
-            <h3>A vault for logins</h3>
-            <p>
-              Petal can sign you in without showing your password to the AI. You choose when it’s allowed
-              to help.
-            </p>
-            <a href="https://petal.codes/docs/vault"
-              >Explore the vault <svg><use href="#arrow" /></svg
-            ></a>
-          </article>
+          <a id="customize" href="/docs/customize">
+            <h3>Dock</h3>
+            <p>All your apps in one dock, at the size, side and color you choose.</p>
+            <span>Customize the dock</span>
+          </a>
+          <a id="routines" href="/docs/routines">
+            <h3>Routines</h3>
+            <p>Keep Downloads tidy, or hide Messages when Xcode opens. Files are never deleted.</p>
+            <span>Set up a routine</span>
+          </a>
+          <a id="vault" href="/docs/vault">
+            <h3>Vault</h3>
+            <p>Petal signs you in without showing your password to the AI.</p>
+            <span>Save your logins</span>
+          </a>
         </div>
       </section>
     </main>
     <footer>
       <div class="outro">
-        <img src="assets/mark.svg" alt="" />
-        <h2>
-          Stick your<br />
-          <em>first note.</em>
-        </h2>
+        <h2>Get Petal</h2>
         <a class="download" href="https://petal.codes/download/mac"
           ><svg><use href="#mac" /></svg>Download for Mac</a
         >
@@ -314,16 +255,14 @@
       <div class="end">
         <a href="https://edgetr.tech">By Edgetr</a>
         <nav aria-label="Footer">
-          <a href="https://petal.codes/docs">Docs</a
+          <a href="/docs">Docs</a
           ><a href="https://github.com/edgetr/petal/releases">Releases</a
-          ><a href="https://github.com/edgetr/petal">GitHub</a
           ><a href="mailto:founder@edgetr.tech">Contact</a>
         </nav>
-        <a href="#top">Back to top ↑</a>
       </div>
     </footer>
-    <dialog aria-label="Petal product film">
-      <button class="close" aria-label="Close film">×</button
+    <dialog aria-label="Petal video">
+      <button class="close" aria-label="Close video">×</button
       ><video
         preload="none"
         controls

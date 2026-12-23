@@ -32,26 +32,14 @@ film.onclose = () => player.pause();
 
 // Sample app actions show local illustrations only.
 const examples = {
-  finder: ["Finder", "Keep a favorite folder in the dock and browse it as a stack."],
-  browser: ["Browser", "Pin websites beside your apps. A small globe marks each shortcut."],
-  mail: ["Mail", "Drop a note on Mail to turn it into a draft. You decide when to send."],
-  calendar: ["Calendar", "Drop a note on Calendar to turn a reminder into an event after you confirm."],
-  music: [
-    "Now playing",
-    "Peek at the current track and live window previews without switching apps.",
-    "preview-music",
-  ],
-  notes: [
-    "Petal Notes",
-    "Tear a note off the pad and stick it to a tab, a PDF or a conversation.",
-    "hero-dentist",
-  ],
-  ai: [
-    "Petal AI",
-    "Ask your own Claude Code or Codex to handle a task. Press Escape to stop it.",
-    "card-use",
-  ],
-  trash: ["Trash", "Drag files here on your Mac to move them to the Trash."],
+  finder: ["Finder", "Keep a folder in the dock and open its files from there."],
+  browser: ["Browser", "Keep websites in the dock beside your apps."],
+  mail: ["Mail", "Drop a note on Mail to make it a draft."],
+  calendar: ["Calendar", "Drop a note on Calendar to make it an event."],
+  music: ["Music", "See what’s playing and each open window.", "preview-music"],
+  notes: ["Petal Notes", "Drag a note off the pad onto a tab, a PDF or a chat.", "hero-dentist"],
+  ai: ["Petal AI", "Ask Petal AI to do something in your apps. Escape stops it.", "card-use"],
+  trash: ["Trash", "Drag files here to move them to the Trash."],
 };
 const panel = $(".pop"),
   dock = $(".playground");
@@ -90,29 +78,31 @@ dock.addEventListener("focusout", (e) => {
   if (e.relatedTarget && !dock.contains(e.relatedTarget)) hidePreview();
 });
 
-function examplesIn(section, captions) {
-  const container = $(section);
-  const buttons = $$("button", container),
-    images = $$(".screen img", container);
-  buttons.forEach(
-    (button, index) =>
-      (button.onclick = () => {
-        images.forEach((image, i) => {
-          image.hidden = i !== index;
-          buttons[i].setAttribute("aria-pressed", i === index ? "true" : "false");
-        });
-        $("figcaption", container).textContent = captions[index];
-      }),
+// The example a section shows is kept in the address (?note=pdf), so a link or a refresh opens on it.
+function examplesIn(section, name) {
+  const buttons = $$("[data-show]", $(section)),
+    images = $$(".screen img", $(section));
+  const show = (index) =>
+    buttons.forEach((button, i) => {
+      images[i].hidden = i !== index;
+      button.setAttribute("aria-pressed", String(i === index));
+    });
+  const asked = new URLSearchParams(location.search).get(name);
+  show(
+    Math.max(
+      0,
+      buttons.findIndex((button) => button.dataset.show === asked),
+    ),
   );
+  buttons.forEach((button, index) => {
+    button.onclick = () => {
+      show(index);
+      const address = new URL(location);
+      if (index) address.searchParams.set(name, button.dataset.show);
+      else address.searchParams.delete(name);
+      history.replaceState(null, "", address);
+    };
+  });
 }
-examplesIn("#notes", [
-  "Mark a line on a page and leave a note right beside it.",
-  "Keep a detail about Alex, like a birthday or a coffee order, right beside the chat.",
-  "Read long documents with your notes in the margin beside each passage.",
-  "See all your notes in a grid or on a canvas.",
-]);
-examplesIn("#ai", [
-  "“@Petal bring this back Friday with Slides.” Both pop back up at 9:00.",
-  "Petal checks every morning and lets you know when the price falls below your target.",
-  "Petal fixes the date picker, runs the tests and puts the pull request link back on your note.",
-]);
+examplesIn("#notes", "note");
+examplesIn("#ai", "ask");
