@@ -3,12 +3,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// What helpers leave on a note's paper, as the sketch draws it (notes-round2.html: "A note", "Helpers at work",
-/// "Your desk"): ink under the person's words, a helper at work with Stop and Pause, its cards (Allow, Don't, Buy),
+/// "Your desk"): ink under the person's words, a helper at work with Stop and Pause, its cards (Allow, Don't allow, Buy),
 /// a task's chips with Open all, a total kept by plain arithmetic, a watcher's number in the corner, and on the back
 /// the steps and the stamps for what was allowed.
 enum HelperLook {
     static func ink(_ tint: NoteInk.RGB) -> Color { PaperLook.color(NoteInk.ink(tint)) }
-    static func rule(_ tint: NoteInk.RGB) -> Color { PaperLook.color(tint).opacity(0.4) }
     static func stamp(_ tint: NoteInk.RGB) -> Color { PaperLook.color(NoteInk.mix(tint, 0.55, NoteInk.ink)) }
     static func number(_ tint: NoteInk.RGB) -> Color { PaperLook.color(NoteInk.mix(tint, 0.65, NoteInk.black)) }
     static func chip(_ tint: NoteInk.RGB) -> Color { PaperLook.color(NoteInk.mix(tint, 0.12, NoteInk.paper)) }
@@ -102,8 +101,7 @@ struct AskItem: View {
                 // What Petal said back without a helper: its own words, kept under the request.
                 Text(ask.said).font(.system(size: TextSize.callout)).foregroundStyle(glass ? Color.primary : HelperLook.ink(tint))
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                    .padding(.leading, 9).padding(.vertical, 6)
-                    .overlay(alignment: .leading) { Rectangle().fill(HelperLook.rule(tint)).frame(width: 2).padding(.vertical, 6) }
+                    .padding(.vertical, 6)
             }
         }
     }
@@ -149,7 +147,6 @@ struct AskBubble: View {
             }
             .padding(.horizontal, 11).padding(.vertical, 8)
             .background(fill, in: .rect(cornerRadius: Radius.tile))
-            .overlay { RoundedRectangle(cornerRadius: Radius.tile).stroke(PaperLook.color(tint).opacity(0.4), lineWidth: 0.5) }
             .environment(\.colorScheme, .light)
         }
         .padding(.top, 8)
@@ -182,7 +179,7 @@ struct AskBubble: View {
             let run = desk?.helpers.runs[noteID]
             let asking = !(run?.sticky?.agent.pendingAsk.isEmpty ?? true) || desk?.helpers.card(noteID) != nil
             HStack(spacing: 7) {
-                PulseDot(color: PaperLook.color(tint), pulsing: !asking && (run.map { !$0.paused } ?? (paper.file.helper?.state == .working)))
+                if !asking, run.map({ !$0.paused }) ?? (paper.file.helper?.state == .working) { ProgressView().controlSize(.mini) }
                 Text(asking ? "Waiting for you" : AskBubble.doing(run: run, helper: paper.file.helper, displays: app.displays))
                     .font(.system(size: TextSize.small)).foregroundStyle(faint).lineLimit(2)
                 Spacer(minLength: 4)
@@ -199,13 +196,10 @@ struct AskBubble: View {
                 NoteButton(title: "Stop") { desk?.helpers.stop(noteID) }
             }
         case .queued:
-            HStack(spacing: 7) {
-                PulseDot(color: PaperLook.color(tint).opacity(0.5), pulsing: false)
-                Text("Sends when this step is done").font(.system(size: TextSize.small)).foregroundStyle(faint)
-            }
+            Text("Sends when this step is done").font(.system(size: TextSize.small)).foregroundStyle(faint)
         case .sending:
             HStack(spacing: 7) {
-                PulseDot(color: PaperLook.color(tint))
+                ProgressView().controlSize(.mini)
                 Text("Sending…").font(.system(size: TextSize.small)).foregroundStyle(faint)
             }
         case .over:
@@ -309,7 +303,7 @@ struct InkView: View {
                 Text("No proof given").font(.system(size: TextSize.small)).foregroundStyle(HelperLook.grey).padding(.top, 2)
             }
             if ink.link == NoteHelp.settingsLink {
-                NoteButton(title: "Open Settings › Petal AI") { PetalApp.shared.settings.show(.claude) }.padding(.top, 6)
+                NoteButton(title: "Open Settings") { PetalApp.shared.settings.show(.claude) }.padding(.top, 6)
             }
             if !ink.proof.isEmpty {
                 HStack(spacing: 6) {
@@ -326,8 +320,6 @@ struct InkView: View {
             }
         }
         .foregroundStyle(glass ? Color.primary : HelperLook.ink(tint))
-        .padding(.leading, 9)
-        .overlay(alignment: .leading) { Rectangle().fill(HelperLook.rule(tint)).frame(width: 2) }
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
@@ -338,7 +330,7 @@ struct InkView: View {
     static func provider(_ ink: NoteHelp.Ink) -> NSItemProvider {
         let words = ink.text + (ink.link.isEmpty ? "" : "\n" + ink.link)
         let provider = NSItemProvider(object: words as NSString)
-        provider.suggestedName = String(ink.heading.replacingOccurrences(of: "✦ ", with: "").prefix(40))
+        provider.suggestedName = String(ink.heading.prefix(40))
         provider.registerFileRepresentation(forTypeIdentifier: UTType.plainText.identifier, fileOptions: [], visibility: .all) { done in
             let file = FileManager.default.temporaryDirectory.appending(path: "Petal ink \(UUID().uuidString.prefix(6)).md")
             do { try Data(words.utf8).write(to: file); done(file, false, nil) } catch { done(nil, false, error) }
@@ -367,11 +359,8 @@ struct CalcLine: View {
             Text(calc.label.isEmpty ? "Total" : calc.label).font(.system(size: TextSize.small, weight: .semibold)).opacity(0.85)
             Text(result.map { NoteHelp.format($0, currency: currency, thousands: false) } ?? "can't add up").font(.system(size: TextSize.subtitle, weight: .semibold)).tracking(-0.3)
             Spacer(minLength: 0)
-            Text("kept current").font(.system(size: TextSize.caption)).foregroundStyle(HelperLook.grey)
         }
         .foregroundStyle(glass ? Color.primary : HelperLook.ink(tint))
-        .padding(.leading, 9)
-        .overlay(alignment: .leading) { Rectangle().fill(HelperLook.rule(tint)).frame(width: 2) }
         .padding(.vertical, 6)
         .help(calc.formula)
         .onDrag { NSItemProvider(object: (result.map { NoteHelp.format($0, currency: currency, thousands: false) } ?? "") as NSString) }
@@ -448,8 +437,8 @@ struct HelperBar: View {
             }
             if working {
                 HStack(spacing: 7) {
-                    PulseDot(color: PaperLook.color(tint), pulsing: run.map { !$0.paused } ?? (helper?.state == .working))
-                    Text(Self.line(run: run, helper: helper, displays: app.displays)).font(.system(size: TextSize.small)).foregroundStyle(glass ? Color.secondary : PaperLook.footer).lineLimit(1)
+                    if run.map({ !$0.paused }) ?? (helper?.state == .working) { ProgressView().controlSize(.mini) }
+                    Text(AskBubble.doing(run: run, helper: helper, displays: app.displays)).font(.system(size: TextSize.small)).foregroundStyle(glass ? Color.secondary : PaperLook.footer).lineLimit(1)
                     Spacer(minLength: 6)
                     // It works on a hidden display of its own: its window comes to the person's screen.
                     if let caller = run?.sticky?.id.uuidString, app.displays.display(for: caller) != nil {
@@ -470,8 +459,8 @@ struct HelperBar: View {
                     }
                     HStack(spacing: 6) {
                         Spacer()
-                        NoteButton(title: "Don't", primary: true) { desk?.helpers.denyDenials(noteID) }
                         NoteButton(title: "Allow") { desk?.helpers.allowDenials(noteID) }
+                        NoteButton(title: "Don't allow", primary: true) { desk?.helpers.denyDenials(noteID) }
                     }
                 }
                 .foregroundStyle(PaperLook.words)
@@ -481,25 +470,10 @@ struct HelperBar: View {
                 AskRequestView(request: request, room: formRoom).id(request.id).padding(10)
                     .onPreferenceChange(FormActionsHeight.self) { actionsHeight = $0 }
                     .background(.white.opacity(0.6), in: .rect(cornerRadius: Radius.control))   // a card on the paper: a step under the paper's own corner
-                    .overlay { RoundedRectangle(cornerRadius: Radius.control).stroke(.black.opacity(0.1), lineWidth: 0.5) }
                     .environment(\.colorScheme, .light)
             }
         }
         .padding(.top, working || !denials.isEmpty || desk?.helpers.hints[noteID] != nil ? 6 : 0)
-    }
-
-    /// The bar's line: who, and its latest step; while it waits its turn for a display or an app, that.
-    @MainActor
-    static func line(run: NoteHelpers.Run?, helper: NoteHelp.Helper?, displays: RunDisplays) -> String {
-        if let run {
-            if run.paused { return "\(run.who) · paused" }
-            if displays.waits(run.sticky?.id.uuidString) { return run.who + " · " + NoteStatus.waitingForDisplay }
-            if let waited = displays.waitsForApp(run.sticky?.id.uuidString) { return run.who + " · " + NoteStatus.waiting(for: waited) }
-            let step = run.sticky?.agent.activity.text ?? ""
-            return run.who + " · " + (step.isEmpty ? "working" : step)
-        }
-        guard let helper else { return "" }
-        return helper.who + " · " + (helper.step.isEmpty ? (helper.state == .waiting ? "waiting" : "working") : helper.step)
     }
 }
 
@@ -517,18 +491,6 @@ struct NoteButton: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-    }
-}
-
-struct PulseDot: View {
-    let color: Color
-    var pulsing = true
-    @State private var dim = false
-
-    var body: some View {
-        Circle().fill(color).frame(width: 7, height: 7)
-            .opacity(pulsing && dim ? 0.25 : 1)
-            .onAppear { if pulsing { withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) { dim = true } } }
     }
 }
 
@@ -557,9 +519,10 @@ struct HelperBack: View {
                         ForEach(Array(file.stamps.enumerated()), id: \.offset) { _, stamp in
                             Button { desk?.helpers.revoke(paper.noteID, stamp) } label: { StampView(label: stamp.label, tint: tint) }
                                 .buttonStyle(.plain)
-                                .help("Take this back")
+                                .help("Click to take this back")
                         }
                     }
+                    .padding(.bottom, 4)
                 }
                 Text(footnote(file)).font(.system(size: TextSize.small)).foregroundStyle(glass ? Color.secondary : Color(white: 0.53))
             }
@@ -567,10 +530,9 @@ struct HelperBack: View {
     }
 
     private func footnote(_ file: NoteFile) -> String {
-        let who = file.helper?.who ?? "Petal"
+        let who = NoteHelp.shown(file.helper?.who ?? NoteHelp.petal)
         let when = file.helper?.at.map { NoteDesk.when($0) } ?? ""
-        let tail = file.stamps.isEmpty ? "" : " Tap a stamp to take it back."
-        return [when, who].filter { !$0.isEmpty }.joined(separator: " · ") + "." + tail
+        return [who, when].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 
@@ -603,13 +565,25 @@ struct WatchCorner: View {
                     .foregroundStyle(glass ? Color.primary : HelperLook.number(tint)).lineLimit(1).minimumScaleFactor(0.6)
             }
             if !watch.history.isEmpty {
-                Text(watch.history.prefix(2).joined(separator: " · ")).font(.system(size: TextSize.small)).strikethrough().foregroundStyle(Color(white: 0.6)).lineLimit(1)
+                WatchHistory(history: watch.history)
             }
             // A crossing that couldn't be confirmed: its number, faint; the last accepted value stays above it.
             if let faint = corner?.faint {
                 Text(faint).font(.system(size: TextSize.caption)).foregroundStyle(Color(white: 0.6)).lineLimit(1)
             }
         }
+    }
+}
+
+/// A watcher's older values, struck: the newest two.
+struct WatchHistory: View {
+    let history: [String]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(history.prefix(2).enumerated()), id: \.offset) { _, value in Text(value).strikethrough() }
+        }
+        .font(.system(size: TextSize.small)).foregroundStyle(Color(white: 0.6)).lineLimit(1)
     }
 }
 
@@ -623,7 +597,7 @@ struct SourceChips: View {
         FlowRow(spacing: 6) {
             ForEach(sources) { source in
                 Button { app.paper.helpers.summon(source.noteID, open: true) } label: {
-                    SourceChipLabel(text: "▢ " + source.title, tint: tint)
+                    SourceChipLabel(text: source.title, tint: tint)
                 }
                 .buttonStyle(.plain)
                 .help("Open this note")

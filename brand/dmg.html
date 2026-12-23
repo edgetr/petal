@@ -23,19 +23,6 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Petal's four part colors along the top edge, echoing the site's hero. */
-    .parts {
-      position: absolute;
-      inset: 0 0 auto 0;
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      height: 6px;
-    }
-    .parts i:nth-child(1) { background: #f2912e; }
-    .parts i:nth-child(2) { background: #2b6fe6; }
-    .parts i:nth-child(3) { background: #9a52b5; }
-    .parts i:nth-child(4) { background: #17181c; }
-
     /* One calm heading; nothing under it. */
     h1 {
       position: absolute;
@@ -55,23 +42,10 @@
       width: 188px;
       height: 188px;
       border-radius: 26px;
-    }
-    .well-app {
-      left: 84px;
-      background: rgba(23, 24, 28, 0.14);
-      border: 1.5px solid rgba(255, 255, 255, 0.24);
-    }
-    .well-dest {
-      left: 388px;
       background: rgba(23, 24, 28, 0.14);
     }
-    .well-dest svg {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      fill: none;
-    }
+    .well-app { left: 84px; }
+    .well-dest { left: 388px; }
 
     /* Centered vertically with the 128 pt icons (y=200), horizontally between the two wells (x=330). */
     .arrow {
@@ -92,29 +66,9 @@
       stroke-linecap: round;
       stroke-linejoin: round;
     }
-
-    /* Calm footer mark, well clear of the icon wells and labels. */
-    .foot {
-      position: absolute;
-      inset: auto 0 24px 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      font-size: 13px;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-      color: rgba(255, 255, 255, 0.78);
-    }
-    .foot img {
-      width: 18px;
-      height: 18px;
-      border-radius: 4px;
-    }
   </style>
 </head>
 <body>
-  <div class="parts" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   <h1>Drag Petal to Applications</h1>
   <div class="well well-app" aria-hidden="true"></div>
   <div class="arrow" aria-hidden="true">
@@ -123,11 +77,6 @@
       <path d="M27 14l10 10-10 10"/>
     </svg>
   </div>
-  <div class="well well-dest" aria-hidden="true">
-    <svg viewBox="0 0 188 188">
-      <rect x="1.25" y="1.25" width="185.5" height="185.5" rx="25" stroke="rgba(255, 255, 255, 0.5)" stroke-width="2" stroke-dasharray="8 7" stroke-linecap="round"/>
-    </svg>
-  </div>
-  <div class="foot"><img src="../site/icon.svg" alt=""><span>petal.codes</span></div>
+  <div class="well well-dest" aria-hidden="true"></div>
 </body>
 </html>

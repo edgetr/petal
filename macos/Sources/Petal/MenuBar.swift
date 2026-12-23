@@ -285,7 +285,7 @@ struct ReleaseNotesView: View {
                 } else if !failed.isEmpty {
                     HStack {
                         Spacer()
-                        Button("Read them online") {
+                        Button("Open on GitHub") {
                             NSWorkspace.shared.open(URL(string: "https://github.com/edgetr/petal/releases")!)
                         }.buttonStyle(.glass)
                     }
@@ -308,7 +308,7 @@ struct ReleaseNotesView: View {
                 Text("Petal \(section.version)").font(.system(size: TextSize.subtitle, weight: .semibold))
             }
             if let body = section.body ?? fetched[section.version] {
-                MarkdownView(text: body.isEmpty ? "No notes for this one." : body)
+                MarkdownView(text: body.isEmpty ? "No notes for this version." : body)
             } else if failed.contains(section.version) {
                 Text("Couldn’t load these notes.").foregroundStyle(.secondary)
             } else {

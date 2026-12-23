@@ -825,7 +825,7 @@ struct MediaControls: View {
                 if let artwork = app.signals.artwork {
                     Image(nsImage: artwork).resizable().scaledToFill()
                 } else {
-                    Image(systemName: "music.note").font(.system(size: TextSize.subtitle)).foregroundStyle(Color(nsColor: app.accent))
+                    Image(systemName: "music.note").font(.system(size: TextSize.subtitle)).foregroundStyle(.secondary)
                 }
             }
             .frame(width: 40, height: 40)
@@ -885,7 +885,6 @@ struct RoundButton: View {
 // MARK: - Stacks
 
 struct StackView: View {
-    @Environment(PetalApp.self) private var app
     let contents: StackContents
     let done: () -> Void
 
@@ -893,7 +892,7 @@ struct StackView: View {
         let folder = contents.folder
         let entries = contents.entries
         VStack(alignment: .leading, spacing: 2) {
-            Text(Stacks.name(folder)).font(.system(size: TextSize.heading, weight: .semibold)).foregroundStyle(Color(nsColor: app.accent))
+            Text(Stacks.name(folder)).font(.system(size: TextSize.heading, weight: .semibold))
                 .padding(.horizontal, 8).padding(.bottom, 6)
             if entries.isEmpty {
                 Text("Empty").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 16)
@@ -906,7 +905,7 @@ struct StackView: View {
                 NSWorkspace.shared.open(Stacks.url(folder))
                 done()
             } label: {
-                HStack { Text("Open in Finder"); Spacer(); Image(systemName: "arrow.right") }
+                Text("Open in Finder").frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 8).padding(.vertical, 6).contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -970,7 +969,7 @@ struct RightClick: NSViewRepresentable {
 
 /// Petal AI wants to do something that changes things: Allow once, Always (for this kind), or Don't. The chat panel
 /// shows the same question in the conversation when it's open. An agent outside Petal asking for the vault gets
-/// Always for this project, Allow once, and Don't as the default (AgentVault.swift).
+/// Always allow in this project, Allow once, and Don't as the default (AgentVault.swift).
 struct AskCard: View {
     @Environment(PetalApp.self) private var app
 
@@ -1031,10 +1030,10 @@ struct AskRequestView: View {
                     // Something doesn't match, or it pays: Don't is the one to press without thinking.
                     if let keep = request.keep { Button(keep) { app.assist.choose(.always, for: request.id) }.buttonStyle(.glass) }
                     Button(request.allow) { app.assist.choose(.once, for: request.id) }.buttonStyle(.glass)
-                    Button("Don't") { app.assist.choose(.no, for: request.id) }.buttonStyle(.glassProminent).tint(Color(nsColor: app.accent))
+                    Button(request.refuse) { app.assist.choose(.no, for: request.id) }.buttonStyle(.glassProminent).tint(Color(nsColor: app.accent))
                 } else {
-                    Button("Don't") { app.assist.choose(.no, for: request.id) }.buttonStyle(.glass)
-                    if !request.every { Button("Always") { app.assist.choose(.always, for: request.id) }.buttonStyle(.glass) }
+                    Button(request.refuse) { app.assist.choose(.no, for: request.id) }.buttonStyle(.glass)
+                    if !request.every { Button("Always allow") { app.assist.choose(.always, for: request.id) }.buttonStyle(.glass) }
                     Button(request.allow) { app.assist.choose(.once, for: request.id) }.buttonStyle(.glassProminent).tint(Color(nsColor: app.accent))
                 }
             }

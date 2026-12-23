@@ -472,29 +472,29 @@ struct NotesWindowView: View {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass").font(.system(size: TextSize.small)).foregroundStyle(look.dim)
                 if snapshotting {
-                    Text(model.query.isEmpty ? "Search every note" : model.query).font(.system(size: TextSize.callout)).foregroundStyle(look.dim)
+                    Text(model.query.isEmpty ? "Search notes" : model.query).font(.system(size: TextSize.callout)).foregroundStyle(look.dim)
                     Spacer(minLength: 0)
                 } else {
-                    TextField("Search every note", text: Bindable(model).query).textFieldStyle(.plain).font(.system(size: TextSize.callout))
+                    TextField("Search notes", text: Bindable(model).query).textFieldStyle(.plain).font(.system(size: TextSize.callout))
                 }
             }
             .padding(.horizontal, 10).frame(height: 30)
             .background(look.field, in: .rect(cornerRadius: Radius.control))
             .padding(.bottom, 4)
 
-            header("Coming up")
-            shelfRow(.comingBack, symbol: "alarm", title: "Coming back", count: NoteLibrary.listed(.comingBack, files, now: now).count)
-            shelfRow(.watching, symbol: "smallcircle.filled.circle", title: "Watching", count: NoteLibrary.listed(.watching, files, now: now).count)
-            shelfRow(.helpers, symbol: "sparkle", title: "Helpers at work", count: NoteLibrary.listed(.helpers, files, now: now).count)
+            // A view across notebooks shows while it holds a note (or is the one open).
+            let views = shelves.filter { model.shelf == $0.shelf || !NoteLibrary.listed($0.shelf, files, now: now).isEmpty }
+            if !views.isEmpty { header("Coming up") }
+            ForEach(views, id: \.title) { shelfRow($0.shelf, symbol: $0.symbol, title: $0.title) }
 
             header("Notebooks")
             // The notebooks scroll when there are more than fit (many of them, or the window at its smallest), and
-            // "+ Notebook" stays pinned under the list, always in reach.
+            // "New notebook" stays pinned under the list, always in reach.
             notebookList(books)
             Button { model.newNotebook() } label: {
                 HStack(spacing: 9) {
                     Image(systemName: "plus").font(.system(size: TextSize.small, weight: .medium)).frame(width: 10)
-                    Text("Notebook")
+                    Text("New notebook")
                     Spacer()
                 }
                 .font(.system(size: TextSize.body)).foregroundStyle(look.dim)
@@ -508,7 +508,7 @@ struct NotesWindowView: View {
         .background(look.sidebar.opacity(snapshotting ? 1 : 0.62))
     }
 
-    /// The notebooks, in a vertical scroll view: as tall as its rows while they fit (so "+ Notebook" sits right under
+    /// The notebooks, in a vertical scroll view: as tall as its rows while they fit (so "New notebook" sits right under
     /// them), else as tall as the room that's left, scrolling. The rows are an eager stack (a lazy one in this
     /// window's glass misbehaves as a settings page's does). While snapshotting, where scroll views draw as
     /// placeholders, a stand-in of the same size: the rows from the top, cut where the scroll view ends.
@@ -541,14 +541,17 @@ struct NotesWindowView: View {
             .padding(.top, 12).padding(.horizontal, 8).padding(.bottom, 5)
     }
 
-    private func shelfRow(_ shelf: NoteLibrary.Shelf, symbol: String, title: String, count: Int) -> some View {
+    private let shelves: [(shelf: NoteLibrary.Shelf, symbol: String, title: String)] = [
+        (.comingBack, "alarm", "Coming back"), (.watching, "eye", "Watching"), (.helpers, "hourglass", "Helpers at work"),
+    ]
+
+    private func shelfRow(_ shelf: NoteLibrary.Shelf, symbol: String, title: String) -> some View {
         let on = model.query.isEmpty && model.shelf == shelf
         return Button { model.query = ""; model.shelf = shelf } label: {
             HStack(spacing: 9) {
                 Image(systemName: symbol).font(.system(size: TextSize.small)).frame(width: 14)
-                Text(title).fontWeight(on ? .semibold : .regular)
+                Text(title)
                 Spacer(minLength: 4)
-                if count > 0 { Text("\(count)").foregroundStyle(look.dim) }
             }
             .font(.system(size: TextSize.body)).foregroundStyle(look.text)
             .padding(.horizontal, 8).padding(.vertical, 6)
@@ -562,7 +565,7 @@ struct NotesWindowView: View {
 
     /// What the main area shows: a search's hits, a notebook's notes (its cover first), or a view across notebooks.
     private struct Shown {
-        var title: String, subtitle: String
+        var title: String
         var book: Notebook?
         var papers: [PaperNote]
         var cover: PaperNote?
@@ -572,15 +575,15 @@ struct NotesWindowView: View {
     private var shown: Shown {
         if !model.query.isEmpty {
             let hits = model.found(model.query)
-            return Shown(title: "Search", subtitle: hits.count == 1 ? "1 note" : "\(hits.count) notes", book: nil, papers: hits, cover: nil, across: true)
+            return Shown(title: "Search", book: nil, papers: hits, cover: nil, across: true)
         }
         let all = model.index
         if let book {
             let listed = NoteLibrary.listed(.notebook(book.name), all.items, now: now).map { all.papers[$0] }
-            return Shown(title: book.name, subtitle: subtitle(book), book: book, papers: listed, cover: book.cover.flatMap { store.paper($0) }, across: false)
+            return Shown(title: book.name, book: book, papers: listed, cover: book.cover.flatMap { store.paper($0) }, across: false)
         }
         let listed = NoteLibrary.listed(model.shelf, all.items, now: now).map { all.papers[$0] }
-        return Shown(title: shelfWords.0, subtitle: listed.isEmpty ? "" : listed.count == 1 ? "1 note" : "\(listed.count) notes", book: nil, papers: listed, cover: nil, across: true)
+        return Shown(title: shelfWords.0, book: nil, papers: listed, cover: nil, across: true)
     }
 
     /// One page for a search, a notebook and a view alike: typing in the search or picking another notebook puts new
@@ -590,7 +593,7 @@ struct NotesWindowView: View {
         if canvasShowing, let book = shown.book {
             NotesCanvasView(model: model, book: book, papers: shown.papers, look: look)
         } else {
-            page(title: shown.title, subtitle: shown.subtitle, book: shown.book, papers: shown.papers, cover: shown.cover, across: shown.across)
+            page(title: shown.title, book: shown.book, papers: shown.papers, cover: shown.cover, across: shown.across)
                 // Other notes to show: from their top.
                 .onChange(of: "\(model.shelf)\n\(model.query)") { _, _ in top = ScrollPosition(edge: .top) }
         }
@@ -605,19 +608,14 @@ struct NotesWindowView: View {
         }
     }
 
-    /// Under a notebook's title, its count only (what else it is: labels by its buttons).
-    private func subtitle(_ book: Notebook) -> String { book.count == 1 ? "1 note" : "\(book.count) notes" }
-
-    private func page(title: String, subtitle: String, book: Notebook?, papers: [PaperNote], cover: PaperNote?, across: Bool) -> some View {
+    private func page(title: String, book: Notebook?, papers: [PaperNote], cover: PaperNote?, across: Bool) -> some View {
         let opened = app.paper.local.opened ?? [:]
         let fresh = papers.filter { !NoteShelf.faded(modified: $0.file.modified, opened: opened[$0.noteID], now: now) }
         let faded = papers.filter { NoteShelf.faded(modified: $0.file.modified, opened: opened[$0.noteID], now: now) }
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title).font(.system(size: TextSize.large, weight: .bold)).tracking(-0.26).foregroundStyle(look.dark ? Color.white : Color(white: 0.11))
-                    if !subtitle.isEmpty { Text(subtitle).font(.system(size: TextSize.body)).foregroundStyle(look.dim).lineLimit(1) }
-                }
+            HStack(spacing: 12) {
+                Text(title).font(.system(size: TextSize.large, weight: .bold)).tracking(-0.26).foregroundStyle(look.dark ? Color.white : Color(white: 0.11))
+                    .lineLimit(1)
                 Spacer()
                 if let book {
                     NotebookBar(model: model, book: book, look: look, layout: nil)
@@ -646,7 +644,7 @@ struct NotesWindowView: View {
     }
 
     private func viewToggle(_ book: Notebook) -> some View {
-        NotesViewToggle(view: book.view, look: look) { model.setView(book, $0) }.padding(.top, 4)
+        NotesViewToggle(view: book.view, look: look) { model.setView(book, $0) }
     }
 }
 
@@ -676,8 +674,7 @@ struct NotebookMenuItems: View {
     }
 }
 
-/// By a notebook's title: what it is in two words (Private, In the dock), "+ Note", and "…" with its menu (on a
-/// canvas, adding an area or words too).
+/// By a notebook's title: New note, and "…" with its menu (on a canvas, adding an area or words too).
 struct NotebookBar: View {
     @Environment(PetalApp.self) private var app
     @Environment(\.snapshotting) private var snapshotting
@@ -691,13 +688,12 @@ struct NotebookBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if book.isPrivate { Text("Private").font(.system(size: TextSize.small)).foregroundStyle(look.dim) }
-            if model.inDock(book) { Text("In the dock").font(.system(size: TextSize.small)).foregroundStyle(look.dim) }
+            // On a canvas the sidebar, whose row says it, may be hidden.
+            if book.isPrivate, layout != nil, !model.sidebar { PrivateMark(look: look) }
             Button { app.paper.newOnDesktop(in: book.name) } label: {
-                Label("Note", systemImage: "plus").font(.system(size: TextSize.callout)).foregroundStyle(look.text)
+                Label("New note", systemImage: "plus").font(.system(size: TextSize.callout)).foregroundStyle(look.text)
             }
             .buttonStyle(.plain)
-            .help("A new note in \(book.name)")
             // (A menu draws as a placeholder in a snapshot: its mark stands in for it there.)
             if snapshotting { more } else {
             Menu {
@@ -708,13 +704,23 @@ struct NotebookBar: View {
                 }
             } label: { more }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help("Notebook options").accessibilityLabel("Notebook options")
             }
         }
-        .padding(.top, 4)
     }
 }
 
-/// One notebook in the sidebar: its color, name, what it is (default, private) and how many notes; its menu on a
+/// A Private notebook's lock.
+struct PrivateMark: View {
+    let look: NotesLook
+
+    var body: some View {
+        Image(systemName: "lock.fill").font(.system(size: TextSize.small)).foregroundStyle(look.dim)
+            .help("Private: only helpers in this notebook can read it").accessibilityLabel("Private")
+    }
+}
+
+/// One notebook in the sidebar: its color, name and, on a Private one, a lock; its menu on a
 /// right-click; notes dropped on it are moved there. Drawn again only when something it shows changed (`==`), so a
 /// character typed in the search doesn't build every notebook's row and menu again.
 struct NotebookRow: View, Equatable {
@@ -737,11 +743,9 @@ struct NotebookRow: View, Equatable {
         Button { model.query = ""; model.shelf = .notebook(book.name) } label: {
             HStack(spacing: 9) {
                 RoundedRectangle(cornerRadius: Radius.chip).fill(Color(nsColor: color)).frame(width: 10, height: 10)
-                Text(book.name).fontWeight(on ? .semibold : .regular).lineLimit(1)
-                if isDefault { Text("new notes").font(.system(size: TextSize.small)).foregroundStyle(look.dim) }
-                if book.isPrivate { Text("private").font(.system(size: TextSize.small)).foregroundStyle(look.dim) }
+                Text(book.name).lineLimit(1)
                 Spacer(minLength: 4)
-                Text("\(book.count)").foregroundStyle(look.dim)
+                if book.isPrivate { PrivateMark(look: look) }
             }
             .font(.system(size: TextSize.body)).foregroundStyle(look.text)
             .padding(.horizontal, 8).padding(.vertical, 6)
@@ -749,6 +753,7 @@ struct NotebookRow: View, Equatable {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .help(isDefault ? "New notes go here" : "")
         .modifier(NoteDropTarget(on: droppable) { drop($0, into: book.name) })
         .contextMenu { menu }
     }
@@ -1001,10 +1006,7 @@ struct GridPaper: View, Equatable {
             .clipped()
             let tasks = NoteContract.taskItems(paper.file)
             if !tasks.isEmpty { TaskChips(items: tasks, tint: tint).padding(.bottom, 6) }
-            HStack(spacing: 6) {
-                if footer.dot { Circle().fill(Color(nsColor: color)).frame(width: 7, height: 7).opacity(footer.working ? 0.6 : 1) }
-                Text(footer.text).font(.system(size: TextSize.small)).foregroundStyle(PaperLook.footer).lineLimit(1)
-            }
+            Text(footer.text).font(.system(size: TextSize.small)).foregroundStyle(PaperLook.footer).lineLimit(1)
         }
         .padding(.top, 15).padding(.horizontal, 14).padding(.bottom, 12)
         .frame(width: size, height: size, alignment: .topLeading)
@@ -1044,8 +1046,8 @@ struct GridPaper: View, Equatable {
         switch first.kind {
         case .desktop: return first.desktop.map { "On Desktop \($0)" } ?? "On the Desktop"
         case .screen: return "On screen"
-        case .window: return first.appName.isEmpty ? first.label() : first.appName + (first.title.isEmpty ? "" : " · " + first.title)
-        case .person: return first.title + " · any chat app"
+        case .window: return first.appName.isEmpty ? first.label() : first.appName + (first.title.isEmpty ? "" : ", " + first.title)
+        case .person: return first.title
         default: return NoteText.site(first.label())
         }
     }
@@ -1090,12 +1092,12 @@ struct WatchNumber: View {
             Text(watch.last.isEmpty ? "…" : watch.last).font(.system(size: TextSize.title, weight: .semibold)).tracking(-0.48)
                 .foregroundStyle(PaperLook.color(NoteInk.mix(tint, 0.65, NoteInk.black)))
             if !watch.history.isEmpty {
-                Text(watch.history.prefix(2).joined(separator: " · ")).font(.system(size: TextSize.small)).strikethrough().foregroundStyle(Color(white: 0.6))
+                WatchHistory(history: watch.history)
             }
             // A crossing that couldn't be confirmed: its number, faint, as on the note itself (WatchCorner); the last
             // accepted value stays above it.
             if !watch.unconfirmed.isEmpty {
-                Text(watch.unconfirmed + " · couldn't confirm").font(.system(size: TextSize.micro)).foregroundStyle(Color(white: 0.6)).lineLimit(1)
+                Text("Couldn't confirm " + watch.unconfirmed).font(.system(size: TextSize.micro)).foregroundStyle(Color(white: 0.6)).lineLimit(1)
             }
         }
     }
@@ -1113,21 +1115,16 @@ struct CoverPaper: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("About this notebook").font(.system(size: TextSize.small, weight: .semibold)).foregroundStyle(PaperLook.color(NoteInk.letterhead(tint)))
                 .padding(.bottom, 9)
-            Text(parts.about.isEmpty ? "What this notebook is for." : parts.about).font(.system(size: TextSize.callout)).foregroundStyle(PaperLook.words)
+            Text(parts.about.isEmpty ? "Write what this notebook is for." : parts.about).font(.system(size: TextSize.callout))
+                .foregroundStyle(parts.about.isEmpty ? PaperLook.footer : PaperLook.words)
                 .lineSpacing(PaperLook.lineSpacing(TextSize.callout)).lineLimit(6)
-            Text("Petal remembers").font(.system(size: TextSize.small, weight: .semibold)).foregroundStyle(Color(white: 0.47)).padding(.top, 10).padding(.bottom, 2)
-            if parts.remembers.isEmpty {
-                Text("Nothing yet.").font(.system(size: TextSize.small)).foregroundStyle(Color(white: 0.55)).padding(.vertical, 4)
-                    .frame(maxWidth: .infinity, alignment: .leading).overlay(alignment: .top) { Rectangle().fill(.black.opacity(0.07)).frame(height: 1) }
+            if !parts.remembers.isEmpty {
+                Text("Petal remembers").font(.system(size: TextSize.small, weight: .semibold)).foregroundStyle(Color(white: 0.47)).padding(.top, 10).padding(.bottom, 2)
             }
             ForEach(Array(parts.remembers.prefix(6).enumerated()), id: \.offset) { _, memory in
-                Text(memory).font(.system(size: TextSize.small)).foregroundStyle(PaperLook.words).lineLimit(1).padding(.vertical, 4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(alignment: .top) { Rectangle().fill(.black.opacity(0.07)).frame(height: 1) }
+                Text(memory).font(.system(size: TextSize.small)).foregroundStyle(PaperLook.words).lineLimit(1).padding(.vertical, 3)
             }
             Spacer(minLength: 6)
-            Text("Helpers read this first. Edit it like any note.").font(.system(size: TextSize.small)).foregroundStyle(Color(white: 0.53))
-                .padding(.trailing, 20)
         }
         .padding(.top, 15).padding(.horizontal, 14).padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -1137,6 +1134,7 @@ struct CoverPaper: View {
         .background { PaperLook.color(NoteInk.paper(tint)).clipShape(.rect(cornerRadius: Radius.tile)).modifier(PaperShadow(glass: false)) }
         .environment(\.colorScheme, .light)
         .contentShape(.rect(cornerRadius: Radius.tile))
+        .help("Petal AI reads this before it works in this notebook")
         .onTapGesture { GridPaper.open(paper, app: app) }
     }
 }
@@ -1187,7 +1185,7 @@ struct NotesCanvasView: View {
                             .foregroundStyle(Color(red: 0.7, green: 0.15, blue: 0.12))
                     }
                     Spacer()
-                    NotebookBar(model: model, book: book, look: look, layout: layout).padding(.top, -4).padding(.trailing, 16)
+                    NotebookBar(model: model, book: book, look: look, layout: layout).padding(.trailing, 16)
                 }
                 NotesViewToggle(view: .canvas, look: look) { model.setView(book, $0) }
             }
@@ -1251,7 +1249,6 @@ struct CanvasBoard: View {
             .font(.system(size: TextSize.callout)).foregroundStyle(Color(white: 0.53))
             .padding(.horizontal, 10).padding(.vertical, 4)
             .background(look.dark ? Color(white: 0.2) : .white, in: .rect(cornerRadius: Radius.control))
-            .overlay { RoundedRectangle(cornerRadius: Radius.control).stroke(.black.opacity(0.15), lineWidth: 0.5) }
             .padding(.trailing, 20).padding(.bottom, 18)
         }
     }

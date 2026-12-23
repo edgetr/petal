@@ -59,7 +59,7 @@ extension ClaudePanel {
         // An AI session outside Petal working on a display of its own has no note: a tile of its own, after the notes.
         let outside = displays.outside.map { display in
             NotePreviewItem(id: display.id, app: "", appName: "", title: display.label.isEmpty ? "An AI session" : display.label,
-                            line: "Working on a display of its own", working: true, needsYou: false, hidden: false, pid: 0, window: nil,
+                            line: "Working on a hidden screen", working: true, needsYou: false, hidden: false, pid: 0, window: nil,
                             attached: false, display: display.id, outside: true)
         }
         return NoteStatus.order(all.map(\.1)).map { index in
@@ -82,7 +82,7 @@ extension ClaudePanel {
     }
 
     /// Some note waits for the person (its window in front, its tab showing, an answer) and isn't open in front of
-    /// them: the AI button wears a small ✦.
+    /// them: the AI button wears a small badge.
     var needsYou: Bool {
         notes.contains { (NoteStatus.needsYou(facts($0)) || $0.ready && $0.place == nil) && !(isOpen && current === $0) }
     }
@@ -206,7 +206,7 @@ struct NoteTile: View {
                 } else if item.attached {
                     VStack(spacing: 6) {
                         AppIconView(id: item.app, size: 36)
-                        if item.hidden { Text("Kept private").font(.system(size: TextSize.small)).foregroundStyle(.secondary) }
+                        if item.hidden { Text("Private app").font(.system(size: TextSize.small)).foregroundStyle(.secondary) }
                     }
                 } else {
                     ProviderMark(provider: app.chatProvider).foregroundStyle(.white.opacity(0.7)).frame(width: 30, height: 30)
@@ -268,12 +268,10 @@ struct NoteActivityLine: View {
         let agent = note.agent
         HStack(spacing: 6) {
             if let needs = agent.needs {
-                Circle().fill(Color(nsColor: app.accent)).frame(width: 6, height: 6)
                 Text("Waiting for you: " + needs).font(.system(size: TextSize.small)).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
             } else {
-                Image(systemName: "moon.zzz").font(.system(size: TextSize.caption)).foregroundStyle(.secondary)
-                Text("In the background · " + NoteStatus.step(agent.activity.text)).font(.system(size: TextSize.small)).foregroundStyle(.secondary)
+                Text("In the background: " + NoteStatus.step(agent.activity.text)).font(.system(size: TextSize.small)).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
             }

@@ -9,14 +9,14 @@ import UniformTypeIdentifiers
 /// when what it really is is a document and none of the kinds that run something or point elsewhere; anything else is
 /// shown in Finder, never opened. Tabs open only for http and https; mail only by its message address.
 enum NoteTasks {
-    /// A part in a few words: a tab's site (or title), a file's name, "Mail · title", a window's title.
+    /// A part in a few words: a tab's site (or title), a file's name, "Mail: title", a window's title.
     static func chip(_ item: NoteContract.TaskItem) -> String {
         switch item.kind {
         case "tab":
             let host = NoteText.host(item.target)
             return host.isEmpty ? (item.title.isEmpty ? "A tab" : item.title) : host
         case "file": return item.target.isEmpty ? (item.title.isEmpty ? "A file" : item.title) : (item.target as NSString).lastPathComponent
-        case "mail": return "Mail" + (item.title.isEmpty ? "" : " · " + item.title)
+        case "mail": return "Mail" + (item.title.isEmpty ? "" : ": " + item.title)
         default: return item.title.isEmpty ? "A window" : item.title
         }
     }

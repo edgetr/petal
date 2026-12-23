@@ -5,7 +5,7 @@ import SwiftUI
 /// over a desk like the sketch's.
 extension Snapshot {
     /// The sketch's desk behind the paper.
-    static let desk = Color(.sRGB, red: 0xd9 / 255.0, green: 0xdd / 255.0, blue: 0xe6 / 255.0)
+    static let desk = site ? Color.clear : Color(.sRGB, red: 0xd9 / 255.0, green: 0xdd / 255.0, blue: 0xe6 / 255.0)
 
     /// A busy made-up page behind a glass paper: headings, lines of text and coloured pictures.
     static var busyPage: some View {
@@ -43,19 +43,19 @@ extension Snapshot {
         var talk = NoteFile(id: "S2", created: day, modified: Date().addingTimeInterval(-3600), body: """
             # Talk outline
             Open with the question, then three examples. Keep it under ten minutes.
-            https://github.com
-            ![Crop of the slides · Monday](<Talk outline.assets/crop-1.png>)
+            https://venue.example/rooms
+            ![Crop of the slides, Monday](<Talk outline.assets/crop-1.png>)
             - [x] Draft the slides
             - [ ] Rehearse with a timer
             > The room has a clicker: ask for it at the desk.
             """)
         var page = NoteStick(kind: .tab)
-        page.url = "https://developer.apple.com/design/"
+        page.url = "https://talks.example/outline"
         var deck = NoteStick(kind: .file)
         deck.path = "/Users/someone/Talk.key"
         talk.places = [page, deck]
         let open = PaperNote(file: talk, url: root.appending(path: "Work/Talk outline.md"), notebook: "Work")
-        LinkPreviews.shared.preview("https://github.com", title: "GitHub · Build and ship software")
+        LinkPreviews.shared.preview("https://venue.example/rooms", title: "The Glasshouse, rooms and directions")
         let crop = NSImage(size: NSSize(width: 640, height: 240), flipped: false) { rect in
             NSGradient(colors: [NSColor(srgbRed: 0.85, green: 0.80, blue: 0.71, alpha: 1), NSColor(srgbRed: 0.37, green: 0.29, blue: 0.22, alpha: 1)])?
                 .draw(in: rect, angle: -70)
@@ -132,7 +132,7 @@ extension Snapshot {
         var plan = NoteFile(id: "H1", created: day, body: """
             # Garden talk
             Ask about the side room before Thursday. Bring the clicker.
-            https://github.com
+            https://venue.example/rooms
             """)
         plan.places = [page]
         plan.back = friday
@@ -169,7 +169,7 @@ extension Snapshot {
 
         // A coding helper's result, and the back of that note: steps and stamps.
         var pr = NoteStick(kind: .tab)
-        pr.url = "https://github.com/example/garden/pull/42"
+        pr.url = "https://code.example/garden/pull/42"
         var fix = NoteFile(id: "H2", created: day, body: "The date picker loses the time zone.")
         fix.places = [pr]
         var fixAsk = NoteHelp.Ask(id: "q3", words: "@Petal use Opus 5.5 to fix the date picker and open a PR. Done means the tests pass. Have GPT 6.1 Sol look for holes", at: now)
@@ -181,8 +181,8 @@ extension Snapshot {
                                 proof: ["tests ✓", "diff +9 −3", "PR #43"], link: "https://github.com/example/garden/pull/43", code: true, finish: "the tests pass"),
                    NoteHelp.Ink(who: "GPT 6.1 Sol", text: "1. Does the week view use the same picker? It still shows the old time.", objections: 1)]
         fix.steps = ["New worktree of ~/garden", "Found it: the picker drops the time zone", "Fixed DatePicker.swift", "The tests pass", "Pushed, opened PR #43"]
-        fix.stamps = [NoteHelp.Stamp(label: "ALLOWED · CLAUDE · ~/GARDEN", grant: "always:code:/Users/someone/garden", mac: "m"),
-                      NoteHelp.Stamp(label: "ALWAYS · GIT PUSH", grant: "rules:Bash(git push)", mac: "m")]
+        fix.stamps = [NoteHelp.Stamp(label: "Allowed: Claude in ~/garden", grant: "always:code:/Users/someone/garden", mac: "m"),
+                      NoteHelp.Stamp(label: "Always allowed: git push", grant: "rules:Bash(git push)", mac: "m")]
         fix.helper = NoteHelp.Helper(state: .done, who: "Opus 5.5", step: "", at: now.addingTimeInterval(-240))
         let fixed = PaperNote(file: fix, url: root.appending(path: "Work/Date picker.md"), notebook: "Work")
 

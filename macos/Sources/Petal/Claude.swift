@@ -867,7 +867,7 @@ final class Agent {
             Using the user's apps for them (when computerUse is on): petal_ui reads the window in front (in a sticky note, its own window) as text, with an id like e12 on everything that can be used. petal_act then presses, types into, focuses or scrolls one by its id, chooses an item of a pop-up menu (choose), a menu bar item by its path (\"File > Export…\"), or presses a key (cmd-s). Call petal_ui first. After a press, a choice, a menu item, a key or typing with submit, petal_act's reply shows the window as it is now with fresh ids: go on with those, and check there that it did what you meant. When an act wasn't done because the window changed, the reply shows the window too: choose again from it. Call petal_ui again only when a reply shows no window or says to. Prefer petal_apps and petal_windows to open, quit, bring forward or arrange, and a menu item or key over hunting for a button. Petal moves a pink pointer of its own and asks the user before it uses each app. What Accessibility can't press, Petal clicks for real once the user lets it click in that app (it asks once a reply), so just press it with petal_act. In a sticky note, on the note's own window, it works in the background instead: nothing comes forward, the user keeps working elsewhere. Some things can't be done in the background (menus and keys while they use that app, copying and pasting, the vault, an app that ignores background typing, a tab that isn't showing): petal_act then does nothing and says the window must be in front. Say in one line what you need and ask the user to click that window, and carry on with petal_ui once it's there; don't bring it forward yourself with petal_windows or petal_apps unless they ask. For something petal_ui doesn't show (a canvas, a game), or when petal_act says it can't be pressed, say so and ask the user to do it. Never type a password, card or key yourself: petal_vault fills them. If the user stops it, stop and say what's left.
             """),
             .init(about: "the vault", text: """
-            Petal's vault (petal_vault) holds the user's logins, contact info (each with who they are to the user: "me", "girlfriend", "mom"), addresses (each may belong to a contact), payment info and API keys. You see usernames, contact info and addresses in full, and a card's name, last four digits and expiry; never a password, card number, security code or key: Petal fills those itself. To log in: petal_ui, then petal_vault fill with fields {username: id, password: id} (Petal finds the login saved for that site); if there's none, petal_vault request (kind login, the same fields): the user types it into Petal's card and Petal fills it. For a new account, new_login (username, password_id, confirm_id) makes, saves and fills a strong password. For a shipping or contact form, find the person with list (kind contact; "my girlfriend" is the contact whose relationship says so, "me" is the user) and their address (kind address, its contact), then fill with item and fields, a field at a time or all at once, a country menu too. To pay, fill the card's fields with item, fields, buying (what you're buying, in a few words) and price: Petal shows the user one Buy card for that page's host first; once they say Buy, finish and place the order there by pressing its order button with petal_act (fill never presses Return after payment info; using the browser may ask once, like any app), and if they say Don't, stop. Fill one page or app at a time. Petal decides what fills by itself and what asks; when it asks and the user says no, don't find another way. Never ask the user to paste a password, card or key into the chat. Some apps the user keeps private: petal_look shows only their name.
+            Petal's vault (petal_vault) holds the user's logins, contact info (each with who they are to the user: "me", "girlfriend", "mom"), addresses (each may belong to a contact), payment info and API keys. You see usernames, contact info and addresses in full, and a card's name, last four digits and expiry; never a password, card number, security code or key: Petal fills those itself. To log in: petal_ui, then petal_vault fill with fields {username: id, password: id} (Petal finds the login saved for that site); if there's none, petal_vault request (kind login, the same fields): the user types it into Petal's card and Petal fills it. For a new account, new_login (username, password_id, confirm_id) makes, saves and fills a strong password. For a shipping or contact form, find the person with list (kind contact; "my girlfriend" is the contact whose relationship says so, "me" is the user) and their address (kind address, its contact), then fill with item and fields, a field at a time or all at once, a country menu too. To pay, fill the card's fields with item, fields, buying (what you're buying, in a few words) and price: Petal shows the user one Buy card for that page's host first; once they say Buy, finish and place the order there by pressing its order button with petal_act (fill never presses Return after payment info; using the browser may ask once, like any app), and if they cancel, stop. Fill one page or app at a time. Petal decides what fills by itself and what asks; when it asks and the user says no, don't find another way. Never ask the user to paste a password, card or key into the chat. Some apps the user keeps private: petal_look shows only their name.
             """),
             .init(about: "logins and one-time codes", text: NoteHelp.signIn(on: app.config.bool("aiSignIn")).text),
             .init(about: "Petal Notes", text: """
@@ -1277,15 +1277,12 @@ struct ClaudePanelView: View {
     private var header: some View {
         HStack(spacing: 8) {
             ProviderMark(provider: app.chatProvider).frame(width: 20, height: 20)
-                .rotationEffect(.degrees(agent.running ? 360 : 0))
-                .animation(agent.running ? .linear(duration: 2.4).repeatForever(autoreverses: false) : .default, value: agent.running)
-            Text("Quick question").font(.system(size: TextSize.heading, weight: .semibold))
-            if let worst = app.usage.worst {
-                Text("\(Int(((1 - worst.percent) * 100).rounded()))% left" + (worst.resetsAt.map { " · resets in " + PetalApp.until($0) } ?? ""))
+            Text("Petal AI").font(.system(size: TextSize.heading, weight: .semibold))
+            // What's left of the plan, only once it's nearly gone: the ring and Settings show it the rest of the time.
+            if let worst = app.usage.worst, worst.percent >= 0.9 {
+                Text("\(Int(((1 - worst.percent) * 100).rounded()))% left" + (worst.resetsAt.map { ", resets in " + PetalApp.until($0) } ?? ""))
                     .font(.system(size: TextSize.callout))
-                    .foregroundStyle(worst.percent >= 0.9 ? Color(red: 1, green: 0.42, blue: 0.54) : .secondary)
-            } else if let spent = app.usage.spentText {
-                Text(spent).font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
+                    .foregroundStyle(Color(red: 1, green: 0.42, blue: 0.54))
             }
             Spacer()
             // The model and effort, on clear glass as × is; the chevron turns up while the options are open.
@@ -1293,7 +1290,7 @@ struct ClaudePanelView: View {
                 panel.optionsOpen.toggle()
             } label: {
                 HStack(spacing: 5) {
-                    Text("\(modelName) · \(provider.map { app.config.string($0.effortSetting) } ?? "")").font(.system(size: TextSize.callout))
+                    Text("\(modelName), \(provider.map { app.config.string($0.effortSetting) } ?? "")").font(.system(size: TextSize.callout))
                     Image(systemName: "chevron.down").font(.system(size: TextSize.micro, weight: .bold))
                         .rotationEffect(.degrees(panel.optionsOpen ? 180 : 0))
                 }
@@ -1321,16 +1318,17 @@ struct ClaudePanelView: View {
                 .buttonStyle(.plain)
                 .disabled(!ready)
                 .opacity(ready ? 1 : 0.45)
-                .help(ready ? "Make this conversation a note on what's in front" : "Sticks once the answer is done")
+                .help(ready ? "Make this chat a note on what's in front" : "Ready once the answer is done")
             }
             if !agent.messages.isEmpty {
-                Button("New chat") { agent.reset(); panel.chatsOpen = false }.buttonStyle(.plain).font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
+                RoundButton(symbol: "square.and.pencil", size: 22) { agent.reset(); panel.chatsOpen = false }
+                    .help("New chat").accessibilityLabel("New chat")
             }
             // The kept chats: read one again, or carry it on.
             RoundButton(symbol: panel.chatsOpen ? "bubble.left.and.text.bubble.right.fill" : "clock.arrow.circlepath", size: 22) {
                 panel.chatsOpen.toggle()
             }
-            .help("Your chats")
+            .help("Your chats").accessibilityLabel("Your chats")
             RoundButton(symbol: "xmark", size: 22) { panel.close() }
         }
         .frame(height: 28)
@@ -1364,13 +1362,13 @@ struct ClaudePanelView: View {
                 }
             }
             OptionRow(title: "Effort") {
-                Segments(options: app.efforts(for: provider).map { ($0, $0) }, selection: Binding(get: { app.config.string(provider.effortSetting) },
+                Segments(options: app.efforts(for: provider).map { ($0, $0.capitalized) }, selection: Binding(get: { app.config.string(provider.effortSetting) },
                                                                                                   set: { app.config.set(provider.effortSetting, $0) }))
             }
             OptionRow(title: "Allow everything") {
                 let full = app.config.string("claudeAccess") == "full"
                 HStack {
-                    Text(full ? "Never asks before a step" : provider == .codex ? "Off: works inside your home folder" : "Off: safe actions run on their own")
+                    Text("Never asks before a step. Paying and your vault still ask.")
                         .font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
                     Spacer()
                     Toggle("", isOn: Binding(get: { full }, set: { app.config.set("claudeAccess", $0 ? "full" : "auto") }))
@@ -1385,7 +1383,7 @@ struct ClaudePanelView: View {
 
     /// Before the first message: three things to ask, for what's there (nothing, files handed over, a passage quoted).
     private var empty: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             ForEach(!panel.quotes.isEmpty ? Self.quoteSuggestions : panel.attachments.isEmpty ? Self.suggestions : Self.fileSuggestions, id: \.self) { suggestion in
                 SuggestionRow(text: suggestion) { panel.draft = suggestion; submit() }
             }
@@ -1464,7 +1462,7 @@ struct ConversationView: View {
                     ForEach(agent.messages) { message in
                         MessageView(message: message, last: message.id == agent.messages.last?.id).id(message.id)
                     }
-                    if agent.running { TypingDots().id("typing") }
+                    if agent.running { ProgressView().controlSize(.small).accessibilityLabel("Working").id("typing") }
                     ForEach(Array(agent.queued.enumerated()), id: \.offset) { index, text in
                         HStack(spacing: 6) {
                             Spacer(minLength: 100)
@@ -1512,7 +1510,7 @@ struct ChatInput: View {
         @Bindable var panel = panel
         HStack(spacing: 8) {
             TextField(agent.messages.isEmpty ? "Ask Petal AI…"
-                      : agent.running ? (app.config.string("chatWhileWorking") == "queue" ? "Add to what's next…" : "Steer it…") : "Reply…",
+                      : agent.running ? (app.config.string("chatWhileWorking") == "queue" ? "Write the next message…" : "Steer it…") : "Reply…",
                       text: $panel.draft)
                 .textFieldStyle(.plain)
                 .font(.system(size: TextSize.heading))
@@ -1597,14 +1595,10 @@ struct SuggestionRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack {
-                Text(text).font(.system(size: TextSize.body))
-                Spacer()
-                Text("↗").opacity(hovering ? 1 : 0)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 34)
-            .background(hovering ? .white.opacity(0.06) : .clear, in: .rect(cornerRadius: Radius.tile))
+            Text(text).font(.system(size: TextSize.body))
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+            .background(.white.opacity(hovering ? 0.12 : 0.06), in: .rect(cornerRadius: Radius.tile))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -1651,33 +1645,18 @@ struct MessageView: View {
                 }
                 if last && !app.claude.agent.pendingAsk.isEmpty {
                     HStack {
+                        Button("Don't allow") { app.claude.agent.deny() }.buttonStyle(.glass)
                         Button("Allow") { app.claude.agent.allow() }.buttonStyle(.glassProminent).tint(accent)
-                        Button("Don't") { app.claude.agent.deny() }.buttonStyle(.glass)
                     }
                 }
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white.opacity(0.05), in: .rect(cornerRadius: Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(accent.opacity(0.45)))
+            .background(.white.opacity(0.06), in: .rect(cornerRadius: Radius.card))
         }
     }
 
     static func markdown(_ text: String) -> AttributedString { Markdown.inline(text) }
-}
-
-struct TypingDots: View {
-    var body: some View {
-        TimelineView(.animation) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            HStack(spacing: 5) {
-                ForEach(0..<3) { i in
-                    Circle().fill(Color(nsColor: PetalApp.shared.accent)).frame(width: 6, height: 6)
-                        .opacity(0.25 + 0.75 * (sin((t - Double(i) * 0.16) * .pi / 0.42) + 1) / 2)
-                }
-            }
-        }
-    }
 }
 
 // MARK: - "+": add apps and folders
@@ -1856,12 +1835,12 @@ struct AppSearchView: View {
         let accent = Color(nsColor: app.accent)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Add to the dock").font(.system(size: TextSize.subtitle, weight: .semibold)).foregroundStyle(accent)
+                Text("Add to the dock").font(.system(size: TextSize.subtitle, weight: .semibold))
                 Spacer()
                 RoundButton(symbol: "xmark") { search.close() }
             }
             list(results).frame(height: CGFloat(shown) * Self.row, alignment: .top)
-            TextField("Add an app, folder or website…", text: $search.query)
+            TextField("App, folder or website", text: $search.query)
                 .textFieldStyle(.plain)
                 .font(.system(size: TextSize.heading))
                 .focused($focused)
@@ -1886,7 +1865,7 @@ struct AppSearchView: View {
 
     @ViewBuilder private func list(_ results: [AppSearch.Result]) -> some View {
         if results.isEmpty {
-            Text("Nothing matches").font(.system(size: TextSize.body)).foregroundStyle(.secondary)
+            Text("No matches").font(.system(size: TextSize.body)).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: Self.row - 2)
         } else if snapshotting {
             // Scroll views draw as placeholders off-screen: the rows that fit, as they'd show.
@@ -1936,8 +1915,8 @@ struct SearchRow: View {
             Text(result.name).font(.system(size: TextSize.body)).lineLimit(1).truncationMode(.middle)
             Spacer()
             // On the selected row, what Return or a click does: "Remove" for what's already there.
-            Text(added && selected ? "Remove" : result.isFolder ? (added ? "Stack ✓" : "+ Stack") : (added ? "In dock ✓" : "+ Add"))
-                .font(.system(size: TextSize.callout, weight: .medium)).foregroundStyle(added ? accent : .secondary)
+            Text(added ? (selected ? "Remove" : "Added") : "Add")
+                .font(.system(size: TextSize.callout, weight: .medium)).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 8)
         .frame(height: 40)

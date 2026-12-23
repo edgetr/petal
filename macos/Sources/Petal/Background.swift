@@ -688,7 +688,7 @@ enum NoteStatus {
     }
 
     /// What a run waiting its turn for a display says, wherever its state shows.
-    static let waitingForDisplay = "Waiting for a display"
+    static let waitingForDisplay = "Waiting for a hidden screen"
 
     /// What a run waiting its turn for an app says, wherever its state shows: "Waiting for TextEdit".
     static func waiting(for app: String) -> String { "Waiting for " + (app.isEmpty ? "an app" : app) }
@@ -706,7 +706,7 @@ enum NoteStatus {
     /// Shown in the preview: working (or queued for room: `running`), waiting for the person, or done and not seen.
     static func shows(_ facts: Facts) -> Bool { facts.running || facts.ready || needsYou(facts) || turn(facts) != nil }
 
-    /// Waiting for the person: the AI button gets a small ✦.
+    /// Waiting for the person: the AI button gets a small badge.
     static func needsYou(_ facts: Facts) -> Bool { facts.asking != nil || facts.needs != nil }
 
     static func line(_ facts: Facts) -> String {

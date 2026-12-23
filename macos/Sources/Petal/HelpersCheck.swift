@@ -1036,7 +1036,7 @@ private final class HelpersChecker {
             expect(approved < waited, "before the one that waited for room")
             // Its place free now, the fifth starts.
             expect(wait(15) { self.state(fifth) == .done }, "the fifth ran once a place was free (\(String(describing: state(fifth))))")
-            expect(disk(asker)?.stamps.contains { $0.label.contains("ALLOWED") } == true, "the Allow is stamped on the note's back")
+            expect(disk(asker)?.stamps.contains { $0.label.contains("Allowed") } == true, "the Allow is stamped on the note's back")
             return "the asker kept its place (\(ClaudePanel.atOnce) of \(ClaudePanel.atOnce) taken, a fifth waiting); Allow's continuation ran at once in the same session, then the fifth"
         }
     }
@@ -1098,10 +1098,10 @@ private final class HelpersChecker {
             expect(secondGot == nil && secondFailed == nil && made.count == 1, "the second waits (limit 1)")
             expect(app.displays.waits(callers[1]) && !app.displays.waits(callers[0]), "it's known to wait for a display")
             let waiting = app.claude.note(withID: callers[1])
-            expect(waiting.map { NoteStatus.line(self.app.claude.facts($0)) } == NoteStatus.waitingForDisplay, "its line says Waiting for a display")
+            expect(waiting.map { NoteStatus.line(self.app.claude.facts($0)) } == NoteStatus.waitingForDisplay, "its line says Waiting for a hidden screen")
             expect(waiting?.agent.activity.text == NoteStatus.waitingForDisplay, "and so does its note's step")
-            expect(HelperBar.line(run: helpers.runs[ids[1]], helper: nil, displays: app.displays).hasSuffix(NoteStatus.waitingForDisplay),
-                   "and its note's bar (\(HelperBar.line(run: helpers.runs[ids[1]], helper: nil, displays: app.displays)))")
+            expect(AskBubble.doing(run: helpers.runs[ids[1]], helper: nil, displays: app.displays).hasSuffix(NoteStatus.waitingForDisplay),
+                   "and its note's bar (\(AskBubble.doing(run: helpers.runs[ids[1]], helper: nil, displays: app.displays)))")
             // The first is stopped: its display goes, and the one waiting gets the next.
             helpers.stop(ids[0])
             expect(wait(5) { removed == Array(made.prefix(1)) }, "Stop removed the first run's display (\(removed))")
@@ -1327,7 +1327,7 @@ private final class HelpersChecker {
             expect(displays.waitsForApp(two.caller) == "Writer" && displays.waitsForApp(one.caller) == nil, "it's known to wait for Writer")
             let waiting = app.claude.note(withID: two.caller)
             expect(waiting.map { NoteStatus.line(self.app.claude.facts($0)) } == "Waiting for Writer", "the AI button's preview says Waiting for Writer")
-            let bar = HelperBar.line(run: helpers.runs[two.id], helper: nil, displays: displays)
+            let bar = AskBubble.doing(run: helpers.runs[two.id], helper: nil, displays: displays)
             expect(bar.hasSuffix("Waiting for Writer"), "and so does its note's bar (\(bar))")
             expect(!displays.waits(two.caller), "it isn't waiting for a display: it has one")
             // A run never has another's window.

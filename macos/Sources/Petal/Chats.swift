@@ -59,7 +59,8 @@ enum Chats {
     nonisolated static func flush() { queue.sync {} }
 }
 
-/// The chats list, in place of the conversation: each with its first words, its AI and when; one picked comes back.
+/// The chats list, in place of the conversation: each with its AI and its first words (when, in its tooltip); one
+/// picked comes back.
 struct ChatsList: View {
     @Environment(PetalApp.self) private var app
     let panel: ClaudePanel
@@ -78,7 +79,7 @@ struct ChatsList: View {
             let shown = chats.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
                 || $0.lines.contains { $0.text.localizedCaseInsensitiveContains(query) } }
             if loaded && shown.isEmpty {
-                Text(chats.isEmpty ? "No chats yet. Every chat is kept here." : "No chat has that.")
+                Text(chats.isEmpty ? "No chats yet." : "No chats match.")
                     .font(.system(size: TextSize.callout)).foregroundStyle(.secondary).padding(.vertical, 6)
             }
             ScrollView {
@@ -114,18 +115,19 @@ private struct ChatRow: View {
     var body: some View {
         HStack(spacing: 8) {
             ProviderMark(provider: Provider(rawValue: chat.provider)).frame(width: 14, height: 14).opacity(0.8)
-            Text(chat.title).font(.system(size: TextSize.body, weight: current ? .semibold : .regular)).lineLimit(1)
+            Text(chat.title).font(.system(size: TextSize.body)).lineLimit(1)
             Spacer(minLength: 8)
             // A note: the app it was stuck to.
             if let place = chat.place, !place.app.isEmpty {
                 AppIconView(id: place.app, size: 14).help(place.appName)
             }
-            Text(chat.updated, format: .relative(presentation: .named)).font(.system(size: TextSize.small)).foregroundStyle(.secondary)
             if hovering { RoundButton(symbol: "trash", size: 20, action: delete) }
         }
         .padding(.horizontal, 8).frame(height: 30)
-        .background(hovering ? .white.opacity(0.07) : .clear, in: .rect(cornerRadius: Radius.control))
+        .background(.white.opacity(current ? 0.12 : hovering ? 0.07 : 0), in: .rect(cornerRadius: Radius.control))
         .contentShape(.rect)
+        .help(chat.updated.formatted(date: .abbreviated, time: .shortened))
+        .accessibilityAddTraits(current ? .isSelected : [])
         .onHover { hovering = $0 }
         .onTapGesture(perform: open)
     }

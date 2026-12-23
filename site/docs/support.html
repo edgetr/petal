@@ -24,22 +24,21 @@
   <script src="/site.js" defer></script>
   <script defer src="/_vercel/insights/script.js"></script>
 </head>
-<body class="docs-page">
+<body>
   <a class="skip" href="#main">Skip to content</a>
   <!-- Every docs page repeats this header, the sidebar and the footer: a change to one goes on all of them. -->
   <header class="dtop">
     <div class="dtop-in">
       <a class="brand" href="/"><img src="/icon.svg" width="32" height="32" alt="">Petal</a>
       <a class="dtop-link" href="/docs" aria-current="page">Docs</a>
-      <a class="dtop-link" href="https://github.com/edgetr/petal">GitHub</a>
+      <a class="dtop-icon" href="https://github.com/edgetr/petal" aria-label="Petal on GitHub" title="GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5C5.4.5 0 5.9 0 12.5c0 5.3 3.44 9.8 8.2 11.38.6.11.82-.26.82-.58v-2.27c-3.34.72-4.04-1.42-4.04-1.42-.55-1.38-1.34-1.75-1.34-1.75-1.09-.75.09-.73.09-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.5 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.94 0-1.31.47-2.38 1.24-3.22-.13-.31-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.29-1.23 3.29-1.23.66 1.66.25 2.87.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.62-2.81 5.63-5.48 5.93.43.37.81 1.1.81 2.22v3.33c0 .32.22.7.83.58A12 12 0 0 0 24 12.5C24 5.9 18.63.5 12 .5Z"/></svg></a>
       <button class="theme-toggle" type="button" data-toggle-theme aria-pressed="false" aria-label="Switch to dark appearance"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/></svg></button>
       <a class="dtop-get" href="/download/mac">Download</a>
     </div>
   </header>
 
-  <div class="field paper dhead">
+  <div class="paper dhead">
     <div class="dwrap">
-      <p class="crumb"><a href="/docs">Docs</a> <span aria-hidden="true">›</span> Help</p>
       <h1>Support</h1>
       <p class="lede">Run Petal's built-in check first when something looks wrong, see what stays on your Mac, or report a bug or security issue.</p>
     </div>
@@ -49,12 +48,12 @@
     <main id="main" class="dmain">
       <article class="prose">
 <h2 id="troubleshooting">Troubleshooting</h2>
-<p>Open Settings › About › “Check Petal” to check Petal's signature, damaged settings files, unknown settings, apps no longer installed, macOS's Dock hidden while Petal isn't running, the Dock helper, whether your AI is installed and signed in, and Petal's skill. Choose “Fix these” to repair what it safely can — damaged settings files are backed up before starting fresh.</p>
+<p>Open Settings › About › “Check Petal” to check Petal's signature, damaged settings files, unknown settings, apps no longer installed, macOS's Dock hidden while Petal isn't running, the Dock helper, whether your AI is installed and signed in, and Petal's skill. Choose “Fix problems” to repair what it safely can — damaged settings files are backed up before starting fresh.</p>
 <p>You can also open the AI panel and choose “Something in Petal isn't working right”.</p>
 <ul><li><b>Petal AI does nothing:</b> test <code>claude -p hi</code> (or <code>codex</code>) in Terminal to confirm the AI tool works on its own, then check Settings › Petal AI.</li><li><b>macOS's Dock didn't come back after a crash:</b> wait up to 30 seconds for Petal's Dock helper, or run <code>petal restore-dock</code> in Terminal.</li></ul>
 <aside class="aside"><p><b>In Terminal.</b> Run <code>petal doctor</code> for the same check, or <code>petal doctor --fix</code> to repair what it safely can. Run <code>petal logs</code> (optionally followed by a number of minutes; default 30) to read Petal's own log — it never records titles, addresses, file names or what you wrote. Run <code>petal restore-dock</code> to bring macOS's Dock back as you had it.</p></aside>
 <h2 id="reporting-a-problem">Reporting a problem</h2>
-<p>Choose Settings › About › “Report a problem…” (or run <code>petal report "&lt;what&gt;"</code> in Terminal). Petal leaves out your name, window titles and files, lets you review everything with “Show the report”, and posts to Petal's public GitHub page once you choose “Post it”. Posting needs a GitHub account.</p>
+<p>Choose Settings › About › “Report a problem…” (or run <code>petal report "&lt;what&gt;"</code> in Terminal). Petal leaves out your name, window titles and files, lets you review everything with “Preview report”, and posts to Petal's public GitHub page once you choose “Post on GitHub”. Posting needs a GitHub account.</p>
 <h2 id="privacy-in-brief">Privacy in brief</h2>
 <p>Petal has no server and no analytics. What you ask Petal AI goes through your own Claude Code, Codex or API key. Website shortcut icons are fetched from the sites themselves, and update checks go to GitHub.</p>
 <p>Your data stays on your Mac (and iCloud Drive for notes):</p>
@@ -69,27 +68,21 @@ cd petal
 macos/build.sh
 macos/checks/run.sh</code></pre>
 </article>
-      <nav class="pager" aria-label="Previous and next"><a class="pn prev" href="/docs/agents"><span>Previous</span>Your own agents</a></nav>
+      <nav class="pager" aria-label="Previous and next"><a class="pn prev" href="/docs/agents"><span>Previous</span>Other AI agents</a></nav>
     </main>
     <div class="side-wrap">
         <nav class="side" aria-label="Docs">
         <a href="/docs">Overview</a>
-        <p class="side-group">Start</p>
         <a class="s-paper" href="/docs/getting-started">Getting started</a>
-        <p class="side-group">Your dock</p>
         <a class="s-pink" href="/docs/dock">The dock</a>
-        <a class="s-yellow" href="/docs/customize">Make it yours</a>
+        <a class="s-yellow" href="/docs/customize">Customize Petal</a>
         <a class="s-yellow" href="/docs/settings">Settings</a>
-        <p class="side-group">Notes</p>
         <a class="s-orange" href="/docs/notes">Petal Notes</a>
         <a class="s-orange" href="/docs/helpers">Helpers in notes</a>
-        <p class="side-group">Petal AI</p>
         <a class="s-blue" href="/docs/petal-ai">Petal AI</a>
         <a class="s-green" href="/docs/routines">Routines</a>
-        <p class="side-group">The vault</p>
         <a class="s-purple" href="/docs/vault">The vault</a>
-        <a class="s-purple" href="/docs/agents">Your own agents</a>
-        <p class="side-group">Help</p>
+        <a class="s-purple" href="/docs/agents">Other AI agents</a>
         <a class="s-paper" href="/docs/support" aria-current="page">Support</a>
         </nav>
     </div>
@@ -97,11 +90,9 @@ macos/checks/run.sh</code></pre>
 
   <footer class="dfoot">
     <div class="dwrap">
-      <div class="dfoot-row">
-        <a class="brand" href="/"><img src="/icon.svg" width="28" height="28" alt="">Petal</a>
-        <p class="dfoot-links"><a href="/download/mac">Download</a><a href="/docs">Docs</a><a href="https://github.com/edgetr/petal">GitHub</a><a href="https://github.com/edgetr/petal/releases">Releases</a><a href="/docs/support">Support</a><a href="mailto:founder@edgetr.tech">founder@edgetr.tech</a></p>
-      </div>
-      <p class="dfoot-more"><a href="https://edgetr.tech">Edgetr</a><span aria-hidden="true">·</span><a href="https://volplane.me">Volplane</a><a href="https://sayzen-app.vercel.app">Sayzen</a><a href="https://fitlink.page">FitLink</a><a href="https://farside-six.vercel.app">Farside</a></p>
+      <a href="https://edgetr.tech">By Edgetr</a>
+      <nav aria-label="Footer"><a href="/docs">Docs</a><a href="https://github.com/edgetr/petal/releases">Releases</a><a href="mailto:founder@edgetr.tech">Contact</a></nav>
+      <nav class="family" aria-label="Also by Edgetr"><span>Also by Edgetr</span><a href="https://volplane.me">Volplane</a><a href="https://sayzen-app.vercel.app">Sayzen</a><a href="https://fitlink.page">FitLink</a><a href="https://farside-six.vercel.app">Farside</a><a href="https://drop-mac.vercel.app">Drop</a></nav>
     </div>
   </footer>
 </body>

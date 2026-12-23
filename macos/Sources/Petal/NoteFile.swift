@@ -217,7 +217,7 @@ struct NoteStick: Equatable, Sendable {
         case .tab: return NoteText.shortAddress(url).isEmpty ? (title.isEmpty ? "a tab" : title) : NoteText.shortAddress(url)
         case .file:
             let name = (path as NSString).lastPathComponent.isEmpty ? "a file" : (path as NSString).lastPathComponent
-            return spot.isEmpty ? name : name + " · " + spot
+            return spot.isEmpty ? name : name + ", " + spot
         case .window: return title.isEmpty ? (appName.isEmpty ? "a window" : "\(appName) window") : title
         case .app: return "all of \(appName.isEmpty ? app : appName)"
         case .desktop: return desktop.map { "Desktop \($0)" } ?? "the Desktop"

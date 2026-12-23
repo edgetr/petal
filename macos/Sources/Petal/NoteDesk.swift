@@ -2383,9 +2383,7 @@ final class NoteDesk {
         let place = places.indices.contains(index) ? places[index].label(found: found[paper.key] ?? true) : "not stuck anywhere"
         let rest = places.indices.filter { $0 != index }
         let others = rest.count == 1 ? places[rest[0]].alsoLabel : rest.isEmpty ? "" : "\(rest.count) places"
-        // A person's note says where it shows: beside them in any chat app.
-        let person = places.indices.contains(index) && places[index].kind == .person
-        return (place, person ? "any chat app · " + paper.notebook : paper.notebook, others)
+        return (place, paper.notebook, others)
     }
 
     /// The folded note's one line of what's coming: a helper at work, when it comes back, its watcher, or when it
@@ -2404,7 +2402,7 @@ final class NoteDesk {
             let here = local.standing == nil || NoteHelp.stands(NoteHelp.Standing(watch, on: paper.noteID), in: local.standing)
             return watch.foot(thisMac: watch.mac == local.mac && here)
         }
-        if file.fromPetal { return "From Petal · " + Self.when(file.created) }
+        if file.fromPetal { return "From Petal, " + Self.when(file.created) }
         return Self.when(file.modified)
     }
 

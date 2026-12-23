@@ -103,7 +103,7 @@ struct VaultFormView: View {
                 Text(request.detail).font(.system(size: TextSize.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if [.apiKey, .address].contains(form.kind) {
-                labelled(form.kind == .address ? "Label (Home, Work…)" : "Name") { TextField(form.kind == .address ? "Home" : "OpenAI", text: $answer.title) }
+                labelled("Name") { TextField(form.kind == .address ? "Home" : "OpenAI", text: $answer.title) }
             }
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .top, spacing: 10) {
@@ -188,7 +188,7 @@ struct VaultFormView: View {
 
 // MARK: - Settings › Vault
 
-/// Every item in the vault: tabs by kind with counts, search, a new item of each kind, each editable; showing a
+/// Every item in the vault: tabs by kind, search, a new item of each kind, each editable; showing a
 /// password, card number, security code or key asks for Touch ID or the Mac's password first. Secrets from before
 /// kinds wait under All to be sorted (what each one is), and fill only after asking until then. Import (Apple
 /// Passwords, Chrome, Proton Pass, Petal) by button or drop, and export (Petal's file, or logins as CSV) after Touch ID.
@@ -239,13 +239,13 @@ struct VaultSettings: View {
                         Button("Try again") { model.load() }.buttonStyle(.glass)
                     }
                 } else if shown.isEmpty {
-                    Text(model.items.isEmpty ? "Nothing yet." : "Nothing matches.")
+                    Text(model.items.isEmpty ? "Your vault is empty." : "No items match.")
                         .font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
                 }
                 // Every row, not lazily: a lazy list on this page sets AppKit's constraint updates looping as the
                 // page comes in (the window stops updating, or AppKit throws).
                 ForEach(shown) { item in
-                    Button { isNew = false; editing = item } label: { VaultRow(item: item, showKind: tab == nil) }
+                    Button { isNew = false; editing = item } label: { VaultRow(item: item) }
                         .buttonStyle(.plain)
                 }
             }
@@ -270,7 +270,7 @@ struct VaultSettings: View {
     }
 
     private var sortGroup: some View {
-        SettingsGroup(title: "Tell Petal what each one is", footer: "Until then, Petal asks before filling them.") {
+        SettingsGroup(title: "Unsorted", footer: "Petal asks before filling these until you say what each one is.") {
             ForEach(unsorted) { item in
                 HStack(spacing: 8) {
                     Button { isNew = false; editing = item } label: { VaultRow(item: item) }
@@ -281,25 +281,28 @@ struct VaultSettings: View {
         }
     }
 
-    private var tabs: some View {
-        HStack(spacing: 6) {
-            tabButton(nil, "All", model.items.count)
-            ForEach(VaultKind.made) { kind in tabButton(kind, kind.plural, model.items.filter { $0.kind == kind }.count) }
+    /// The kinds the vault holds; none while there's only one.
+    @ViewBuilder private var tabs: some View {
+        let held = Set(model.items.map(\.kind))
+        let kinds = VaultKind.made.filter { held.contains($0) || $0 == tab }
+        if kinds.count > 1 {
+            HStack(spacing: 6) {
+                tabButton(nil, "All")
+                ForEach(kinds) { kind in tabButton(kind, kind.plural) }
+            }
         }
     }
 
-    /// A kind, with how many it holds: the one showing is clear glass of its own, the others only their words.
-    private func tabButton(_ kind: VaultKind?, _ title: String, _ count: Int) -> some View {
+    /// A kind: the one showing is clear glass of its own, the others only their words.
+    private func tabButton(_ kind: VaultKind?, _ title: String) -> some View {
         Button { tab = kind } label: {
-            HStack(spacing: 4) {
-                Text(title).font(.system(size: TextSize.callout, weight: tab == kind ? .semibold : .regular))
-                Text("\(count)").font(.system(size: TextSize.small).monospacedDigit()).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 9).padding(.vertical, 5)
-            .contentShape(.capsule)
-            .glassEffect(tab == kind ? .clear.interactive() : .identity, in: .capsule)
+            Text(title).font(.system(size: TextSize.callout, weight: .medium))
+                .padding(.horizontal, 9).padding(.vertical, 5)
+                .contentShape(.capsule)
+                .glassEffect(tab == kind ? .clear.interactive() : .identity, in: .capsule)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(tab == kind ? .isSelected : [])
     }
 
     private var filtered: [VaultItem] {
@@ -322,13 +325,13 @@ struct VaultSettings: View {
     // MARK: Import and export
 
     private var transfer: some View {
-        SettingsGroup(title: "Import and export", footer: "An export holds your secrets as plain text.") {
-            SettingRow(title: "Import", help: "From Apple Passwords, Chrome, Proton Pass or Petal") {
-                Text(dropping ? "Drop it here" : "or drop a file here").font(.system(size: TextSize.small)).foregroundStyle(.secondary)
+        SettingsGroup(title: "Import and export") {
+            SettingRow(title: "Import", tip: "A file from Apple Passwords, Chrome, Proton Pass or Petal. You can also drop it on this page.") {
+                if dropping { Text("Drop to import").font(.system(size: TextSize.small)).foregroundStyle(.secondary) }
                 Button("Choose…") { chooseImport() }.buttonStyle(.glass)
             }
             if let imported { importedRow(imported) }
-            SettingRow(title: "Export") {
+            SettingRow(title: "Export", help: "The file holds your secrets as plain text.") {
                 Menu("Choose…") {
                     Button("Everything, as a Petal file") { export(.petal) }
                     Button("Logins, for Apple Passwords or Chrome") { export(.csv) }
@@ -435,7 +438,7 @@ struct VaultSettings: View {
             panel.message = "This file will hold your secrets as plain text."
             guard panel.runModal() == .OK, let url = panel.url else { return }
             model.export(format, to: url) { failed in
-                exported = failed ?? "Saved to \(url.lastPathComponent). It holds your secrets as plain text: keep it safe, and move it to the Trash once you're done."
+                exported = failed ?? "Saved to \(url.lastPathComponent). Move it to the Trash once you're done."
             }
         }
     }
@@ -465,7 +468,6 @@ struct DropExport: ViewModifier {
 
 struct VaultRow: View {
     let item: VaultItem
-    var showKind = false
 
     var body: some View {
         let _ = BodyCount.hit("VaultRow")
@@ -473,13 +475,14 @@ struct VaultRow: View {
             Image(systemName: item.kind.symbol).font(.system(size: TextSize.small, weight: .semibold))
                 .foregroundStyle(Part.vault.onColor)
                 .frame(width: 24, height: 24).background(Part.vault.color, in: .rect(cornerRadius: Radius.control))
+                .help(item.kind.name)
+                .accessibilityLabel(item.kind.name)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title.isEmpty ? item.kind.name : item.title).font(.system(size: TextSize.body))
                 let subtitle = Vault.subtitle(item)
                 if !subtitle.isEmpty { Text(subtitle).font(.system(size: TextSize.small)).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer(minLength: 8)
-            if showKind { Text(item.kind.name).font(.system(size: TextSize.small)).foregroundStyle(.secondary) }
             Image(systemName: "chevron.right").font(.system(size: TextSize.caption, weight: .semibold)).foregroundStyle(.tertiary)
         }
         .contentShape(.rect)
@@ -540,16 +543,13 @@ struct VaultEditor: View {
     }
 
     var body: some View {
-        SettingsGroup(title: isNew ? "New \(item.kind.name.lowercased())" : sorting ? "\(item.kind.name) (was unsorted)" : item.kind.name) {
+        SettingsGroup(title: isNew ? "New \(item.kind.name.lowercased())" : item.kind.name) {
             VStack(alignment: .leading, spacing: 10) {
                 row(titleLabel) { TextField(titlePrompt, text: $item.title) }
                 if item.kind == .unsorted {
                     row("What is it?") {
-                        HStack {
-                            Text("Petal asks before filling it anywhere until you say.").font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
-                            Spacer(minLength: 8)
-                            SortMenu(label: "Choose…") { kind in item = Vault.sort(item, as: kind) }
-                        }
+                        SortMenu(label: "Choose…") { kind in item = Vault.sort(item, as: kind) }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 if item.kind == .login || item.kind == .apiKey {
@@ -598,12 +598,8 @@ struct VaultEditor: View {
         }
     }
 
-    /// An unsorted secret being given its kind here: saved as that kind, with the same id.
-    private var sorting: Bool { model.items.first { $0.id == item.id }?.kind == .unsorted && item.kind != .unsorted }
-
     private var titleLabel: String {
         switch item.kind {
-        case .address: "Label (Home, Work…)"
         case .contact: "Name in your vault"
         default: "Name"
         }

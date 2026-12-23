@@ -31,7 +31,7 @@ Gatekeeper warning.
 - **Petal's viewer.** Open a PDF, a Word document or a deck with your notes in the margin beside the
   passage they're about.
 - **Petal AI.** It sees what's in front of you and can use your apps for you with a pointer of its
-  own (yours never moves). What changes something asks first: Allow, Always or Don't. Stop or Escape
+  own (yours never moves). What changes something asks first: Allow, Always allow or Don't allow. Stop or Escape
   ends it.
 - **The vault.** Logins, addresses, cards and API keys in your Keychain. Petal AI logs in, fills
   forms and checks out with them without ever seeing a password, a card number or a key. It asks

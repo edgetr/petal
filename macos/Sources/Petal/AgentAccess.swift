@@ -753,7 +753,7 @@ enum AgentAccess {
 
     // MARK: Grants
 
-    /// "Always for this project": an agent may use an item in a project (and its folders) without asking. Kept
+    /// "Always allow in this project": an agent may use an item in a project (and its folders) without asking. Kept
     /// without any secret, in a file of Petal's (AgentCallers.swift).
     struct Grant: Codable, Equatable, Identifiable {
         var id = UUID().uuidString

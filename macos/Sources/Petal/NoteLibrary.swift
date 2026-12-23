@@ -295,18 +295,15 @@ enum NoteLibrary {
     /// where it's stuck (`place`: the letterhead's words for its first place), else that it's on no place.
     struct Footer: Equatable {
         var text: String
-        var dot = false
-        var working = false
     }
 
     static func footer(_ file: NoteFile, place: String?, now: Date) -> Footer {
         if let helper = NoteContract.helper(file), helper.state != .done {
             let who = helper.who.isEmpty ? "A helper" : helper.who
-            return Footer(text: helper.state == .waiting ? "\(who) needs you" : helper.step.isEmpty ? "\(who) is at work" : helper.step,
-                          dot: true, working: helper.state == .working)
+            return Footer(text: helper.state == .waiting ? "\(who) needs you" : helper.step.isEmpty ? "\(who) is at work" : helper.step)
         }
-        if let back = NoteContract.back(file), back >= now { return Footer(text: "Back " + backWords(back, now: now), dot: true) }
-        if let watch = NoteContract.watch(file) { return Footer(text: watch.paused ? "Watching · paused" : watch.every.isEmpty ? "Watching" : "Watching · every \(watch.every)") }
+        if let back = NoteContract.back(file), back >= now { return Footer(text: "Back " + backWords(back, now: now)) }
+        if let watch = NoteContract.watch(file) { return Footer(text: watch.paused ? "Watching, paused" : "Watching") }
         if let place, !place.isEmpty { return Footer(text: place) }
         return Footer(text: "Not stuck anywhere")
     }

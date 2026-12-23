@@ -140,7 +140,7 @@ extension Snapshot {
             NotebookFanView(book: garden, papers: app.paper.fanned(garden)) {}
                 .padding(.leading, 12 + 5 * 60 + 25 - NoteFan.width(count: app.paper.fanned(garden).count) / 2 - 6)
             HStack(spacing: 10) {
-                Image(systemName: "sparkle").font(.system(size: TextSize.title)).foregroundStyle(Color(red: 0.85, green: 0.21, blue: 0.5))
+                Image(systemName: "bubble.left.fill").font(.system(size: TextSize.title)).foregroundStyle(Color(red: 0.85, green: 0.21, blue: 0.5))
                     .frame(width: 50, height: 50).glassEffect(.clear, in: .circle)
                 ForEach(["#4f8ef7", "#2fb36d", "#f2a33a", "#222222"], id: \.self) { hex in
                     RoundedRectangle(cornerRadius: Radius.tile).fill(Color(nsColor: NSColor(hex: hex) ?? .gray)).frame(width: 50, height: 50)

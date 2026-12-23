@@ -43,7 +43,7 @@ struct NoteHelpCheck {
         expect(back == file, "every helper key reads back as written", text)
         expect(back.helper?.state == .working && back.helper?.asked == "@Petal check: this", "the helper")
         expect(back.ink.count == 2 && back.ink[0].text == "Line one\nLine two: \"quoted\"" && back.ink[0].proof == ["run.sh ✓", "diff +4 −2"], "ink with its proof")
-        expect(back.ink[1].heading == "Codex · 1 objection", "a second opinion's heading", back.ink[1].heading)
+        expect(back.ink[1].heading == "Codex, 1 objection", "a second opinion's heading", back.ink[1].heading)
         expect(back.watch?.last == "$310" && back.watch?.history == ["$320"], "a watcher: newest, the older struck", "\(String(describing: back.watch))")
         expect(back.task.count == 2 && back.task[1].kind == .mail, "a task's parts")
         expect(back.back == now && back.fromPetal, "back and from")
@@ -328,7 +328,7 @@ struct NoteHelpCheck {
         expect(NoteHelp.due(daily, now: now, calendar: calendar), "yesterday's: due after 9")
         daily.paused = true
         expect(!NoteHelp.due(daily, now: now, calendar: calendar), "paused: never")
-        expect(daily.foot(thisMac: true) == "Mornings · Paused" && NoteHelp.Watch(every: "1d", line: "x", mac: "m", at: "09:00").foot(thisMac: true) == "Mornings · this Mac", "the folded note's line")
+        expect(daily.foot(thisMac: true) == "Mornings, paused" && NoteHelp.Watch(every: "1d", line: "x", mac: "m", at: "09:00").foot(thisMac: true) == "Mornings", "the folded note's line")
 
         // MARK: A notebook's memory
 
@@ -1485,8 +1485,8 @@ struct NoteHelpCheck {
                "the vault unreadable: nothing can be shielded, so a run can't start and output arriving fails it (nothing held)")
         let firstUnsure: NoteHelp.Watch = { var w = NoteHelp.Watch(every: "1d", line: "under $100", mac: "m"); w.unconfirmed = "$95"; return w }()
         let corner = NoteHelp.corner(firstUnsure)
-        expect(corner != nil && corner?.number == nil && corner?.faint == "$95 · couldn't confirm",
-               "a first reading that couldn't be confirmed: the corner is drawn, its number faint, “· couldn't confirm”")
+        expect(corner != nil && corner?.number == nil && corner?.faint == "Couldn't confirm $95",
+               "a first reading that couldn't be confirmed: the corner is drawn, its number faint, “Couldn't confirm”")
         expect(NoteHelp.corner(NoteHelp.Watch(every: "1d", line: "under $100", mac: "m")) == nil, "nothing read yet: no corner")
 
         // MARK: Open all never launches an app or a script (NoteTasks)
@@ -1829,7 +1829,7 @@ struct NoteHelpCheck {
         let seen = NoteContract.watch(asDrawn)
         expect(seen?.last == "$312" && seen?.history == ["$320", "$335"] && seen?.every == "1d" && seen?.line == "under $300" && seen?.paused == false,
                "a watcher's corner number, its older ones and what it waits for read right in the window", "\(String(describing: seen))")
-        expect(seen?.unconfirmed == "$289" && NoteHelp.corner(asDrawn.watch)?.faint == "$289 · couldn't confirm", "an unconfirmed reading is drawn faintly there too, never as the value")
+        expect(seen?.unconfirmed == "$289" && NoteHelp.corner(asDrawn.watch)?.faint == "Couldn't confirm $289", "an unconfirmed reading is drawn faintly there too, never as the value")
         expect(NoteContract.back(asDrawn) == asDrawn.back && asDrawn.back != nil, "Back reads the same date")
         let atWork = NoteContract.helper(asDrawn)
         expect(atWork?.state == .working && atWork?.who == "✦ Petal" && atWork?.step == "Reading the page", "a helper at work: its state, who and step", "\(String(describing: atWork))")

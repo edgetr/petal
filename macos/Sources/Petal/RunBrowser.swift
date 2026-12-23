@@ -1784,7 +1784,7 @@ final class RunBrowsers {
         browser.onPress = { [weak self, weak browser] mark in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.watchCopy(mark, browser) } }
         }
-        app.assist.did("Started \(named: browser.spec.name, else: "a browser") for a run, on a display of its own")
+        app.assist.did("Started \(named: browser.spec.name, else: "a browser") for a run, on a hidden screen")
         guard !browser.spec.headless, Windows.trusted else { return }
         let pid = browser.pid
         RunDisplays.queue.async {

@@ -681,7 +681,7 @@ final class ComputerUse {
         let lasting = session.turn == Self.outside ? "for this task" : "for this reply"
         // How it works there, in a few words: in the background on a note's own window, on a display of its own, or
         // in front with its own pointer.
-        let detail = job.map.hidden ? "First: \(first). On a display of its own, \(lasting)."
+        let detail = job.map.hidden ? "First: \(first). On a hidden screen, \(lasting)."
             : job.map.ownPlace ? "First: \(first). In the background, \(lasting)."
             : "First: \(first). With its own pointer, \(lasting). Esc stops it."
         assist.ask("computer:\(bundle)", "Let Petal AI use \(name)?", wants: "use \(name)", detail: detail,
@@ -3642,7 +3642,7 @@ final class FakeCursor {
         return panel
     }
 
-    /// The pointer's layers: an arrow in its color with a white edge and a soft glow of the same, its tip at (0, 0).
+    /// The pointer's layer: an arrow in its color with a white edge and a small shadow, its tip at (0, 0).
     /// Drawn again, it replaces what was there.
     static func build(_ pointer: CALayer, scale: CGFloat) {
         let color = tint
@@ -3653,13 +3653,6 @@ final class FakeCursor {
         path.addLines(between: [CGPoint(x: 0, y: 0), CGPoint(x: 0, y: -19), CGPoint(x: 4.8, y: -14.6), CGPoint(x: 8, y: -21.6),
                                 CGPoint(x: 11.4, y: -20.1), CGPoint(x: 8.3, y: -13.4), CGPoint(x: 14.4, y: -13.4)])
         path.closeSubpath()
-        let glow = CAShapeLayer()
-        glow.path = path
-        glow.fillColor = color.withAlphaComponent(0.55).cgColor
-        glow.shadowColor = color.cgColor
-        glow.shadowOpacity = 0.9
-        glow.shadowRadius = 9
-        glow.shadowOffset = .zero
         let arrow = CAShapeLayer()
         arrow.path = path
         arrow.fillColor = color.cgColor
@@ -3670,10 +3663,8 @@ final class FakeCursor {
         arrow.shadowOpacity = 0.25
         arrow.shadowRadius = 2
         arrow.shadowOffset = CGSize(width: 0, height: -1)
-        for layer in [glow, arrow] {
-            layer.contentsScale = scale
-            pointer.addSublayer(layer)
-        }
+        arrow.contentsScale = scale
+        pointer.addSublayer(arrow)
     }
 
     /// The pointer as a picture, for `Petal --snapshot`.
@@ -3695,7 +3686,7 @@ final class FakeCursor {
 }
 
 /// The glass chip by the fake cursor: what Petal AI is doing, and Stop (or Escape). Between actions (no caption)
-/// it's only the dot and Stop, for as long as Petal AI may still use the person's apps.
+/// it's only Stop, for as long as Petal AI may still use the person's apps.
 struct ActingPill: View {
     let caption: String?
     let stop: () -> Void
@@ -3703,7 +3694,6 @@ struct ActingPill: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            Circle().fill(Color(nsColor: FakeCursor.tint)).frame(width: 7, height: 7)
             if let caption {
                 Text(caption).font(.system(size: TextSize.callout, weight: .medium)).lineLimit(1).truncationMode(.middle)
                     .frame(maxWidth: 260, alignment: .leading).fixedSize()
@@ -3721,7 +3711,7 @@ struct ActingPill: View {
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
         }
-        .padding(.leading, 12)
+        .padding(.leading, caption == nil ? 4 : 12)
         .padding(.trailing, 4)
         .padding(.vertical, 4)
         .glassEffect(.regular, in: .capsule)

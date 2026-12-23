@@ -1442,7 +1442,7 @@ final class NoteTextView: NSTextView {
     /// Said on the paper when a copy is refused.
     static let tooManyPictures = "Too many pictures to copy at once."
     /// Said when a cut is refused because a picture in it hasn't loaded (a copy writes it as a line instead).
-    static let stillLoading = "A picture is still loading — try again in a moment."
+    static let stillLoading = "A picture is still loading. Try again in a moment."
     var say: (String) -> Void = { _ in }
 
     /// The selection, written at once as the note's own fragment and as plain text for other apps, with no disk

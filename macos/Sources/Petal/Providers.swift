@@ -300,7 +300,7 @@ struct ProviderMark: View {
         switch provider {
         case .claude?: ClaudeMark()
         case .codex?: OpenAIMark()
-        case nil: Image(systemName: "sparkle").resizable().scaledToFit()
+        case nil: Image(systemName: "bubble.left.fill").resizable().scaledToFit()
         }
     }
 }

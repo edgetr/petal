@@ -13,14 +13,15 @@ final class SettingsWindow {
     /// The page a fresh view, made ahead in the closed window and never shown, opens on.
     private var madeAhead: SettingsSection?
 
-    func show(_ section: SettingsSection = .dock) {
-        PetalWindow.bringForward(prepare(section))
+    /// `section` nil: the page the person was last on.
+    func show(_ section: SettingsSection? = nil) {
+        PetalWindow.bringForward(prepare(section ?? .last))
     }
 
     /// The window with its content, ready to show (`Petal --bench-settings` times this without showing it). Each
     /// opening shows a view nobody has seen yet: the one made ahead while the window was closed (on the page asked
     /// for), else one made now, as it always was.
-    func prepare(_ section: SettingsSection = .dock) -> NSWindow {
+    func prepare(_ section: SettingsSection) -> NSWindow {
         PetalApp.shared.refreshSystemFacts()
         let window = self.window ?? makeWindow()
         if let ahead = madeAhead, !window.isVisible {
@@ -35,14 +36,15 @@ final class SettingsWindow {
 
     /// Makes a fresh view in the closed window while nobody waits for it (a while after launch, and a moment after
     /// the window closes, which also lets the last one go: its views and timers stop), so the next opening only
-    /// has to show it. Nothing of the last opening is kept: what was typed, picked or shown in it.
+    /// has to show it. Nothing of the last opening is kept but the page it was on: not what was typed or picked in it.
     func makeAhead() {
         let window = self.window ?? makeWindow()
         guard !window.isVisible, madeAhead == nil else { return }
-        window.setGlassContent(SettingsView(selection: .dock).environment(PetalApp.shared))
+        let section = SettingsSection.last
+        window.setGlassContent(SettingsView(selection: section).environment(PetalApp.shared))
         window.contentView?.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
-        madeAhead = .dock
+        madeAhead = section
     }
 
     private func makeWindow() -> NSWindow {
@@ -69,6 +71,13 @@ final class SettingsWindow {
 enum SettingsSection: String, CaseIterable, Identifiable {
     case dock, look, notes, ai, vault, routines, privacy, about
     var id: String { rawValue }
+
+    /// The page the person was last on, kept across launches: where the window opens unless a page is asked for. A
+    /// headless run (a bench, a snapshot, a check) neither reads nor keeps it.
+    @MainActor static var last: SettingsSection {
+        get { Headless.on ? .dock : UserDefaults.standard.string(forKey: "settingsPage").flatMap { SettingsSection(rawValue: $0) } ?? .dock }
+        set { if !Headless.on { UserDefaults.standard.set(newValue.rawValue, forKey: "settingsPage") } }
+    }
 
     /// What these pages were called before, for whoever still opens one by that name.
     static let claude = SettingsSection.ai, apps = SettingsSection.dock, permissions = SettingsSection.privacy
@@ -101,9 +110,9 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .dock: "dock.rectangle"
         case .look: "paintbrush.pointed.fill"
         case .notes: "note.text"
-        case .ai: "sparkles"
+        case .ai: "bubble.left.fill"
         case .vault: "key.fill"
-        case .routines: "wand.and.sparkles"
+        case .routines: "repeat"
         case .privacy: "hand.raised.fill"
         case .about: "info"
         }
@@ -169,6 +178,7 @@ final class SettingsState {
     func go(_ section: SettingsSection) {
         if !ask.isEmpty { ask = "" }
         if selection != section { selection = section }
+        SettingsSection.last = section
     }
 }
 
@@ -226,11 +236,11 @@ struct AskBar: View {
         @Bindable var state = state
         let ai = app.chatProvider != nil
         HStack(spacing: 8) {
-            Image(systemName: ai ? "sparkle" : "magnifyingglass")
+            Image(systemName: "magnifyingglass")
                 .font(.system(size: TextSize.body, weight: .semibold))
-                .foregroundStyle(ai ? AnyShapeStyle(Part.ai.color) : AnyShapeStyle(.secondary))
+                .foregroundStyle(.secondary)
                 .frame(width: 18)
-            TextField(ai ? "Ask Petal AI, or search settings" : "Search settings", text: $state.ask)
+            TextField(ai ? "Search settings or ask Petal AI" : "Search settings", text: $state.ask)
                 .textFieldStyle(.plain)
                 .font(.system(size: TextSize.body))
                 .onSubmit {
@@ -248,7 +258,6 @@ struct AskBar: View {
                 // Escape clears it: back to the page.
                 .onExitCommand { if !state.ask.isEmpty { state.ask = "" } }
             if !state.ask.isEmpty {
-                if ai { KeyCaps(text: "↩").help("Return opens the first setting found, or asks Petal AI") }
                 RoundButton(symbol: "xmark") { state.ask = "" }
             }
         }
@@ -260,9 +269,8 @@ struct AskBar: View {
 }
 
 /// The pages, down the window's left side with no panel of their own: a tile in each part's color, its name, and a
-/// dot by the page that's showing, as under a running app in the dock. Petal's icon and version rest at the bottom.
+/// dot by the page that's showing, as under a running app in the dock.
 struct SettingsSidebar: View {
-    @Environment(PetalApp.self) private var app
     let state: SettingsState
 
     var body: some View {
@@ -272,16 +280,6 @@ struct SettingsSidebar: View {
             ForEach(SettingsSection.allCases) { section in
                 SidebarRow(section: section, current: current == section) { state.go(section) }
             }
-            Spacer(minLength: 12)
-            HStack(spacing: 8) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 26, height: 26)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Petal").font(.system(size: TextSize.callout, weight: .semibold))
-                    Text(app.version).font(.system(size: TextSize.small)).foregroundStyle(.secondary)
-                }
-            }
-            .padding(.leading, SidebarRow.dot + SidebarRow.inset)
-            .padding(.bottom, 4)
         }
         .frame(width: SettingsLook.sidebar)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -301,7 +299,7 @@ struct SidebarRow: View {
             HStack(spacing: Self.inset) {
                 Circle().fill(section.part.color).frame(width: Self.dot, height: Self.dot).opacity(current ? 1 : 0)
                 PartTile(section: section, size: 24)
-                Text(section.title).font(.system(size: TextSize.body, weight: current ? .semibold : .medium))
+                Text(section.title).font(.system(size: TextSize.body, weight: .medium))
                     .opacity(current || hovering ? 1 : 0.8)
                 Spacer(minLength: 0)
             }
@@ -557,10 +555,11 @@ struct SettingsGroupRow: ViewModifier {
 }
 
 /// A row: what it sets on the left, its control at the right edge, where every row's control is. `help` is one short
-/// line, only where the name can't say it or the switch is risky.
+/// line under the title, only for a risk, a consent or a problem; anything else worth saying is `tip`, its tooltip.
 struct SettingRow<Control: View>: View {
     let title: String
     var help: String? = nil
+    var tip: String? = nil
     @ViewBuilder var control: Control
 
     var body: some View {
@@ -575,6 +574,8 @@ struct SettingRow<Control: View>: View {
             Spacer(minLength: 12)
             control
         }
+        .contentShape(.rect)
+        .help(tip ?? "")
     }
 }
 
@@ -583,10 +584,11 @@ struct SwitchRow: View {
     @Environment(\.settingsTint) private var tint
     let title: String
     var help: String? = nil
+    var tip: String? = nil
     let isOn: Binding<Bool>
 
     var body: some View {
-        SettingRow(title: title, help: help) {
+        SettingRow(title: title, help: help, tip: tip) {
             Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(tint)
         }
     }
@@ -597,11 +599,12 @@ struct SettingToggle: View, SettingControl {
     @Environment(PetalApp.self) private var app
     let key: String
     let title: String
-    var detail: String? = nil
+    var help: String? = nil
+    var tip: String? = nil
 
     var body: some View {
         let _ = BodyCount.hit("SettingToggle")
-        SwitchRow(title: title, help: detail, isOn: Binding(get: { app.config.bool(key) }, set: { app.config.set(key, $0) }))
+        SwitchRow(title: title, help: help, tip: tip, isOn: Binding(get: { app.config.bool(key) }, set: { app.config.set(key, $0) }))
     }
 }
 
@@ -655,13 +658,12 @@ struct ColorSetting: View, SettingControl {
 /// One of a few, side by side (or, where their words are long, in a menu), at the right edge of its row.
 struct ChoiceRow: View {
     let title: String
-    var help: String? = nil
     let options: [(String, String)]
     let selection: Binding<String>
     var menu = false
 
     var body: some View {
-        SettingRow(title: title, help: help) {
+        SettingRow(title: title) {
             let picker = Picker(title, selection: selection) {
                 ForEach(options, id: \.0) { Text($0.1).tag($0.0) }
             }
@@ -671,7 +673,7 @@ struct ChoiceRow: View {
     }
 }
 
-/// A filled button in Petal's accent: the one thing to do next (Allow…, Import, Restart to update).
+/// A filled button in Petal's accent: the one thing to do next on a page (Restart to update), never one of several.
 struct AccentButton: View {
     @Environment(PetalApp.self) private var app
     let title: String
@@ -851,7 +853,7 @@ struct InstructionsEditor: View {
             // until they pick.
             if notes.changedElsewhere {
                 HStack(spacing: 8) {
-                    Text("This changed somewhere else while you were typing.").font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
+                    Text("This changed elsewhere while you were typing.").font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                     Button("Use that version") { notes.useTheirs() }
                     Button("Keep mine") { notes.keepMine() }
