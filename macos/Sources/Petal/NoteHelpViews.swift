@@ -459,8 +459,8 @@ struct HelperBar: View {
                     }
                     HStack(spacing: 6) {
                         Spacer()
-                        NoteButton(title: "Don't allow") { desk?.helpers.denyDenials(noteID) }
-                        NoteButton(title: "Allow", primary: true) { desk?.helpers.allowDenials(noteID) }
+                        NoteButton(title: "Allow") { desk?.helpers.allowDenials(noteID) }
+                        NoteButton(title: "Don't allow", primary: true) { desk?.helpers.denyDenials(noteID) }
                     }
                 }
                 .foregroundStyle(PaperLook.words)
