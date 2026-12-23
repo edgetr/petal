@@ -63,9 +63,11 @@ enum Windows {
     nonisolated static let overrides = ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0))
     /// What this macOS calls the list Petal is allowed in.
     nonisolated static var list: String { overrides ? "System & App Protection Override" : "Accessibility" }
+    /// The steps in that list since 27.3, where Petal isn't shown until the person adds it.
+    nonisolated static let howToAdd = "Add Petal with +, then choose Override System Protections."
     /// What to do there, for a row that has the button that opens it.
     nonisolated static var howToAllow: String {
-        overrides ? "Add Petal with +, then choose Override System Protections. Already there? Remove it with − first." : giveAgain
+        overrides ? howToAdd + " Already there? Remove it with − first." : giveAgain
     }
 
     /// Every Accessibility call gives up after 0.3 s, so a hung app can't hang the dock. Called once at start.
