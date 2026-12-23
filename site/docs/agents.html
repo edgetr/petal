@@ -52,11 +52,11 @@
 <p>Turning the switch off removes all of it. While it is on, Petal's tools are available anywhere that runs your Claude Code or Codex, such as a terminal or T3 Code.</p>
 <h2 id="what-agents-can-and-cannot-change">What agents can and cannot change</h2>
 <p>Connected agents can read and change settings and the dock, read and write <a href="/docs/notes">Petal Notes</a>, and use <a href="/docs/petal-ai">Petal AI's</a> tools.</p>
-<p>They can never widen Petal AI's access, turn on “Let Petal AI use your apps” or “Let Petal AI sign in for you”, or remove apps from “Kept private”. Those stay in Petal's own settings.</p>
+<p>They can never widen Petal AI's access, turn on “Let Petal AI use your apps” or “Let Petal AI sign in for you”, or remove apps from “Private apps”. Those stay in Petal's own settings.</p>
 <h2 id="vault-keys-for-agents">Vault keys for agents</h2>
 <p>When an agent runs a command that needs an API key from <a href="/docs/vault">the vault</a>, the first use in a project shows a card naming who is asking, what key it wants, the command and the folder — for example: “Codex in T3 Code wants your Anthropic key for “npm test” in ~/petal”.</p>
 <p>Choose one of three buttons:</p>
-<ul><li>“Allow once” for that single run.</li><li>“Always for this project”, available only for your own signed Claude Code or Codex, and never for your home folder.</li><li>“Don't” to refuse.</li></ul>
+<ul><li>“Allow once” for that single run.</li><li>“Always allow in this project”, available only for your own signed Claude Code or Codex, and never for your home folder.</li><li>“Don't allow” to refuse.</li></ul>
 <p>Manage saved grants in Settings › Vault › “Other AI agents”, where you can “Remove” any grant or choose “Allow an agent” to add one ahead of time.</p>
 <aside class="aside"><p><b>Keep in mind.</b> Agents ask first unless allowed in Settings › Vault › “Other AI agents”. They never see a password or key directly, though a command written to print one can still reveal it.</p></aside>
 <h2 id="passing-a-key-in-terminal">Passing a key in Terminal</h2>
