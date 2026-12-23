@@ -20,7 +20,7 @@ struct NotePadButton: View {
     let size: CGFloat
     @State private var pressed = false
 
-    static let tip = "New note. Click, or drag it anywhere."
+    static let tip = local("New note. Click, or drag it anywhere.")
 
     var body: some View {
         NotePadMark(color: app.paper.store.color(of: app.paper.defaultNotebook))
@@ -28,7 +28,7 @@ struct NotePadButton: View {
             .frame(width: size, height: size)
             .clearGlass(in: .circle, pressed: pressed)
             .accessibilityElement()
-            .accessibilityLabel("New Note")
+            .accessibilityLabel(local("New Note"))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { app.paper.newHere() }
             .slotMouse(SlotMouse(left: {

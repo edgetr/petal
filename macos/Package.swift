@@ -6,7 +6,11 @@ import PackageDescription
 let package = Package(
     name: "Petal",
     platforms: [.macOS(.v26)],
-    targets: [.executableTarget(name: "Petal", path: "Sources/Petal")],
+    targets: [
+        .executableTarget(name: "Petal", path: "Sources/Petal"),
+        // Draws Calendar's and Clock's icons for the dock, in a process of its own (Petal.app/Contents/Helpers).
+        .executableTarget(name: "PetalIcons", path: "Sources/PetalIcons"),
+    ],
     // Swift 5 language mode, as Sayzen: AppKit's callbacks make Swift 6's strict concurrency checks mostly noise.
     swiftLanguageModes: [.v5]
 )

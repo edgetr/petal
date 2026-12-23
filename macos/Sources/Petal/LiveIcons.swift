@@ -112,7 +112,7 @@ final class LiveIcons {
     // MARK: Calendar and Clock
 
     // Both draw their own icon for macOS's Dock, with a plug-in that comes with them: today's date, the time. A process of
-    // its own runs the plug-ins (`Petal --dock-tile`, DockTileProcess), so nothing of theirs is loaded in the dock's.
+    // its own runs the plug-ins (`PetalIcons`, in the app's Helpers), so nothing of theirs is loaded in the dock's.
 
     nonisolated static let calendar = "com.apple.iCal", clock = "com.apple.clock"
     @ObservationIgnored private var drawer: Process?
@@ -154,15 +154,20 @@ final class LiveIcons {
     }
     @ObservationIgnored private var restyling: DispatchWorkItem?
 
+    /// In the app; beside Petal's own program when it runs from a plain build.
+    private static let program: URL? = [Bundle.main.bundleURL.appending(path: "Contents/Helpers/PetalIcons"),
+                                        Bundle.main.executableURL?.deletingLastPathComponent().appending(path: "PetalIcons")]
+        .compactMap { $0 }.first { FileManager.default.isExecutableFile(atPath: $0.path) }
+
     private func startDrawer() {
         drawer?.terminationHandler = nil
         drawer?.terminate()
         drawer = nil
         let apps = drawing.compactMap { id in Apps.url(id).map { (id, $0) } }
-        guard !apps.isEmpty, let program = Bundle.main.executableURL else { return }
+        guard !apps.isEmpty, let program = Self.program else { return }
         let process = Process(), out = Pipe()
         process.executableURL = program
-        process.arguments = ["--dock-tile"] + apps.map(\.1.path)
+        process.arguments = apps.map(\.1.path)
         process.standardOutput = out
         process.standardError = FileHandle.nullDevice
         process.standardInput = Pipe()   // closed when Petal goes: the drawer goes with it
@@ -194,80 +199,6 @@ final class LiveIcons {
                 held = Data(held[held.index(after: end)...])
             }
         }
-    }
-}
-
-/// `Petal --dock-tile <app>…`: draws the icons of apps that draw their own for macOS's Dock (Calendar, Clock), one line
-/// each on standard output. With Clock among them it goes on, a new one each minute, until Petal is gone.
-@MainActor
-enum DockTileProcess {
-    static func run(_ apps: [String]) -> Never {
-        NSApplication.shared.setActivationPolicy(.prohibited)
-        // Petal gone: its end of this closes, and there's nobody to draw for.
-        FileHandle.standardInput.readabilityHandler = { handle in if handle.availableData.isEmpty { exit(0) } }
-        let tiles = apps.compactMap { path in tile(for: path).map { (path, $0) } }
-        guard !tiles.isEmpty else { exit(1) }
-        var last: [String: Data] = [:]
-        func draw() {
-            for (path, tile) in tiles {
-                guard let data = picture(tile), data != last[path] else { continue }
-                last[path] = data
-                FileHandle.standardOutput.write(Data("\(path)\t\(data.base64EncodedString())\n".utf8))
-            }
-        }
-        // (A plug-in puts its picture together over the first moments.)
-        RunLoop.main.run(until: Date().addingTimeInterval(1.2))
-        draw()
-        guard apps.contains(where: { $0.hasSuffix("/Clock.app") }) else { exit(0) }
-        while true {
-            let next = Calendar.current.nextDate(after: Date(), matching: DateComponents(second: 0), matchingPolicy: .nextTime) ?? Date().addingTimeInterval(60)
-            RunLoop.main.run(until: next.addingTimeInterval(0.2))
-            draw()
-        }
-    }
-
-    private static var plugins: [NSObject] = []
-
-    /// The plug-in an app brings for its icon, given a tile to draw in.
-    private static func tile(for path: String) -> NSDockTile? {
-        let app = URL(fileURLWithPath: path)
-        // Apple's own only: nothing else's code is ever run here.
-        guard path.hasPrefix("/System/"), let name = Bundle(url: app)?.object(forInfoDictionaryKey: "NSDockTilePlugIn") as? String else { return nil }
-        let places = ["Contents/Resources", "Contents/PlugIns"].map { app.appending(path: $0).appending(path: name) }
-        guard let bundle = places.lazy.compactMap({ Bundle(url: $0) }).first, bundle.load(), let made = bundle.principalClass as? NSObject.Type else { return nil }
-        let plugin = made.init()
-        let raw = (NSDockTile.self as AnyObject).perform(NSSelectorFromString("alloc")).takeUnretainedValue()
-        guard raw.responds(to: NSSelectorFromString("initWithOwner:")), let owned = raw.perform(NSSelectorFromString("initWithOwner:"), with: NSApp)?.takeUnretainedValue() else { return nil }
-        let tile = unsafeBitCast(owned, to: NSDockTile.self)
-        plugins.append(plugin)
-        plugin.perform(NSSelectorFromString("setDockTile:"), with: tile)
-        return tile
-    }
-
-    private static var windows: [ObjectIdentifier: NSWindow] = [:]
-
-    private static func picture(_ tile: NSDockTile) -> Data? {
-        guard let view = tile.contentView else { return nil }
-        // (Drawn in a window of its own, never shown: a view with layers draws nothing without one.)
-        let window = windows[ObjectIdentifier(tile)] ?? {
-            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 128, height: 128), styleMask: .borderless, backing: .buffered, defer: false)
-            window.isOpaque = false
-            window.backgroundColor = .clear
-            windows[ObjectIdentifier(tile)] = window
-            return window
-        }()
-        if window.contentView !== view {
-            view.frame = CGRect(x: 0, y: 0, width: 128, height: 128)
-            window.contentView = view
-        }
-        view.layoutSubtreeIfNeeded()
-        view.display()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 256, pixelsHigh: 256, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
-        rep.size = NSSize(width: 128, height: 128)
-        view.cacheDisplay(in: view.bounds, to: rep)
-        return rep.representation(using: .png, properties: [:])
     }
 }
 

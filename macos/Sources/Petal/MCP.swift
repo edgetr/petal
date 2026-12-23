@@ -355,7 +355,7 @@ enum MCP {
 
     /// Installed apps by bundle id and name, filtered by a word in either.
     static func apps(matching query: String) -> [[String: String]] {
-        installed().filter { query.isEmpty || "\($0.id) \($0.name)".localizedCaseInsensitiveContains(query) }
+        installed().filter { query.isEmpty || "\($0.id) \($0.name)".holds(query) }
             .map { ["id": $0.id, "name": $0.name] }
     }
 

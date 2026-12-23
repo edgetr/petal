@@ -123,8 +123,6 @@ MainActor.assumeIsolated {
         // Reads one app's front window as petal_look's text would, and nothing else.
         app.setActivationPolicy(.prohibited)
         LookCheck.run(bundle: bundle, arguments: CommandLine.arguments)
-    case .dockTile(let apps):
-        DockTileProcess.run(apps)
     case .mcp, .usage, .watchDock:
         exit(0)   // handled above
     case .dock:

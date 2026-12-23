@@ -1978,12 +1978,12 @@ final class NoteStore {
     /// The note with this id (its first paper, when iCloud made two), or a word of its title.
     func find(_ idOrTitle: String) -> PaperNote? {
         notes.first { $0.noteID == idOrTitle && $0.version == nil } ?? notes.first { $0.key == idOrTitle }
-            ?? notes.first { $0.version == nil && $0.file.title.localizedCaseInsensitiveCompare(idOrTitle) == .orderedSame }
+            ?? notes.first { $0.version == nil && $0.file.title.caseInsensitiveCompare(idOrTitle) == .orderedSame }
     }
 
     func notebook(_ name: String) -> Notebook? {
         // By its name as written first (what nearly every lookup has), then whatever its case.
-        notebooks.first { $0.name == name } ?? notebooks.first { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }
+        notebooks.first { $0.name == name } ?? notebooks.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }
     }
 
     /// A paper that can't be written: a version iCloud kept, or one of a note's papers while it has two. Each shows

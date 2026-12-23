@@ -732,7 +732,7 @@ struct PreviewView: View {
             // Music or Spotify, not asked yet whether Petal may see what's playing: asked from here, once.
             if app.config.bool("nowPlaying"), app.signals.playersWaiting.contains(id) {
                 Button { app.signals.askPlayer(id) } label: {
-                    Label("Show what’s playing…", systemImage: "music.note")
+                    Label(local("Show what’s playing…"), systemImage: "music.note")
                         .font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
                         .padding(.horizontal, 8).padding(.vertical, 4).contentShape(.rect)
                 }
@@ -785,7 +785,7 @@ struct WindowTitles: View {
     let done: () -> Void
 
     static func title(_ window: AppWindow) -> String {
-        (window.title.isEmpty ? "Window" : window.title) + (window.minimized ? " (minimized)" : "")
+        window.minimized ? local("%@ (minimized)", window.title.isEmpty ? local("Window") : window.title) : window.title.isEmpty ? local("Window") : window.title
     }
 
     var body: some View {
@@ -796,7 +796,7 @@ struct WindowTitles: View {
                 done()
                 app.settings.show(.permissions)
             } label: {
-                Label("Show pictures of windows…", systemImage: "rectangle.dashed.badge.record")
+                Label(local("Show pictures of windows…"), systemImage: "rectangle.dashed.badge.record")
                     .font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
                     .padding(.horizontal, 8).padding(.vertical, 4).contentShape(.rect)
             }

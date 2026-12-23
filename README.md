@@ -1,8 +1,8 @@
 # Petal
 
-**A dock for the Mac with your AI built in.** Your own Claude Code or Codex lives in the dock, so
-you change anything about it by asking, and you can hand it work from a sticky note you leave
-anywhere.
+**A better dock for the Mac.** It looks and works like the Dock you know, and does more. Your own
+Claude Code or Codex is there when you want it: change anything by asking, or hand it work from a
+sticky note you leave anywhere.
 
 **[Download](https://petal.codes)** · [Releases](https://github.com/edgetr/petal/releases)
 
@@ -14,16 +14,18 @@ Gatekeeper warning.
 
 ## What it does
 
-- **One dock.** Your apps and website shortcuts in the order you want, the same on every Desktop.
-  The first launch offers to bring over what's in your Dock.
-- **AI in the dock.** The AI button opens a chat with your own Claude Code or Codex, on your own
-  plan (or your own API key). A ring around it shows how much of your plan's limit is used.
+- **The Dock you know, and more.** It brings over your Dock's apps, folders, size and place, and
+  looks and works the same: each app's own menu, folders as fans and grids, badges, recent apps,
+  magnification, System Settings. On top come window previews, what's playing, website shortcuts,
+  download progress, and "Put Back" for an icon dragged out by accident.
+- **AI when you want it.** ⌃⌥Space, or a button in the dock, opens a chat with your own Claude Code
+  or Codex, on your own plan (or your own API key).
 - **Change anything by asking.** "Make the dock darker", "bigger icons", "stop the bouncing", "add
   a clock". If a setting can't do it, the AI can change Petal's own code, and Petal keeps
   your change through every update.
 - **Petal Notes.** Your own writing on paper, stuck to places: a sentence, a browser tab, a window,
-  an app, a file, a person you're chatting with, or the screen itself. Drag a paper off the note pad
-  in the dock and let it go anywhere, or press ⌃⌥N. Each note is a Markdown file and each notebook a
+  an app, a file, a person you're chatting with, or the screen itself. Press ⌃⌥N, or switch on the
+  note pad in the dock and drag a paper off it. Each note is a Markdown file and each notebook a
   folder, in your iCloud Drive. The Petal Notes window (the mark in the menu bar) holds them all.
 - **Helpers in notes.** Write `@Petal` and what you want on a line, then press Return. It works in
   the background and the answer comes back as ink on the note. A note takes its instructions in
@@ -39,10 +41,7 @@ Gatekeeper warning.
   agents in a terminal can use it too, once you allow them for a project (`petal run`).
 - **Routines.** "Keep my Downloads tidy." Describe it once and Petal does it by itself. Files are
   moved, never deleted.
-- **A good dock, too:** unread badges, a single bounce when an app needs you, download progress
-  rings, drop files on an app to open them (or on the Trash), live window previews, minimized windows
-  as thumbnails, now playing, folder stacks, auto-hide, every screen. Tiling is there if you want it,
-  off by default.
+- **Tiling** of windows is there if you want it, off by default.
 
 Without Claude Code or Codex, everything that isn't AI still works.
 

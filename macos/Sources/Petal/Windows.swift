@@ -212,7 +212,7 @@ enum Windows {
 
     /// Minimizing and closing wait on the app (a busy one for seconds): off the main thread, never in the way of
     /// the focus queue.
-    static func minimize(_ window: AppWindow) {
+    nonisolated static func minimize(_ window: AppWindow) {
         let element = window.element
         DispatchQueue.global(qos: .userInitiated).async {
             AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanTrue)

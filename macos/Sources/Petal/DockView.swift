@@ -408,14 +408,14 @@ struct AddSlot: View {
             .clearGlass(in: .rect(cornerRadius: side * 0.28), pressed: pressed)
             .animation(.easeOut(duration: 0.12), value: hovering)
             .accessibilityElement()
-            .accessibilityLabel("Add to Dock")
+            .accessibilityLabel(local("Add to Dock"))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { app.search.open(in: dock) }
             .slotMouse(SlotMouse(left: { if app.search.isOpen { app.search.close() } else { app.popups.closeAll(); app.search.open(in: dock) } },
                                  right: { Menus.settings(for: dock) },
                                  hover: { on in
                                      hovering = on
-                                     app.tooltips.show(on ? "Add to Dock" : nil, over: "add", in: dock)
+                                     app.tooltips.show(on ? local("Add to Dock") : nil, over: "add", in: dock)
                                  },
                                  files: { urls in DockDrops.add(DockDrops.items(urls)) },
                                  takes: { urls in !DockDrops.items(urls).isEmpty },

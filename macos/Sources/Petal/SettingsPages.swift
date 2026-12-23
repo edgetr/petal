@@ -58,7 +58,7 @@ extension SettingsList {
             SettingsEntry("importDock", "Import macOS’s Dock", words: "apps folders stacks") { title in
                 WithApp { app in
                     SettingRow(title: title, tip: "Adds the apps and folders this dock doesn’t have yet.") {
-                        Button("Import") { app.config.importSystemDock() }.buttonStyle(.glass).accessibilityLabel(title)
+                        Button(local("Import")) { app.config.importSystemDock() }.buttonStyle(.glass).accessibilityLabel(local(title))
                     }
                 }
             },
@@ -107,7 +107,7 @@ struct DockChoices: View {
             DockChoice(title: "macOS’s Dock", selected: app.config.whichDock == "macos") {
                 MacDockSketch()
             } choose: { app.useDock("macos") }
-            .help("Quitting or removing Petal also brings your Dock back as it was.")
+            .help(local("Quitting or removing Petal also brings your Dock back as it was."))
         }
     }
 }
@@ -126,7 +126,7 @@ struct DockChoice<Sketch: View>: View {
                 sketch.frame(height: 36)
                 HStack(spacing: 6) {
                     ChosenMark(on: selected, color: Color(nsColor: app.accent))
-                    Text(title).font(.system(size: TextSize.body, weight: .medium))
+                    Text(local(title)).font(.system(size: TextSize.body, weight: .medium))
                 }
             }
             .frame(maxWidth: .infinity)
@@ -205,7 +205,7 @@ struct StackFolders: View {
             }
         }
         SettingRow(title: title) {
-            Button("Choose…") {
+            Button(local("Choose…")) {
                 let panel = NSOpenPanel()
                 panel.canChooseDirectories = true
                 panel.canChooseFiles = true
@@ -326,7 +326,7 @@ struct LiveDock: View {
             // Magnification turned on, or grown: shown at the middle app.
             .onChange(of: plan, initial: true) { if plan.grows != nil, !hovering { rest() } }
             .accessibilityElement()
-            .accessibilityLabel("Your dock, as it looks now")
+            .accessibilityLabel(local("Your dock, as it looks now"))
     }
 
     /// Magnified at the middle app, as if the pointer rested there.
@@ -776,7 +776,7 @@ struct Permissions: View {
     var body: some View {
         let _ = BodyCount.hit("PermissionsSettings")
         PermissionRow(symbol: "accessibility", title: Windows.list,
-                      help: trusted ? "Windows, badges, notes on windows, using your apps" : "For your windows, badges and apps. " + Windows.howToAllow) {
+                      help: trusted ? "Apps’ own menus, minimized windows, notes on windows, using your apps" : "For apps’ own menus, minimized windows and notes on windows. " + Windows.howToAllow) {
             if trusted { AllowedMark() } else { Button("Allow…") { Windows.askForPermission() }.buttonStyle(.glass) }
         }
         .onReceive(timer) { _ in check() }
@@ -830,7 +830,7 @@ struct Permissions: View {
 /// A permission already given: said quietly, as nothing is left to do.
 struct AllowedMark: View {
     var body: some View {
-        Text("Allowed").font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
+        Text(local("Allowed")).font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
     }
 }
 
@@ -871,8 +871,8 @@ struct PermissionRow<Status: View>: View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.system(size: TextSize.heading)).foregroundStyle(.secondary).frame(width: 22)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: TextSize.body))
-                Text(help).font(.system(size: TextSize.small)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(local(title)).font(.system(size: TextSize.body))
+                Text(local(help)).font(.system(size: TextSize.small)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
             status

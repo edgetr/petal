@@ -76,8 +76,8 @@ struct ChatsList: View {
             }
             .padding(.horizontal, 10).frame(height: 28)
             .background(.white.opacity(0.06), in: .capsule)
-            let shown = chats.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
-                || $0.lines.contains { $0.text.localizedCaseInsensitiveContains(query) } }
+            let shown = chats.filter { query.isEmpty || $0.title.holds(query)
+                || $0.lines.contains { $0.text.holds(query) } }
             if loaded && shown.isEmpty {
                 Text(chats.isEmpty ? "No chats yet." : "No chats match.")
                     .font(.system(size: TextSize.callout)).foregroundStyle(.secondary).padding(.vertical, 6)

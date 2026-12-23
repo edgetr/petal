@@ -1,7 +1,7 @@
 import AppKit
 
 /// The dock's words. What macOS's Dock says too ("Keep in Dock", "Show All Windows") is said in macOS's own words, read
-/// from its Dock in the Mac's language; the rest is Petal's, from its own strings.
+/// from its Dock in the Mac's language; the rest is Petal's own (`local`).
 @MainActor
 enum DockWords {
     /// macOS's Dock's strings, in the first of the person's languages it has.
@@ -19,10 +19,6 @@ enum DockWords {
         guard let found = dock?.localizedString(forKey: key, value: "\u{0}", table: table), found != "\u{0}", !found.isEmpty else { return plain }
         return found
     }
-
-    /// One of Petal's own, in the Mac's language where Petal has it.
-    static func own(_ text: String) -> String { NSLocalizedString(text, comment: "") }
-    static func own(_ format: String, _ values: any CVarArg...) -> String { String(format: own(format), arguments: values) }
 
     // MARK: Menus
 
@@ -68,8 +64,8 @@ enum DockWords {
 
     /// Over an icon taken off the dock, and after.
     static var remove: String { mac("Remove", "Remove", "Localizable") }
-    static func removed(_ name: String) -> String { own("%@ is off the dock", name) }
-    static var putBack: String { own("Put Back") }
+    static func removed(_ name: String) -> String { local("%@ is off the dock", name) }
+    static var putBack: String { local("Put Back") }
 
     // MARK: Folders
 
@@ -98,17 +94,17 @@ enum DockWords {
     static func state(_ slot: DockSlot, _ app: PetalApp) -> String {
         var said: [String] = []
         if let item = slot.item {
-            if item.missing { said.append(own("Not on this Mac")) }
-            if app.launching[item.id] != nil { said.append(own("Opening")) } else if item.running, item.id != DockUpgrade.finder { said.append(own("Open")) }
-            if let badge = app.signals.badges[item.id], app.config.bool("badges") { said.append(own("Badge %@", badge)) }
-            if app.signals.asking.contains(item.id) { said.append(own("Wants your attention")) }
+            if item.missing { said.append(local("Not on this Mac")) }
+            if app.launching[item.id] != nil { said.append(local("Opening")) } else if item.running, item.id != DockUpgrade.finder { said.append(local("Open")) }
+            if let badge = app.signals.badges[item.id], app.config.bool("badges") { said.append(local("Badge %@", badge)) }
+            if app.signals.asking.contains(item.id) { said.append(local("Wants your attention")) }
             if let done = app.signals.installing[item.id] { said.append("\(Int((done * 100).rounded()))%") }
             if app.signals.limited.contains(item.id) { said.append(mac("SCREEN_TIME_BLOCKED", "Blocked", "Localizable")) }
         }
         switch slot.kind {
-        case .folder: said.append(own("Folder"))
-        case .window: said.append(own("Minimized window"))
-        case .trash: said.append(app.signals.trashEmpty ? own("Empty") : own("Has items"))
+        case .folder: said.append(local("Folder"))
+        case .window: said.append(local("Minimized window"))
+        case .trash: said.append(app.signals.trashEmpty ? local("Empty") : local("Has items"))
         default: break
         }
         return said.joined(separator: ", ")

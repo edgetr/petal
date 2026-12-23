@@ -37,7 +37,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         let dot = app.updater.ready != nil
         if let item, dot != shownDot {
             item.button?.image = Self.mark(dot: dot)
-            item.button?.toolTip = dot ? "Petal: an update is ready" : "Petal"
+            item.button?.toolTip = dot ? local("Petal: an update is ready") : "Petal"
             shownDot = dot
         }
     }
@@ -57,19 +57,19 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         let config = app.config
         if let ready = app.updater.ready {
-            menu.addItem(Menus.header("Petal \(ready) is ready"))
-            menu.addItem(ClosureMenuItem(title: "Restart to Update") { [weak self] in self?.app.relaunch() })
-            menu.addItem(ClosureMenuItem(title: "What’s New in \(ready)") { [weak self] in self?.app.releaseNotes.show(ready) })
+            menu.addItem(Menus.header(local("Petal %@ is ready", ready)))
+            menu.addItem(ClosureMenuItem(title: local("Restart to Update")) { [weak self] in self?.app.relaunch() })
+            menu.addItem(ClosureMenuItem(title: local("What’s New in %@", ready)) { [weak self] in self?.app.releaseNotes.show(ready) })
         } else if let available = app.updater.available?.version {
-            menu.addItem(Menus.header("Petal \(available) is available"))
-            menu.addItem(ClosureMenuItem(title: "Install Petal \(available)") { [weak self] in
+            menu.addItem(Menus.header(local("Petal %@ is available", available)))
+            menu.addItem(ClosureMenuItem(title: local("Install Petal %@", available)) { [weak self] in
                 self?.app.updater.installAvailable()
                 self?.app.settings.show(.about)
             })
-            menu.addItem(ClosureMenuItem(title: "What’s New in \(available)") { [weak self] in self?.app.releaseNotes.show(available) })
+            menu.addItem(ClosureMenuItem(title: local("What’s New in %@", available)) { [weak self] in self?.app.releaseNotes.show(available) })
         } else {
             // Its answer shows in Settings › About as it comes: the menu is gone by then.
-            let check = ClosureMenuItem(title: "Check for Updates") { [weak self] in
+            let check = ClosureMenuItem(title: local("Check for Updates")) { [weak self] in
                 self?.app.updater.check(manual: true)
                 self?.app.settings.show(.about)
             }
@@ -82,7 +82,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
             }
             let running = app.version
             if UpdateTrust.plainVersion(running) {
-                menu.addItem(ClosureMenuItem(title: "What’s New in \(running)") { [weak self] in self?.app.releaseNotes.show(running) })
+                menu.addItem(ClosureMenuItem(title: local("What’s New in %@", running)) { [weak self] in self?.app.releaseNotes.show(running) })
             }
         }
         menu.addItem(.separator())
@@ -90,13 +90,13 @@ final class MenuBar: NSObject, NSMenuDelegate {
         if config.bool("notes") {
             menu.addItem(ClosureMenuItem(title: "Petal Notes") { [weak self] in self?.app.notesWindow.show() })
         }
-        menu.addItem(ClosureMenuItem(title: "Petal Settings…") { [weak self] in self?.app.settings.show() })
+        menu.addItem(ClosureMenuItem(title: local("Petal Settings…")) { [weak self] in self?.app.settings.show() })
         if config.whichDock == "petal" {
-            menu.addItem(ClosureMenuItem(title: "Use macOS’s Dock") { [weak self] in self?.app.useDock("macos") })
+            menu.addItem(ClosureMenuItem(title: local("Use macOS’s Dock")) { [weak self] in self?.app.useDock("macos") })
         } else {
-            menu.addItem(ClosureMenuItem(title: "Use Petal’s Dock") { [weak self] in self?.app.useDock("petal") })
+            menu.addItem(ClosureMenuItem(title: local("Use Petal’s Dock")) { [weak self] in self?.app.useDock("petal") })
         }
-        menu.addItem(ClosureMenuItem(title: "Quit Petal") { PetalApp.quit() })
+        menu.addItem(ClosureMenuItem(title: local("Quit Petal")) { PetalApp.quit() })
     }
 
     // MARK: The mark
@@ -139,7 +139,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
             return true
         }
         image.isTemplate = !dot
-        image.accessibilityDescription = dot ? "Petal, update ready" : "Petal"
+        image.accessibilityDescription = dot ? local("Petal: an update is ready") : "Petal"
         return image
     }
 }

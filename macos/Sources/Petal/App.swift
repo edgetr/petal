@@ -204,8 +204,8 @@ final class PetalApp {
             if ProcessInfo.processInfo.environment["PETAL_KEEP_DOCK"] != "1" {
                 if SystemDock.replace(docks.mirror()) { DockWatch.start() } else {
                     let alert = NSAlert()
-                    alert.messageText = "Petal couldn't save your Dock's settings"
-                    alert.informativeText = "macOS's Dock stays as it is. Check that ~/.config/petal can be written to."
+                    alert.messageText = local("Petal couldn’t save your Dock’s settings")
+                    alert.informativeText = local("macOS’s Dock stays as it is. Check that ~/.config/petal can be written to.")
                     NSApp.activate()
                     alert.runModal()
                 }
@@ -236,6 +236,7 @@ final class PetalApp {
     private(set) var loginItem = false
     /// The apps in macOS's Dock (SystemDock.apps), for Import Dock and the sketches.
     private(set) var systemDockApps: [String] = []
+    private(set) var systemDockFolders: [String] = []
     /// The person's notes for the AI (~/.config/petal/instructions.md), as the settings window edits them.
     @ObservationIgnored let instructions = InstructionsText()
 
@@ -248,13 +249,14 @@ final class PetalApp {
     func refreshSystemFacts(wait: Bool = false) {
         factsAsked += 1
         let asked = factsAsked
-        let read = { () -> (login: Bool, dock: [String]) in
-            (SMAppService.mainApp.status == .enabled, SystemDock.readApps())
+        let read = { () -> (login: Bool, dock: [String], folders: [String]) in
+            (SMAppService.mainApp.status == .enabled, SystemDock.readApps(), SystemDock.others().map(\.path))
         }
-        let apply = { (facts: (login: Bool, dock: [String])) in
+        let apply = { (facts: (login: Bool, dock: [String], folders: [String])) in
             guard asked == self.factsAsked else { return }
             if facts.login != self.loginItem { self.loginItem = facts.login }
             if facts.dock != self.systemDockApps { self.systemDockApps = facts.dock }
+            if facts.folders != self.systemDockFolders { self.systemDockFolders = facts.folders }
         }
         refreshCodexDefault(wait: wait)
         instructions.refresh(wait: wait)

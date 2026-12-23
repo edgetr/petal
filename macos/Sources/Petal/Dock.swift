@@ -665,8 +665,15 @@ final class DockController {
             Perf.span("refresh: place panel") { panel.place(on: screen) }
         }
         Perf.span("refresh: keep windows clear") { keepWindowsClear(snapshot) }
-        if SystemDock.isReplaced { Perf.span("refresh: mirror") { SystemDock.follow(mirror()) } }
+        if SystemDock.isReplaced {
+            Perf.span("refresh: mirror") { SystemDock.follow(mirror()) }
+            let now = "\(config.position) \(config.autoHide) \(config.keepWindowsClear) \(mainPanel?.dock.icon ?? 0)"
+            if now != room { reserveRoom() }
+            room = now
+        }
     }
+    /// What the room macOS keeps for the dock was last worked out from.
+    private var room = ""
 
     /// Everything from Finder to the Trash, as macOS's Dock orders it. `line`: the apps past the dock's own sit behind a
     /// line (macOS's Dock draws one only while it shows recent apps).
@@ -757,7 +764,7 @@ final class DockController {
     /// Tells macOS where the dock is, so apps end their windows by it; a dock that hides keeps no room.
     func reserveRoom() {
         guard shown, !Headless.on, let panel = mainPanel, let screen = panel.screenRef else { return }
-        guard !config.autoHide else { return NativeDock.shared.reserve(nil, position: config.position) }
+        guard !config.autoHide, config.keepWindowsClear else { return NativeDock.shared.reserve(nil, position: config.position) }
         let glass = panel.glassFrame, area = screen.frame, top = Screens.all.first?.frame.maxY ?? area.maxY
         let bar: CGRect = switch config.position {
         case "left": CGRect(x: area.minX, y: glass.minY, width: glass.maxX - area.minX, height: glass.height)

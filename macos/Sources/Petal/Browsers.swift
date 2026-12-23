@@ -501,8 +501,8 @@ final class Browsers {
                 let identifier: String = Windows.value(element, "AXIdentifier") ?? ""
                 let description: String = Windows.value(element, kAXDescriptionAttribute) ?? ""
                 let value: String = Windows.value(element, kAXValueAttribute) ?? ""
-                if !value.isEmpty, identifier.contains("urlbar") || description.localizedCaseInsensitiveContains("address")
-                    || description.localizedCaseInsensitiveContains("search or enter") || Sites.address(value) != nil {
+                if !value.isEmpty, identifier.contains("urlbar") || description.holds("address")
+                    || description.holds("search or enter") || Sites.address(value) != nil {
                     address = value
                     field = element
                 }
@@ -574,8 +574,8 @@ final class Browsers {
                 let identifier: String = Windows.value(element, "AXIdentifier") ?? ""
                 let description: String = Windows.value(element, kAXDescriptionAttribute) ?? ""
                 let value: String = Windows.value(element, kAXValueAttribute) ?? ""
-                let looksLikeBar = identifier.contains("urlbar") || description.localizedCaseInsensitiveContains("address")
-                    || description.localizedCaseInsensitiveContains("search or enter")
+                let looksLikeBar = identifier.contains("urlbar") || description.holds("address")
+                    || description.holds("search or enter")
                 if looksLikeBar, !value.isEmpty { return value }
                 if Sites.address(value) != nil || value.hasPrefix("about:") { return value }
             }

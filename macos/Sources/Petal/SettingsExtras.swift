@@ -25,9 +25,9 @@ struct KeyRow: View {
     var body: some View {
         HStack(spacing: 10) {
             KeyCaps(text: keys).frame(width: column, alignment: .leading)
-            Text(what).font(.system(size: TextSize.body))
+            Text(local(what)).font(.system(size: TextSize.body))
             Spacer(minLength: 8)
-            if taken { Text("Another app uses these keys").font(.system(size: TextSize.small)).foregroundStyle(.secondary) }
+            if taken { Text(local("Another app uses these keys")).font(.system(size: TextSize.small)).foregroundStyle(.secondary) }
         }
     }
 }

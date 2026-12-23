@@ -175,9 +175,14 @@ enum Personal {
         let entitlements = source.appending(path: "macos/Petal.entitlements").path
         // The keychain is locked again as soon as the build is signed, before anything is put in place.
         try withIdentity { keychain, hash in
-            let sign = run("/usr/bin/codesign", ["--force", "--options", "runtime", "--entitlements", entitlements,
-                                                 "--keychain", keychain, "--sign", hash, app.path])
-            guard sign.status == 0, run("/usr/bin/codesign", ["--verify", "--strict", app.path]).status == 0 else {
+            let signing = ["--force", "--options", "runtime", "--keychain", keychain, "--sign", hash]
+            // The program inside it first (build.sh does the same); an older source has none.
+            let icons = app.appending(path: "Contents/Helpers/PetalIcons").path
+            if FileManager.default.fileExists(atPath: icons) {
+                _ = run("/usr/bin/codesign", signing + ["--identifier", "tech.edgetr.petal.icons", icons])
+            }
+            let sign = run("/usr/bin/codesign", signing + ["--entitlements", entitlements, app.path])
+            guard sign.status == 0, run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path]).status == 0 else {
                 throw Failure("Couldn't sign the new Petal: \(sign.output.trimmingCharacters(in: .whitespacesAndNewlines))")
             }
         }

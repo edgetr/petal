@@ -87,10 +87,10 @@ enum Stacks {
 
     @MainActor private static func askForFinder() {
         let alert = NSAlert()
-        alert.messageText = "Petal needs Finder to empty the Trash"
-        alert.informativeText = "Allow Petal to use Finder in System Settings."
-        alert.addButton(withTitle: "Open Settings")
-        alert.addButton(withTitle: "Cancel")
+        alert.messageText = local("Petal needs Finder to empty the Trash")
+        alert.informativeText = local("Allow Petal to use Finder in System Settings.")
+        alert.addButton(withTitle: local("Open Settings"))
+        alert.addButton(withTitle: local("Cancel"))
         NSApp.activate()
         guard alert.runModal() == .alertFirstButtonReturn,
               let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") else { return }

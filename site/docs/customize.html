@@ -48,7 +48,7 @@
     <main id="main" class="dmain">
       <article class="prose">
 <h2 id="ask-petal-ai-or-search-settings">Ask Petal AI or search Settings</h2>
-<p>Ask Petal AI for what you want — “stop the icons bouncing”, “turn off the app glow”, “bigger icons” or “dock on the left”. You can also open “Petal Settings…” from the menu-bar mark or by right-clicking the dock, then type into “Search settings or ask Petal AI” at the top of the window. See <a href="/docs/settings">Settings</a> for a page-by-page tour.</p>
+<p>Ask Petal AI for what you want — “stop the icons bouncing”, “hide the recent apps”, “bigger icons” or “dock on the left”. You can also open “Petal Settings…” from the menu-bar mark or by right-clicking the dock, then type into “Search settings or ask Petal AI” at the top of the window. See <a href="/docs/settings">Settings</a> for a page-by-page tour.</p>
 <p>For instructions you want Petal AI to keep in mind every time, write them in Settings › Petal AI › “What Petal AI should always know”.</p>
 <h2 id="changing-petal-s-own-code">Changing Petal's own code</h2>
 <p>When no setting does what you want, you can ask Petal AI to change Petal's own code. Petal builds a copy signed for this Mac and restarts into it. This requires Apple's command line tools.</p>
@@ -56,7 +56,7 @@
 <aside class="aside"><p><b>In Terminal.</b> Manage personal code changes yourself with <code>petal personal init</code>, make your edits, then run <code>petal personal save "&lt;what changed&gt;"</code>. Other subcommands are <code>status</code>, <code>list</code>, <code>undo</code>, <code>reset</code>, <code>retry</code> and <code>restore</code>.</p></aside>
 <h2 id="config-files">Config files</h2>
 <aside class="aside"><p><b>For engineers.</b> Petal keeps its config in <code>~/.config/petal/</code> and reloads files within a second when you save them:</p>
-<ul><li><code>settings.json</code> holds every setting.</li><li><code>dock.json</code> holds the dock's apps in order, position, auto-hide and related layout.</li><li><code>instructions.md</code> holds the same text as “What Petal AI should always know”.</li></ul>
+<ul><li><code>settings.json</code> holds every setting.</li><li><code>dock.json</code> holds the dock's apps in order, its position, whether it hides and how its folders show.</li><li><code>instructions.md</code> holds the same text as “What Petal AI should always know”.</li></ul>
 <p>Hand edits that would give Petal AI more power — widening its access, letting it use your apps or removing apps from “Private apps” — are refused and put back. Those change only in Petal's own settings.</p></aside>
 <h2 id="the-petal-command">The <code>petal</code> command</h2>
 <aside class="aside"><p><b>For engineers.</b> While Settings › Petal AI › “Let other AI agents change Petal” is on, Petal links the <code>petal</code> command at <code>~/.local/bin/petal</code>. See <a href="/docs/agents">Other AI agents</a> for <code>petal run</code> and vault keys.</p></aside>

@@ -18,13 +18,13 @@ enum Menus {
         menu.addItem(choices(DockWords.minimizeUsing, DockWords.effects, now: config.string("minimizeEffect")) { config.set("minimizeEffect", $0) })
         menu.addItem(.separator())
         // A dock with no apps of its own yet: macOS's Dock, one click away.
-        if config.apps.isEmpty { menu.addItem(ClosureMenuItem(title: DockWords.own("Import macOS’s Dock")) { config.importSystemDock() }) }
-        menu.addItem(ClosureMenuItem(title: DockWords.own("Add to Dock…")) { app.search.open(in: dock) })
+        if config.apps.isEmpty { menu.addItem(ClosureMenuItem(title: local("Import macOS’s Dock")) { config.importSystemDock() }) }
+        menu.addItem(ClosureMenuItem(title: local("Add to Dock…")) { app.search.open(in: dock) })
         menu.addItem(ClosureMenuItem(title: DockWords.settings) { app.settings.show(.dock) })
-        if app.chatProvider != nil { menu.addItem(ClosureMenuItem(title: DockWords.own("Ask Petal AI…")) { app.claude.open(asking: nil) }) }
+        if app.chatProvider != nil { menu.addItem(ClosureMenuItem(title: local("Ask Petal AI…")) { app.claude.open(asking: nil) }) }
         menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem(title: DockWords.own("Use macOS’s Dock")) { app.useDock("macos") })
-        menu.addItem(ClosureMenuItem(title: DockWords.own("Quit Petal")) { PetalApp.quit() })
+        menu.addItem(ClosureMenuItem(title: local("Use macOS’s Dock")) { app.useDock("macos") })
+        menu.addItem(ClosureMenuItem(title: local("Quit Petal")) { PetalApp.quit() })
         pop(menu)
     }
 
@@ -121,6 +121,7 @@ enum Menus {
         }
         guard item.running else {
             menu.addItem(ClosureMenuItem(title: DockWords.open) { app.docks.launch(id) })
+            offerMore(menu)
             return menu
         }
         if Windows.trusted, let path = Apps.url(id)?.path { menu.addItem(ClosureMenuItem(title: DockWords.showAllWindows) { NativeDock.shared.showWindows(of: path) }) }
@@ -132,7 +133,15 @@ enum Menus {
             menu.addItem(ClosureMenuItem(title: DockWords.quit) { app.docks.quit(id) })
             menu.addItem(alternate(DockWords.forceQuit) { app.docks.forceQuit(id) })
         }
+        offerMore(menu)
         return menu
+    }
+
+    /// Without Accessibility an app's own commands and windows can't be in its menu: offered there, where they're missed.
+    private static func offerMore(_ menu: NSMenu) {
+        guard !Windows.trusted, SystemDock.isReplaced else { return }
+        menu.addItem(.separator())
+        menu.addItem(ClosureMenuItem(title: local("Allow the App’s Own Menu…")) { Windows.askForPermission() })
     }
 
     /// A website shortcut, or an app that isn't on this Mac any more: open it, or take it out of the dock.
@@ -146,9 +155,9 @@ enum Menus {
     /// An app that isn't on this Mac any more, clicked.
     static func missing(_ item: DockItem) {
         let alert = NSAlert()
-        alert.messageText = DockWords.own("“%@” isn’t on this Mac", Apps.name(item.id))
+        alert.messageText = local("“%@” isn’t on this Mac", Apps.name(item.id))
         alert.addButton(withTitle: DockWords.removeFromDock)
-        alert.addButton(withTitle: DockWords.own("Cancel"))
+        alert.addButton(withTitle: local("Cancel"))
         NSApp.activate()
         if alert.runModal() == .alertFirstButtonReturn { config.removeApp(item.id) }
     }
@@ -156,7 +165,7 @@ enum Menus {
     private static func minimized(_ window: AppWindow) -> NSMenu {
         let menu = NSMenu()
         menu.addItem(ClosureMenuItem(title: DockWords.open) { Windows.focus(window) })
-        menu.addItem(ClosureMenuItem(title: DockWords.own("Close Window")) { Windows.close(window) })
+        menu.addItem(ClosureMenuItem(title: local("Close Window")) { Windows.close(window) })
         return menu
     }
 
@@ -201,10 +210,10 @@ enum Menus {
         menu.addItem(ClosureMenuItem(title: DockWords.open) { Stacks.openTrash() })
         let empty = ClosureMenuItem(title: DockWords.emptyTrash) {
             let alert = NSAlert()
-            alert.messageText = DockWords.own("Empty the Trash?")
-            alert.informativeText = DockWords.own("Everything in it is deleted for good.")
+            alert.messageText = local("Empty the Trash?")
+            alert.informativeText = local("Everything in it is deleted for good.")
             alert.addButton(withTitle: DockWords.emptyTrash).hasDestructiveAction = true
-            alert.addButton(withTitle: DockWords.own("Cancel"))
+            alert.addButton(withTitle: local("Cancel"))
             NSApp.activate()
             if alert.runModal() == .alertFirstButtonReturn { Stacks.emptyTrash() }
         }
@@ -219,9 +228,9 @@ enum Menus {
     static func media(_ playing: NowPlaying) {
         let menu = NSMenu()
         menu.addItem(header(Apps.name(playing.player)))
-        menu.addItem(ClosureMenuItem(title: "Previous Track") { app.signals.control("previous track") })
-        menu.addItem(ClosureMenuItem(title: "Next Track") { app.signals.control("next track") })
-        menu.addItem(ClosureMenuItem(title: "Show Player") { app.docks.launch(playing.player) })
+        menu.addItem(ClosureMenuItem(title: local("Previous Track")) { app.signals.control("previous track") })
+        menu.addItem(ClosureMenuItem(title: local("Next Track")) { app.signals.control("next track") })
+        menu.addItem(ClosureMenuItem(title: local("Show Player")) { app.docks.launch(playing.player) })
         pop(menu)
     }
 
@@ -247,11 +256,11 @@ enum Menus {
 
     private static func fileMenu(_ url: URL, apps: [(url: URL, name: String, icon: NSImage)], preferred: Bool, done: @escaping () -> Void) {
         let menu = NSMenu()
-        menu.addItem(ClosureMenuItem(title: "Open") { NSWorkspace.shared.open(url); done() })
-        let openWith = NSMenuItem(title: "Open With", action: nil, keyEquivalent: "")
+        menu.addItem(ClosureMenuItem(title: DockWords.open) { NSWorkspace.shared.open(url); done() })
+        let openWith = NSMenuItem(title: local("Open With"), action: nil, keyEquivalent: "")
         let choices = NSMenu()
         for (index, app) in apps.enumerated() {
-            let item = ClosureMenuItem(title: app.name + (preferred && index == 0 ? " (default)" : "")) {
+            let item = ClosureMenuItem(title: preferred && index == 0 ? local("%@ (default)", app.name) : app.name) {
                 NSWorkspace.shared.open([url], withApplicationAt: app.url, configuration: NSWorkspace.OpenConfiguration())
                 done()
             }
@@ -263,16 +272,16 @@ enum Menus {
         openWith.isEnabled = !apps.isEmpty
         menu.addItem(openWith)
         menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem(title: "Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]); done() })
-        menu.addItem(ClosureMenuItem(title: "Copy") {
+        menu.addItem(ClosureMenuItem(title: DockWords.showInFinder) { NSWorkspace.shared.activateFileViewerSelecting([url]); done() })
+        menu.addItem(ClosureMenuItem(title: local("Copy")) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.writeObjects([url as NSURL])
         })
         menu.addItem(NSSharingServicePicker(items: [url]).standardShareMenuItem)
-        menu.addItem(ClosureMenuItem(title: "Quick Look") { done(); QuickLook.shared.show(url) })
+        menu.addItem(ClosureMenuItem(title: local("Quick Look")) { done(); QuickLook.shared.show(url) })
         menu.addItem(.separator())
         // Through the Trash, so Finder can put it back.
-        menu.addItem(ClosureMenuItem(title: "Move to Trash") {
+        menu.addItem(ClosureMenuItem(title: local("Move to Trash")) {
             NSWorkspace.shared.recycle([url]) { _, _ in
                 DispatchQueue.main.async { MainActor.assumeIsolated { app.signals.lookAtTrash() } }
             }

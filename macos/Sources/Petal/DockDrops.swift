@@ -177,12 +177,12 @@ enum DockDrops {
 
     private static func conflict(_ name: String, in folder: URL, more: Bool, _ keep: (Conflict) -> Void) -> Conflict {
         let alert = NSAlert()
-        alert.messageText = DockWords.own("“%@” is already in “%@”", name, FileManager.default.displayName(atPath: folder.path))
-        alert.addButton(withTitle: DockWords.own("Keep Both"))
-        alert.addButton(withTitle: DockWords.own("Stop"))
-        alert.addButton(withTitle: DockWords.own("Replace")).hasDestructiveAction = true
+        alert.messageText = local("“%@” is already in “%@”", name, FileManager.default.displayName(atPath: folder.path))
+        alert.addButton(withTitle: local("Keep Both"))
+        alert.addButton(withTitle: local("Stop"))
+        alert.addButton(withTitle: local("Replace")).hasDestructiveAction = true
         alert.showsSuppressionButton = more
-        alert.suppressionButton?.title = DockWords.own("Apply to All")
+        alert.suppressionButton?.title = local("Apply to All")
         NSApp.activate()
         let choice: Conflict = switch alert.runModal() { case .alertFirstButtonReturn: .both; case .alertThirdButtonReturn: .replace; default: .stop }
         if more, alert.suppressionButton?.state == .on { keep(choice) }
@@ -202,7 +202,7 @@ enum DockDrops {
     }
 
     private static func fail(_ url: URL, _ folder: URL, _ error: any Error) {
-        say(DockWords.own("“%@” couldn’t be put in “%@”", url.lastPathComponent, FileManager.default.displayName(atPath: folder.path)), error.localizedDescription)
+        say(local("“%@” couldn’t be put in “%@”", url.lastPathComponent, FileManager.default.displayName(atPath: folder.path)), error.localizedDescription)
     }
 
     // MARK: Into the Trash
@@ -216,7 +216,7 @@ enum DockDrops {
                     MainActor.assumeIsolated {
                         PetalApp.shared.signals.lookAtTrash()
                         guard let message else { return }
-                        say(urls.count == 1 ? DockWords.own("“%@” couldn’t be moved to the Trash", urls[0].lastPathComponent) : DockWords.own("Some items couldn’t be moved to the Trash"), message)
+                        say(urls.count == 1 ? local("“%@” couldn’t be moved to the Trash", urls[0].lastPathComponent) : local("Some items couldn’t be moved to the Trash"), message)
                     }
                 }
             }
@@ -225,7 +225,7 @@ enum DockDrops {
         for url in urls {
             Task {
                 guard let error = await run({ try NSWorkspace.shared.unmountAndEjectDevice(at: url) }) else { return }
-                say(DockWords.own("“%@” couldn’t be ejected", FileManager.default.displayName(atPath: url.path)), error.localizedDescription)
+                say(local("“%@” couldn’t be ejected", FileManager.default.displayName(atPath: url.path)), error.localizedDescription)
             }
         }
     }

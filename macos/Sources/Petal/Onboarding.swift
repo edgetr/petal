@@ -2,10 +2,10 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// The first launch: what Petal is, as its four parts in their colors, then only what has to be decided now (the
-/// Dock's apps, which AI, seeing windows, opening at login). "Use Petal" takes the Dock's place; "Keep macOS's Dock"
-/// leaves it, as closing the window does, and Petal's settings can switch any time. Everything else Petal may be
-/// allowed (pictures of windows, browsers' tabs, what's playing) is asked where it's first used, never here.
+/// The first launch: the person's dock as Petal will show it, then only what has to be decided now. "Use Petal" takes
+/// the Dock's place; "Keep macOS's Dock" leaves it, as closing the window does, and Petal's settings can switch any
+/// time. Petal AI and the note pad are offered, off. Everything Petal may be allowed is asked where it's first used;
+/// the one permission here is optional, for what only it can give (apps' own menus, minimized windows).
 @MainActor
 final class Welcome {
     private var window: NSWindow?
@@ -42,11 +42,14 @@ struct WelcomeView: View {
     let done: () -> Void
     @State private var bringDock = true
     @State private var atLogin = true
+    @State private var ai = false
+    @State private var notes = false
     /// Checked every second; the window draws again only when it changes.
     @State private var trusted = Windows.trusted
+    @State private var asked = false
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     static let width: CGFloat = 640
-    static let height: CGFloat = 524
+    static let height: CGFloat = 472
 
     var body: some View {
         ZStack {
@@ -54,45 +57,65 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 14) {
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 48, height: 48)
-                    Text("Set up Petal").font(.system(size: TextSize.large, weight: .bold))
+                    Text(local("Set up Petal")).font(.system(size: TextSize.large, weight: .bold))
                 }
-                FourParts().padding(.top, 20)
+                WelcomeDock(imported: bringDock, own: (ai ? ["claude"] : []) + (notes ? ["notes"] : []))
                 VStack(spacing: 0) {
-                    WelcomeRow(title: "Import macOS’s Dock") {
+                    WelcomeRow(title: "Import macOS’s Dock", hint: "Its apps, folders, size, place and magnification.") {
                         Image(systemName: "dock.rectangle")
                     } trailing: {
-                        DockIcons()
                         Toggle("", isOn: $bringDock).toggleStyle(.switch).labelsHidden().controlSize(.small)
-                    }
-                    ProviderList(welcome: true)
-                    WelcomeRow(title: "Let Petal see your windows", help: Windows.overrides && !trusted ? Windows.howToAdd : nil) {
-                        Image(systemName: "macwindow.on.rectangle")
-                    } trailing: {
-                        if trusted {
-                            AllowedMark()
-                        } else {
-                            Button("Allow…") { Windows.askForPermission() }.buttonStyle(.glass).controlSize(.small)
-                        }
                     }
                     WelcomeRow(title: "Open Petal at login") {
                         Image(systemName: "power")
                     } trailing: {
                         Toggle("", isOn: $atLogin).toggleStyle(.switch).labelsHidden().controlSize(.small)
                     }
+                    // What macOS still needs from the person, once they've asked for it (macOS 27.3's list).
+                    WelcomeRow(title: "Apps’ own menus and minimized windows", help: asked && Windows.overrides && !trusted ? Windows.howToAdd : nil,
+                               hint: "macOS asks for this permission. The dock works without it.") {
+                        Image(systemName: "macwindow.on.rectangle")
+                    } trailing: {
+                        if trusted {
+                            AllowedMark()
+                        } else {
+                            Button(local("Allow…")) {
+                                asked = true
+                                Windows.askForPermission()
+                            }
+                            .buttonStyle(.glass).controlSize(.small)
+                        }
+                    }
+                    WelcomeRow(title: "Petal AI in the dock", hint: "Ask about what’s on your screen, or have something done.") {
+                        PartMark(part: .ai, size: WelcomeLook.mark)
+                    } trailing: {
+                        Toggle("", isOn: $ai).toggleStyle(.switch).labelsHidden().controlSize(.small)
+                    }
+                    WelcomeRow(title: "Sticky notes in the dock", hint: "Drag one onto a window, a page or a file.") {
+                        PartMark(part: .notes, size: WelcomeLook.mark)
+                    } trailing: {
+                        Toggle("", isOn: $notes).toggleStyle(.switch).labelsHidden().controlSize(.small)
+                    }
                 }
-                .padding(.top, 12)
+                .padding(.top, 14)
                 Spacer(minLength: 0)
                 HStack(spacing: 12) {
                     Spacer()
-                    Button("Keep macOS’s Dock") {
+                    Button(local("Keep macOS’s Dock")) {
                         app.config.setDock("welcomed", true)
                         app.useDock("macos")
                         done()
                     }
                     .buttonStyle(.glass)
                     .controlSize(.large)
-                    Button("Use Petal") {
+                    Button(local("Use Petal")) {
                         if bringDock { app.config.importSystemDock() }
+                        if notes { app.config.set("notesPad", true) }
+                        if ai {
+                            // (None on this Mac yet: the chat offers to install it, when it's first opened.)
+                            if app.providers.isEmpty { app.config.set("aiProviders", [Provider.claude.rawValue]) }
+                            app.config.set("aiButton", true)
+                        }
                         app.openAtLogin = atLogin
                         app.config.setDock("welcomed", true)
                         app.useDock("petal")
@@ -123,73 +146,46 @@ struct WelcomeView: View {
     }
 }
 
-/// The welcome's measures, shared by its rows and the AI apps' rows (which Settings lists too).
+/// The dock Petal will show, as chosen so far: with macOS's Dock's apps and folders, or only what a new one has.
+struct WelcomeDock: View {
+    @Environment(PetalApp.self) private var app
+    let imported: Bool
+    let own: [String]
+    @State private var dock = ScreenDock()
+    static let room: CGFloat = 84
+
+    var body: some View {
+        let width = WelcomeView.width - 2 * WelcomeLook.margin
+        let length = Self.show(imported ? app.systemDockApps : [], folders: imported ? app.systemDockFolders : [], own: own, in: dock, width: width)
+        DockPicture(dock: dock)
+            .scaleEffect(width / length, anchor: .bottom)
+            .frame(width: width, height: Self.room, alignment: .bottom)
+            .accessibilityElement()
+            .accessibilityLabel(local("Your dock, as Petal will show it"))
+    }
+
+    /// Fills the picture; returns the length it's laid out at: `width`, or, for more than fit there at the smallest icons
+    /// a dock has, longer, to be drawn smaller.
+    private static func show(_ apps: [String], folders: [String], own: [String], in dock: ScreenDock, width: CGFloat) -> CGFloat {
+        let ids = apps.filter { $0 != DockController.finder && Apps.shows($0) }
+        let open = Set(NSWorkspace.shared.personsApplications.compactMap(\.bundleIdentifier))
+        if dock.sizing == nil { dock.sizing = 48 }   // (as macOS's comes; smaller where that many don't fit)
+        let slots = CGFloat(ids.count + folders.count + own.count + 4)   // Finder, the Trash and the lines
+        let length = max(width, slots * DockMetrics(tile: 20, padding: 0).pitch + DockMetrics.margins)
+        dock.picture(ids.map { DockItem(id: $0, pinned: true, running: open.contains($0), windows: 0, here: true, active: false) },
+                     kept: folders.map { (path: $0, file: false) }, own: own, position: "bottom", length: length)
+        return length
+    }
+}
+
+/// The welcome's measures, shared by its rows and the AI apps' rows (Settings and the chat).
 enum WelcomeLook {
     static let margin: CGFloat = 32
     static let rowHeight: CGFloat = 38
     static let mark: CGFloat = 20
 }
 
-/// The Dock's own apps, small, in its order: what "Import macOS’s Dock" brings.
-struct DockIcons: View {
-    @Environment(PetalApp.self) private var app
-    @Environment(\.snapshotting) private var snapshotting
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(app.systemDockApps.prefix(10), id: \.self) { id in
-                Image(nsImage: snapshotting ? Self.flat(Apps.icon(id)) : Apps.icon(id)).resizable().frame(width: 24, height: 24)
-            }
-        }
-    }
-
-    /// An icon as plain pixels, for `Petal --snapshot` only: macOS's own icon images, drawn off-screen as they are
-    /// on a Mac set to tinted icons, wash the whole drawing out.
-    static func flat(_ icon: NSImage) -> NSImage {
-        let side = 96
-        guard let pixels = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8, samplesPerPixel: 4,
-                                            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return icon }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: pixels)
-        icon.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
-        NSGraphicsContext.restoreGraphicsState()
-        let flat = NSImage(size: NSSize(width: 24, height: 24))
-        flat.addRepresentation(pixels)
-        return flat
-    }
-}
-
-/// Petal's four parts as one strip of four colors, as the site's first screen has them: each part's mark, its name
-/// and three words at most.
-struct FourParts: View {
-    static let parts: [(part: Part, name: String, words: String)] = [
-        (.notes, "Notes", "Stick to anything"),
-        (.ai, "Petal AI", "Asks before acting"),
-        (.vault, "Vault", "Logins, cards, keys"),
-        (.dock, "Dock", "Replaces macOS’s"),
-    ]
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Self.parts, id: \.part) { item in
-                VStack(alignment: .leading, spacing: 2) {
-                    PartMark(part: item.part, size: 26)
-                    Spacer(minLength: 0)
-                    Text(item.name).font(.system(size: TextSize.subtitle, weight: .semibold))
-                    Text(item.words).font(.system(size: TextSize.callout, weight: .medium)).lineLimit(1)
-                }
-                .foregroundStyle(item.part.onColor)
-                .padding(14)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .background(item.part.color)
-            }
-        }
-        .frame(height: 128)
-        .clipShape(.rect(cornerRadius: Radius.card))
-    }
-}
-
-/// A part's line mark, the one the site's dock shows for it (notes, Petal AI, the vault, the dock), drawn in the
+/// A part's line mark, the one the site's dock shows for it (notes, Petal AI), drawn in the
 /// site's 24-point box and scaled to `size`; it takes the color of the text around it.
 struct PartMark: View {
     let part: Part
@@ -219,14 +215,6 @@ struct PartMark: View {
             path.move(to: CGPoint(x: 18, y: 14))
             path.addLine(to: CGPoint(x: 13.5, y: 14))
             path.addLine(to: CGPoint(x: 13.5, y: 19))
-        case .vault:   // a key
-            path.addEllipse(in: CGRect(x: 5, y: 12, width: 7, height: 7))
-            path.move(to: CGPoint(x: 11, y: 13))
-            path.addLine(to: CGPoint(x: 18.5, y: 5.5))
-            path.move(to: CGPoint(x: 15.5, y: 8.5))
-            path.addLine(to: CGPoint(x: 18, y: 11))
-        case .dock:    // the dock's bar
-            path.addRoundedRect(in: CGRect(x: 3.5, y: 12.5, width: 17, height: 6.5), cornerSize: CGSize(width: 3.25, height: 3.25))
         default: break
         }
         return path
@@ -245,8 +233,6 @@ struct PartMark: View {
             path.addLine(to: CGPoint(x: 13.4, y: 14))
             path.addLine(to: CGPoint(x: 18.3, y: 14.2))
             path.closeSubpath()
-        case .dock:    // three apps on the bar
-            for x in [7.8, 12, 16.2] { path.addEllipse(in: CGRect(x: x - 1.2, y: 14.55, width: 2.4, height: 2.4)) }
         default: break
         }
         return path
@@ -258,6 +244,8 @@ struct WelcomeRow<Mark: View, Trailing: View>: View {
     let title: String
     /// A small line under the title, only for what its button can't say.
     var help: String?
+    /// What it is, as the pointer rests on it.
+    var hint = ""
     @ViewBuilder var mark: Mark
     @ViewBuilder var trailing: Trailing
 
@@ -266,13 +254,15 @@ struct WelcomeRow<Mark: View, Trailing: View>: View {
             mark.font(.system(size: TextSize.heading)).foregroundStyle(.secondary)
                 .frame(width: WelcomeLook.mark, height: WelcomeLook.mark)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: TextSize.body, weight: .medium))
-                if let help { Text(help).font(.system(size: TextSize.small)).foregroundStyle(.secondary).lineLimit(1) }
+                Text(local(title)).font(.system(size: TextSize.body, weight: .medium))
+                if let help { Text(local(help)).font(.system(size: TextSize.small)).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer(minLength: 12)
-            trailing
+            trailing.accessibilityLabel(local(title))
         }
         .frame(height: WelcomeLook.rowHeight)
+        .contentShape(.rect)
+        .help(local(hint))
     }
 }
 
@@ -280,7 +270,6 @@ struct WelcomeRow<Mark: View, Trailing: View>: View {
 struct ProviderRow: View {
     @Environment(PetalApp.self) private var app
     let provider: Provider
-    var welcome = false
     @Binding var on: Bool
 
     var body: some View {
@@ -293,11 +282,11 @@ struct ProviderRow: View {
         }
         HStack(spacing: 12) {
             ProviderMark(provider: provider).frame(width: WelcomeLook.mark, height: WelcomeLook.mark)
-            Text(welcome ? (provider == .claude ? "Petal AI with Claude" : "Petal AI with ChatGPT (Codex)") : provider.name)
+            Text(provider.name)
                 .font(.system(size: TextSize.body, weight: .medium))
             Spacer(minLength: 12)
             // Before installing or signing in: whose plan it uses.
-            if welcome, on, state == .missing || state == .signedOut {
+            if on, state == .missing || state == .signedOut {
                 Text(provider.plan).font(.system(size: TextSize.small)).foregroundStyle(.secondary).lineLimit(1)
             }
             if on { ProviderStatus(provider: provider, state: state, keyed: keyed) }
@@ -351,13 +340,11 @@ struct ProviderStatus: View {
 /// The AI apps as switches, saved in aiProviders; none is fine.
 struct ProviderList: View {
     @Environment(PetalApp.self) private var app
-    /// In the welcome, each row says what it is and that it uses the person's own plan.
-    var welcome = false
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Provider.allCases) { provider in
-                ProviderRow(provider: provider, welcome: welcome, on: Binding(
+                ProviderRow(provider: provider, on: Binding(
                     get: { app.providers.contains(provider) },
                     set: { on in
                         var chosen = app.providers.filter { $0 != provider }

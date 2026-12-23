@@ -72,7 +72,7 @@ final class AppSignals: @unchecked Sendable {
     @MainActor private func pid(of asn: String) -> pid_t? {
         if let known = pids[asn] { return known }
         guard let makeASN = Self.makeASN else { return nil }
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+        for app in NSWorkspace.shared.personsApplications where app.activationPolicy == .regular {
             if let its = makeASN(nil, app.processIdentifier)?.takeRetainedValue() { pids["\(its)"] = app.processIdentifier }
         }
         return pids[asn]

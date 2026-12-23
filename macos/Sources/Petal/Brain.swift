@@ -151,7 +151,7 @@ extension PetalApp {
             let digits = model.name.split(whereSeparator: { !$0.isNumber && $0 != "." }).first ?? ""
             return digits.split(separator: ".").map { Int($0) ?? 0 }
         }
-        return codexModels.filter { "\($0.id) \($0.name)".localizedCaseInsensitiveContains("luna") }
+        return codexModels.filter { "\($0.id) \($0.name)".holds("luna") }
             .max { version($0).lexicographicallyPrecedes(version($1)) }?.id
     }
 }

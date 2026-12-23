@@ -17,6 +17,14 @@ final class AISetup {
 
     func refreshAll() { for provider in Provider.allCases { refresh(provider) } }
 
+    /// As the chat opens: not ready when last looked at, it's looked at again (installed or signed in elsewhere since).
+    func lookAgain(_ provider: Provider) {
+        switch state(provider) {
+        case .missing, .signedOut, .failed: refresh(provider)
+        case .checking, .ready, .installing, .signingIn: break
+        }
+    }
+
     func refresh(_ provider: Provider) {
         guard !Headless.on else { return }   // a benchmark runs nothing
         Task {
