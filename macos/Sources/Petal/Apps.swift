@@ -17,32 +17,84 @@ enum Apps {
 
     private static var urls: [String: URL?] = [:]
     private static var urlsAt = Date()
-    private static var recents: [String: [URL]] = [:]
-    private static var fetching: Set<String> = []
+    /// When each app whose icon is kept was last changed on the disk: an update brings a new icon.
+    private static var stamps: [String: Date] = [:]
 
-    /// Where an app is installed, asked of Launch Services at most once a minute per app.
-    /// Where an app is, as Launch Services says. Kept, and looked up again once a minute off the main thread (an app
-    /// moved, installed or removed), so the dock never waits on Launch Services while it draws.
+    /// Where an app is: its own path, when the dock knows it by that (AppKey), or where Launch Services says. Kept, and
+    /// looked up again off the main thread once a minute (an app moved, installed, updated or removed; every few seconds
+    /// while one isn't there), so the dock never waits on Launch Services while it draws.
     static func url(_ id: String) -> URL? {
-        if Date().timeIntervalSince(urlsAt) > 60 { recheckURLs() }
+        if Date().timeIntervalSince(urlsAt) > (urls.values.contains { $0 == nil } ? 5 : 60) { recheckURLs() }
         if let known = urls[id] { return known }
-        let found = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
+        let found = locate(id)
         urls[id] = found
         return found
     }
 
+    /// Asks Launch Services, or looks. Any thread. An app in the Trash is gone.
+    nonisolated static func locate(_ id: String) -> URL? {
+        guard !Sites.isWeb(id) else { return nil }
+        if AppKey.isPath(id) { return FileManager.default.fileExists(atPath: id) ? URL(fileURLWithPath: id) : nil }
+        let trash = Stacks.trash.path + "/"
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
+        return url.path.hasPrefix(trash) ? NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id).first { !$0.path.hasPrefix(trash) } : url
+    }
+
+    nonisolated private static func stamp(_ url: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url.appending(path: "Contents/Info.plist").path))?[.modificationDate] as? Date
+    }
+
     private static func recheckURLs() {
         urlsAt = Date()
-        let ids = Array(urls.keys)
+        let ids = Array(urls.keys), kept = Set(icons.keys)
         DispatchQueue.global(qos: .utility).async {
-            var fresh: [String: URL?] = [:]
-            for id in ids { fresh[id] = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) }
+            var fresh: [String: URL?] = [:], changed: [String: Date] = [:]
+            for id in ids {
+                let url = locate(id)
+                fresh[id] = url
+                if kept.contains(id), let url { changed[id] = stamp(url) }
+            }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    for (id, url) in fresh where urls[id] != url { urls[id] = url }
+                    var moved = false
+                    for (id, url) in fresh where urls[id] != url {
+                        urls[id] = url
+                        renew(id)
+                        moved = true
+                    }
+                    for (id, date) in changed {
+                        if let old = stamps[id], old != date { renew(id) }
+                        stamps[id] = date
+                    }
+                    if moved { PetalApp.shared.docks?.refresh(quick: true) }
                 }
             }
         }
+    }
+
+    /// An app's icon and name are read again (it was updated, moved or put back).
+    private static func renew(_ id: String) {
+        icons[id] = nil
+        names[id] = nil
+        LiveIcons.shared.changed(id)
+    }
+
+    /// The icons' look changed: every one is read again.
+    static func forgetIcons() { icons = [:] }
+
+    /// An app's own live icon (Calendar's date, Clock's hands: LiveIcons).
+    static func setIcon(_ image: NSImage, for id: String) {
+        icons[id] = image
+        LiveIcons.shared.changed(id)
+    }
+
+    /// Goes up each time an app's icon is another one.
+    static func iconVersion(_ id: String) -> Int { LiveIcons.shared.version(of: id) }
+
+    /// An app's name as Finder and macOS's Dock say it, in the Mac's language.
+    nonisolated static func title(of url: URL) -> String {
+        let name = FileManager.default.displayName(atPath: url.path)
+        return plain(name.hasSuffix(".app") ? String(name.dropLast(4)) : name)
     }
 
     /// A name without invisible formatting marks (some apps put a left-to-right mark before theirs).
@@ -63,9 +115,6 @@ enum Apps {
 
     /// Something the dock can show: an installed app, or a website shortcut.
     static func shows(_ id: String) -> Bool { Sites.isWeb(id) || url(id) != nil }
-
-    /// An app's recent files as last looked up; hovering an app looks them up again, off the main thread.
-    static func recent(_ id: String) -> [URL] { recents[id] ?? [] }
 
     // MARK: What ⌘N does
 
@@ -116,36 +165,11 @@ enum Apps {
         return ""
     }
 
-    /// Recent files looked for already (they may be none).
-    static func knowsRecent(_ id: String) -> Bool { recents[id] != nil }
-
-    /// Recent files found off the main thread (the right-click menu's own look).
-    static func found(_ files: [URL], recentFor id: String) { recents[id] = files }
-
-    static func prefetchRecent(_ id: String) {
-        guard !fetching.contains(id) else { return }
-        fetching.insert(id)
-        let appURL = url(id)
-        DispatchQueue.global(qos: .utility).async {
-            let found = recentFiles(appURL: appURL, limit: 6)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    recents[id] = found
-                    fetching.remove(id)
-                }
-            }
-        }
-    }
-
     static func name(_ id: String) -> String {
         if Sites.isWeb(id) { return Sites.domain(id) ?? id }   // a website shortcut is called by its site
         if let name = names[id] { return name }
-        guard let url = url(id) else { return id }
-        let bundle = Bundle(url: url)
-        let name = bundle?.localizedInfoDictionary?["CFBundleDisplayName"] as? String
-            ?? bundle?.infoDictionary?["CFBundleDisplayName"] as? String
-            ?? bundle?.infoDictionary?["CFBundleName"] as? String
-            ?? url.deletingPathExtension().lastPathComponent
+        guard let url = url(id) else { return AppKey.isPath(id) ? title(of: URL(fileURLWithPath: id)) : id }
+        let name = title(of: url)
         names[id] = name
         return name
     }
@@ -170,13 +194,7 @@ enum Apps {
     static func loadName(_ id: String, _ done: @escaping @MainActor (String) -> Void) {
         if let known = cachedName(id) { return done(known) }
         DispatchQueue.global(qos: .utility).async {
-            let found = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { url -> String in
-                let bundle = Bundle(url: url)
-                return bundle?.localizedInfoDictionary?["CFBundleDisplayName"] as? String
-                    ?? bundle?.infoDictionary?["CFBundleDisplayName"] as? String
-                    ?? bundle?.infoDictionary?["CFBundleName"] as? String
-                    ?? url.deletingPathExtension().lastPathComponent
-            }
+            let found = locate(id).map(title)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     if let found, names[id] == nil { names[id] = found }
@@ -190,7 +208,7 @@ enum Apps {
     static func loadIcon(_ id: String, _ done: @escaping @MainActor (NSImage) -> Void) {
         if let icon = icons[id] { return done(icon) }
         DispatchQueue.global(qos: .utility).async {
-            let icon = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { NSWorkspace.shared.icon(forFile: $0.path) }
+            let icon = locate(id).map { NSWorkspace.shared.icon(forFile: $0.path) }
                 ?? NSImage(systemSymbolName: "app", accessibilityDescription: nil)!
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -236,11 +254,7 @@ enum Apps {
                 if enumerator?.level ?? 0 > 2 { enumerator?.skipDescendants(); continue }
                 guard url.pathExtension == "app", let bundle = Bundle(url: url), let id = bundle.bundleIdentifier, !seen.contains(id) else { continue }
                 seen.insert(id)
-                let name = bundle.localizedInfoDictionary?["CFBundleDisplayName"] as? String
-                    ?? bundle.infoDictionary?["CFBundleDisplayName"] as? String
-                    ?? bundle.infoDictionary?["CFBundleName"] as? String
-                    ?? url.deletingPathExtension().lastPathComponent
-                list.append(InstalledApp(id: id, name: name, url: url))
+                list.append(InstalledApp(id: id, name: title(of: url), url: url))
             }
         }
         list.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -273,25 +287,5 @@ enum Apps {
             if found.lowerBound == app.name.startIndex { starts.append(app) } else { contains.append(app) }
         }
         return starts + contains
-    }
-
-    /// Files people opened lately that this app can open, newest first (macOS keeps no public per-app list).
-    nonisolated static func recentFiles(appURL: URL?, limit: Int = 8) -> [URL] {
-        guard let url = appURL, let types = Bundle(url: url)?.infoDictionary?["CFBundleDocumentTypes"] as? [[String: Any]] else { return [] }
-        let utis = Set(types.flatMap { $0["LSItemContentTypes"] as? [String] ?? [] }).filter { $0 != "public.data" && $0 != "public.item" }
-        guard !utis.isEmpty else { return [] }
-        let predicate = utis.map { "kMDItemContentTypeTree == '\($0)'" }.joined(separator: " || ")
-        guard let query = MDQueryCreate(nil, "(\(predicate)) && kMDItemLastUsedDate >= $time.today(-30)" as CFString, nil, nil) else { return [] }
-        MDQuerySetMaxCount(query, 200)
-        guard MDQueryExecute(query, CFOptionFlags(kMDQuerySynchronous.rawValue)) else { return [] }
-        var found: [(URL, Date)] = []
-        for i in 0..<MDQueryGetResultCount(query) {
-            guard let raw = MDQueryGetResultAtIndex(query, i) else { continue }
-            let item = Unmanaged<MDItem>.fromOpaque(raw).takeUnretainedValue()
-            guard let path = MDItemCopyAttribute(item, kMDItemPath) as? String,
-                  let used = MDItemCopyAttribute(item, kMDItemLastUsedDate) as? Date else { continue }
-            found.append((URL(fileURLWithPath: path), used))
-        }
-        return found.sorted { $0.1 > $1.1 }.prefix(limit).map(\.0)
     }
 }

@@ -94,7 +94,8 @@ final class MissionControlWatch {
         let timer = DispatchSource.makeTimerSource(queue: Self.queue)
         timer.schedule(deadline: .now(), repeating: .milliseconds(100), leeway: .milliseconds(30))
         timer.setEventHandler { [weak self] in
-            guard let out = probe.changed() else { return }
+            // Petal itself has it out, for a menu or a folder of its own (NativeDock).
+            guard !NativeDock.shared.working, let out = probe.changed() else { return }
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.dockCame(out: out, from: timer) } }
         }
         poll = timer

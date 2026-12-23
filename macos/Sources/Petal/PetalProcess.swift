@@ -11,7 +11,7 @@ import Foundation
 /// second dock by it, or the installed one quits at its next start.
 enum PetalProcess {
     /// Flags that start Petal as something other than a dock (main.swift handles each before the dock starts).
-    static let notDockFlags: Set<String> = ["--snapshot", "--routines-check", "--viewer-check", "--helpers-check", "--notes-desk-check", "--dock-check", "--display-check", "--browser-check", "--look-check", "--mcp", "--restore-dock"]
+    static let notDockFlags: Set<String> = ["--snapshot", "--routines-check", "--viewer-check", "--helpers-check", "--notes-desk-check", "--dock-check", "--display-check", "--browser-check", "--look-check", "--mcp", "--restore-dock", "--watch-dock", "--dock-tile"]
     /// Every benchmark: --bench, --bench-dock, --bench-settings, --bench-windows, --bench-windows-child, -idle, --bench-notes.
     static let benchPrefix = "--bench"
 
@@ -25,6 +25,10 @@ enum PetalProcess {
         case command([String])
         case help
         case restoreDock
+        /// `Petal --watch-dock <pid>`: opens Petal again should that dock crash (DockWatch), and `Petal --dock-tile <app>…`:
+        /// draws the icons of apps that draw their own (DockTileProcess). Petal starts both itself.
+        case watchDock(Int32)
+        case dockTile([String])
         case benchWindowsIdle(String)
         case benchWindowsChild(settingsOnly: Bool)
         case benchWindows(settingsOnly: Bool)
@@ -68,6 +72,8 @@ enum PetalProcess {
         "--snapshot": "Petal --snapshot <folder>",
         "--display-check": "Petal --display-check <folder> [--full]",
         "--browser-check": "Petal --browser-check [--live <folder>]",
+        "--watch-dock": "Petal --watch-dock <pid>",
+        "--dock-tile": "Petal --dock-tile <app>…",
         "--look-check": "Petal --look-check <bundle id> [--find <word>] [--part <n>]",
         "--bench-windows-idle": "Petal --bench-windows-idle <window>",
         "--bench-windows": "Petal --bench-windows [--runs <n>] [--only <window>] [--json <file>] [--png <folder>]",
@@ -91,6 +97,15 @@ enum PetalProcess {
         }
         func usage(_ flag: String) -> Launch { .usage("usage: " + (usages[flag] ?? usages["--bench"]!)) }
         if words.contains("--restore-dock") { return .restoreDock }
+        if words.contains("--watch-dock") {
+            guard let pid = value(after: "--watch-dock").flatMap(Int32.init), pid > 0 else { return usage("--watch-dock") }
+            return .watchDock(pid)
+        }
+        if let at = words.firstIndex(of: "--dock-tile") {
+            let apps = Array(words[(at + 1)...])
+            guard !apps.isEmpty, apps.allSatisfy({ $0.hasPrefix("/") }) else { return usage("--dock-tile") }
+            return .dockTile(apps)
+        }
         let known: Set<String> = ["--bench", "--bench-dock", "--bench-settings", "--bench-windows", "--bench-windows-child", "--bench-windows-idle", "--bench-notes", "--bench-apps"]
         if let unknown = words.first(where: { $0.hasPrefix(benchPrefix) && !known.contains($0) }) {
             return .usage("petal: no benchmark \"\(unknown)\"\n" + "usage: " + usages["--bench"]!)

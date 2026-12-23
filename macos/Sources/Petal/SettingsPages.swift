@@ -46,11 +46,14 @@ extension SettingsList {
             SettingsEntry(SettingToggle(key: "menuBarIcon", title: "Petal in the menu bar"), words: "icon mark"),
         ]),
         SettingsBlock("Apps", [
-            SettingsEntry(SettingToggle(key: "thisWorkspaceOnly", title: "Show open apps from this Desktop only"), words: "space workspace running"),
-            SettingsEntry(SettingToggle(key: "previews", title: "Window previews"), words: "hover thumbnails"),
-            SettingsEntry(SettingToggle(key: "minimized", title: "Show minimized windows")),
+            SettingsEntry(SettingToggle(key: "recentApps", title: "Show recent apps"), words: "suggested lately"),
+            SettingsEntry(SettingToggle(key: "dots", title: "Dots by open apps"), words: "indicators running"),
+            SettingsEntry(SettingToggle(key: "launchBounce", title: "Bounce while an app opens"), words: "animate launch opening"),
+            SettingsEntry(SettingToggle(key: "bounce", title: "Bounce when an app needs you"), words: "attention"),
             SettingsEntry(SettingToggle(key: "badges", title: "Badges"), words: "unread counts notifications"),
-            SettingsEntry(SettingToggle(key: "bounce", title: "Bounce"), words: "attention"),
+            SettingsEntry(SettingToggle(key: "previews", title: "Window previews"), words: "hover thumbnails"),
+            SettingsEntry(SettingToggle(key: "windowCycling", title: "Click the app in front for its next window"), words: "cycle windows click"),
+            SettingsEntry(SettingToggle(key: "thisWorkspaceOnly", title: "Show open apps from this Desktop only"), words: "space workspace running"),
             SettingsEntry(SettingToggle(key: "dropToOpen", title: "Drop files on an app to open them")),
             SettingsEntry("importDock", "Import macOS’s Dock", words: "apps folders stacks") { title in
                 WithApp { app in
@@ -60,17 +63,31 @@ extension SettingsList {
                 }
             },
         ]),
-        SettingsBlock("Right-click menu", [
-            SettingsEntry(SettingToggle(key: "quickActions", title: "Its windows"), words: "quick actions list"),
-            SettingsEntry(SettingToggle(key: "recentFiles", title: "Recent files")),
+        SettingsBlock("Minimized windows", [
+            SettingsEntry("minimized", "Go to", words: "minimize into icon") { title in
+                WithApp { app in
+                    ChoiceRow(title: title, options: [("dock", "The Dock"), ("icon", "Their app’s icon")],
+                              selection: Binding(get: { app.config.bool("minimized") ? "dock" : "icon" }, set: { app.config.set("minimized", $0 == "dock") }))
+                }
+            },
+            SettingsEntry("minimizeEffect", "Effect", words: "genie scale minimize") { title in
+                WithApp { app in
+                    ChoiceRow(title: title, options: [("genie", "Genie"), ("scale", "Scale")],
+                              selection: Binding(get: { app.config.string("minimizeEffect") }, set: { app.config.set("minimizeEffect", $0) }))
+                }
+            },
         ]),
-        SettingsBlock("Extras", [
-            SettingsEntry(SettingToggle(key: "nowPlaying", title: "Now playing"), words: "music spotify song album"),
-            SettingsEntry(SettingToggle(key: "stacks", title: "Folder stacks"), words: "downloads"),
-            SettingsEntry("stackFolders", "Add a folder", words: "stacks folders downloads", when: { $0.config.bool("stacks") }) { StackFolders(title: $0) },
-            SettingsEntry(SettingToggle(key: "progress", title: "Download progress on stacks"), words: "downloads ring", when: { $0.config.bool("stacks") }),
-            SettingsEntry(SettingToggle(key: "finderInDock", title: "Finder"), words: "finder button files"),
+        SettingsBlock("Folders and Trash", [
+            SettingsEntry(SettingToggle(key: "stacks", title: "Folders and files"), words: "downloads stacks"),
+            SettingsEntry("stackFolders", "Add a folder or file", words: "stacks folders downloads", when: { $0.config.bool("stacks") }) { StackFolders(title: $0) },
+            SettingsEntry(SettingToggle(key: "progress", title: "Download progress on folders"), words: "downloads bar", when: { $0.config.bool("stacks") }),
             SettingsEntry(SettingToggle(key: "trash", title: "Trash")),
+        ]),
+        SettingsBlock("Before Finder", [
+            SettingsEntry(SettingToggle(key: "aiButton", title: "Petal AI"), words: "claude button chat", when: { !$0.providers.isEmpty }),
+            SettingsEntry(SettingToggle(key: "notesPad", title: "Note pad"), words: "new note button", when: { $0.config.bool("notes") }),
+            SettingsEntry(SettingToggle(key: "addButton", title: "Add button"), words: "plus search website app"),
+            SettingsEntry(SettingToggle(key: "nowPlaying", title: "What’s playing"), words: "music spotify song album"),
         ]),
         windows,
         shortcuts,
@@ -130,18 +147,20 @@ struct PetalDockSketch: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            if let provider = app.chatProvider {
+            if app.config.bool("aiButton"), let provider = app.chatProvider {
                 ProviderMark(provider: provider).foregroundStyle(.primary.opacity(0.9))
                     .frame(width: 12, height: 12).frame(width: 22, height: 22)
                     .glassEffect(.clear, in: .circle)
             }
-            ForEach(app.config.apps.filter(Apps.shows).prefix(7), id: \.self) { id in
+            ForEach([DockController.finder] + app.config.apps.filter(Apps.shows).prefix(6), id: \.self) { id in
                 DockIcon(id: id, size: 22)
             }
+            Rectangle().fill(.primary.opacity(0.3)).frame(width: 1, height: 18)
+            Image(nsImage: NSImage(named: NSImage.trashEmptyName) ?? NSImage()).resizable().frame(width: 22, height: 22)
         }
         .padding(6)
         .frame(minWidth: 46, minHeight: 34)
-        .glassEffect(.regular, in: .capsule)
+        .glassEffect(.regular, in: .rect(cornerRadius: Radius.control))
     }
 }
 
@@ -151,18 +170,18 @@ struct MacDockSketch: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(app.systemDockApps.prefix(7), id: \.self) { id in
+            ForEach([DockController.finder] + app.systemDockApps.filter { $0 != DockController.finder }.prefix(6), id: \.self) { id in
                 Image(nsImage: Apps.icon(id)).resizable().frame(width: 22, height: 22)
             }
             Rectangle().fill(.primary.opacity(0.3)).frame(width: 1, height: 18)
-            Image(nsImage: NSWorkspace.shared.icon(forFile: Stacks.trash.path)).resizable().frame(width: 22, height: 22)
+            Image(nsImage: NSImage(named: NSImage.trashEmptyName) ?? NSImage()).resizable().frame(width: 22, height: 22)
         }
         .padding(6)
         .glassEffect(.regular, in: .rect(cornerRadius: Radius.control))
     }
 }
 
-/// The folders shown as stacks, each with a way out, and a way to add one.
+/// The folders and files kept by the Trash, each with a way out, and a way to add one.
 struct StackFolders: View {
     @Environment(PetalApp.self) private var app
     let title: String
@@ -189,11 +208,11 @@ struct StackFolders: View {
             Button("Choose…") {
                 let panel = NSOpenPanel()
                 panel.canChooseDirectories = true
-                panel.canChooseFiles = false
+                panel.canChooseFiles = true
                 guard panel.runModal() == .OK, let url = panel.url else { return }
                 let home = NSHomeDirectory()
                 let path = url.path.hasPrefix(home) ? "~" + url.path.dropFirst(home.count) : url.path
-                // A folder that's a stack already isn't added twice.
+                // One that's there already isn't added twice.
                 let stacks = app.config.strings("stackFolders")
                 guard !stacks.contains(where: { Stacks.url(Stacks.resolve([$0]).first ?? $0).standardizedFileURL == url.standardizedFileURL }) else { return }
                 app.config.set("stackFolders", stacks + [path])
@@ -208,9 +227,9 @@ struct StackFolders: View {
 extension SettingsList {
     static let look: [SettingsBlock] = [
         SettingsBlock("Icons", [
-            SettingsEntry(SettingSlider(key: "iconSize", title: "Size", range: 24...72), words: "icon bigger smaller"),
-            SettingsEntry(SettingSlider(key: "idleOpacity", title: "Dim apps that aren’t open", range: 0.2...1, step: 0.05, percent: true), words: "opacity dim faded"),
-            SettingsEntry(SettingToggle(key: "appGlow", title: "Glow"), words: "running color"),
+            SettingsEntry(SettingSlider(key: "iconSize", title: "Size", range: 16...128), words: "icon bigger smaller"),
+            SettingsEntry(SettingSlider(key: "idleOpacity", title: "Brightness of closed apps", range: 0.2...1, step: 0.05, percent: true), words: "opacity dim faded"),
+            SettingsEntry(SettingToggle(key: "appGlow", title: "Glow under the app in front"), words: "running color dots"),
             SettingsEntry(SettingToggle(key: "separators", title: "Dividers"), words: "separators sections"),
         ]),
         SettingsBlock("Under the pointer", [
@@ -253,11 +272,10 @@ struct LookPage: View {
     }
 }
 
-/// The dock as it looks now: the dock's own view with the person's own apps, drawn again at once as a setting
-/// changes. It is `DockView` as `Petal --snapshot` draws it: its slots without their mouse, so nothing here opens an
-/// app, a preview or a menu. Under the pointer it magnifies as the dock does (the dock's own `Magnifier`, given the
-/// pointer by this view); at rest, with magnification on, it shows it at its middle app. Which apps have a dot is
-/// made up (every third, the first in front), so every setting has something to show.
+/// The dock as it looks now: the dock's own drawing (`DockPicture`) with the person's own apps, drawn again at once as a
+/// setting changes, and nothing in it to click. Under the pointer it magnifies as the dock does (the dock's own
+/// `Magnifier`, given the pointer by this view); at rest, with magnification on, it shows it at its middle app. Which apps
+/// have a dot is made up (every third, the first in front), so every setting has something to show.
 struct LiveDock: View {
     @Environment(PetalApp.self) private var app
     @State private var dock = ScreenDock()
@@ -268,11 +286,19 @@ struct LiveDock: View {
     /// icons, magnified) rise over what's beside it, so nothing under the pointer moves while a slider is dragged.
     static let room: CGFloat = 112
 
-    /// What the dock here shows, and how thick it is.
+    /// What the dock here shows, and how large.
     struct Plan: Equatable {
         var ids: [String]
+        var kept: [String]
+        var own: [String]
+        var trash: Bool
         var icon: CGFloat
-        var thickness: CGFloat
+        var padding: CGFloat
+        var margin: CGFloat
+        var position: String
+        var length: CGFloat
+        /// Whether icons grow under the pointer, and how much: the picture keeps room for it.
+        var grows: CGFloat?
     }
 
     var body: some View {
@@ -280,102 +306,76 @@ struct LiveDock: View {
         let position = app.config.position
         let vertical = position != "bottom"
         let plan = Self.plan(app, length: length)
-        let magnify = Magnify(on: Magnifier.enabled, amount: Magnifier.amount, plan: plan, length: length)
         let _ = Self.show(plan, in: dock)
-        DockView(dock: dock)
-            .environment(\.snapshotting, true)
-            .frame(width: vertical ? plan.thickness : nil, height: vertical ? nil : plan.thickness)
-            .frame(maxWidth: .infinity, maxHeight: .infinity,
-                   alignment: position == "left" ? .leading : position == "right" ? .trailing : .bottom)
-            .contentShape(.rect)
-            .onGeometryChange(for: CGFloat.self) { vertical ? $0.size.height : $0.size.width } action: { length = $0 }
-            .onContinuousHover(coordinateSpace: .global) { phase in
+        DockPicture(dock: dock)
+            .onContinuousHover(coordinateSpace: .local) { phase in
                 guard Magnifier.enabled else { return }
-                switch phase {
-                case .active(let point):
+                if case .active(let point) = phase, dock.layout.glass.insetBy(dx: -4, dy: -12).contains(point) {
                     let along = vertical ? point.y : point.x
                     if hovering { dock.magnifier.preview(pointer: along) } else {
                         hovering = true
-                        withAnimation(.easeOut(duration: 0.12)) { dock.magnifier.preview(pointer: along) }
+                        dock.magnifier.glide(to: along)
                     }
-                case .ended:
+                } else if hovering {
                     hovering = false
-                    withAnimation(.easeOut(duration: 0.2)) { rest() }
+                    rest()
                 }
             }
-            // Magnification turned on, or grown: shown at the middle app, once the slots know where they are.
-            .task(id: magnify) {
-                guard magnify.on, !hovering else { return }
-                try? await Task.sleep(for: .milliseconds(80))
-                withAnimation(.easeOut(duration: 0.2)) { rest() }
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: position == "left" ? .leading : position == "right" ? .trailing : .bottom)
+            .onGeometryChange(for: CGFloat.self) { vertical ? $0.size.height : $0.size.width } action: { length = $0 }
+            // Magnification turned on, or grown: shown at the middle app.
+            .onChange(of: plan, initial: true) { if plan.grows != nil, !hovering { rest() } }
             .accessibilityElement()
             .accessibilityLabel("Your dock, as it looks now")
     }
 
-    private struct Magnify: Equatable {
-        var on: Bool
-        var amount: CGFloat
-        var plan: Plan
-        var length: CGFloat
-    }
-
     /// Magnified at the middle app, as if the pointer rested there.
     private func rest() {
-        guard Magnifier.enabled, !dock.items.isEmpty else { return }
-        let middle = dock.items[dock.items.count / 2].id
-        guard let frame = dock.magnifier.frames[middle]?.rect else { return }
-        dock.magnifier.preview(pointer: app.config.position == "bottom" ? frame.midX : frame.midY)
+        let items = dock.items
+        guard Magnifier.enabled, !items.isEmpty, let slot = dock.layout.slots[items[items.count / 2].id] else { return }
+        dock.magnifier.glide(to: dock.vertical ? slot.midY : slot.midX)
     }
 
     /// The person's apps, as many as fit along `length` at the size the setting asks (the real dock shrinks its icons
-    /// to fit the screen instead; here the size shown is the size set).
+    /// to fit the screen instead; here the size shown is the size set, while a few fit).
     static func plan(_ app: PetalApp, length: CGFloat) -> Plan {
         let config = app.config
-        let icon = max(16, config.number("iconSize"))
-        let slot = icon + (config.number("iconPadding") >= 0 ? config.number("iconPadding") : 5) * 2
-        let outer = DockView.outer(config, icon: icon)
-        let vertical = config.position != "bottom"
-        let thickness = slot + 8 + (vertical ? outer.leading + outer.trailing : outer.top + outer.bottom)
-        // What the dock holds besides its apps, as DockView counts it: Petal's buttons, "+", the extras, the dividers.
-        let buttons = [!app.providers.isEmpty, config.bool("finderInDock"),
-                       config.bool("notes") && config.bool("notesPad")].filter { $0 }.count
-        let extras = (config.bool("stacks") ? stackCount(config.strings("stackFolders")) : 0) + (config.bool("trash") ? 1 : 0)
-            + (config.bool("nowPlaying") && app.signals.nowPlaying != nil ? 1 : 0)
-        let fixed = CGFloat(buttons + extras + 1) * slot + CGFloat((buttons > 0 ? 1 : 0) + (extras > 0 ? 1 : 0)) * 17 + 8
-            + (vertical ? outer.top + outer.bottom : outer.leading + outer.trailing)
-        let fits = Int(((length - fixed) / slot).rounded(.down))
-        var ids = config.apps.filter(Apps.shows)
+        let icon = min(DockMetrics.largest, max(DockMetrics.smallest, config.number("iconSize")))
+        let padding = config.number("iconPadding")
+        let kept = config.bool("stacks") ? keptFolders(config.strings("stackFolders")) : []
+        let own = app.docks?.own ?? []
+        let trash = config.bool("trash")
+        var ids = config.apps.filter { $0 != DockController.finder && Apps.shows($0) }
         if ids.isEmpty {
             // An empty dock shows the apps that are open; a headless run (a snapshot, a bench), a few every Mac has.
             ids = Headless.on ? ["com.apple.Safari", "com.apple.mail", "com.apple.Notes", "com.apple.iCal", "com.apple.Music"].filter { Apps.url($0) != nil }
-                : NSWorkspace.shared.personsApplications.filter { $0.activationPolicy == .regular }.compactMap(\.bundleIdentifier)
+                : NSWorkspace.shared.personsApplications.filter { $0.activationPolicy == .regular }.compactMap(\.bundleIdentifier).filter { $0 != DockController.finder }
         }
-        return Plan(ids: Array(ids.prefix(max(1, min(7, fits)))), icon: icon, thickness: thickness)
+        // Room for Finder, what's by the Trash, Petal's own buttons and the lines; the rest is the apps'.
+        let pitch = DockMetrics(tile: icon, padding: padding).pitch
+        let slots = Int(((length - DockMetrics.margins) / pitch).rounded(.down))
+        let folders = Array(kept.prefix(max(0, min(2, slots - 5))))
+        let taken = 1 + folders.count + (trash ? 1 : 0) + (trash || !folders.isEmpty ? 1 : 0) + own.count + (own.isEmpty ? 0 : 1)
+        return Plan(ids: Array(ids.prefix(max(1, min(7, slots - taken)))), kept: folders, own: own, trash: trash, icon: icon, padding: padding,
+                    margin: config.number("dockMargin"), position: config.position, length: length, grows: Magnifier.enabled ? Magnifier.amount : nil)
     }
 
-    /// How many of the stacks' folders exist, asked of the disk once for each list of folders, never on every
-    /// drawing: a slider dragged on this page draws many times a second, and a folder on a slow disk would hold
-    /// each one up.
-    private static var stacksKnown: (folders: [String], count: Int)?
-    private static func stackCount(_ folders: [String]) -> Int {
-        if let known = stacksKnown, known.folders == folders { return known.count }
-        let count = Stacks.resolve(folders).count
-        stacksKnown = (folders, count)
-        return count
+    /// The folders kept that exist, asked of the disk once for each list of them, never on every drawing: a slider
+    /// dragged on this page draws many times a second, and a folder on a slow disk would hold each one up.
+    private static var keptKnown: (folders: [String], there: [String])?
+    private static func keptFolders(_ folders: [String]) -> [String] {
+        if let known = keptKnown, known.folders == folders { return known.there }
+        let there = Stacks.resolve(folders)
+        keptKnown = (folders, there)
+        return there
     }
 
-    /// Gives the dock its apps and size, only where they changed.
+    /// Gives the dock what the plan says, only where it changed.
     @discardableResult
     static func show(_ plan: Plan, in dock: ScreenDock) -> Bool {
-        if dock.icon != plan.icon { dock.icon = plan.icon }
-        guard dock.items.map(\.id) != plan.ids else { return false }
-        dock.desktop = 1
-        dock.items = plan.ids.enumerated().map { index, id in
-            DockItem(id: id, pinned: true, running: index % 3 == 0, windows: index % 3 == 0 ? 1 : 0, here: true, active: index == 0)
-        }
-        dock.stageSlots = dock.items.count + 1
-        return true
+        let before = dock.layout
+        dock.picture(ScreenDock.made(plan.ids), kept: plan.kept.map { ($0, false) }, own: plan.own, position: plan.position, length: plan.length)
+        return dock.layout != before
     }
 }
 

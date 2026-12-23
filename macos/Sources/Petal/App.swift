@@ -101,7 +101,7 @@ final class PetalApp {
             // The last look at the windows, at once; a fresh one off the main thread.
             Perf.span("onChange: docks.refresh") { self.docks.refresh(quick: true) }
             Perf.span("onChange: look") { self.docks.refreshInBackground() }
-            Perf.span("onChange: signals.watch") { self.signals.watch(Stacks.resolve(self.config.strings("stackFolders"))) }
+            Perf.span("onChange: signals.watch") { self.signals.watch(self.docks.keptPaths) }
             Perf.span("onChange: hotkeys") { self.hotkeys.refresh() }
             Perf.span("onChange: menuBar") { self.menuBar.refresh() }
             self.claude.notesSettingChanged()   // sticky notes turned off: no listening, nudges or taking app clicks
@@ -116,7 +116,8 @@ final class PetalApp {
         registerIPC()
         ipc.start()
         usage.start { [weak self] in self?.config.bool("claudeUsage") ?? false }
-        signals.start(watchFolders: Stacks.resolve(config.strings("stackFolders")))
+        docks.lookAtKept(wait: true)
+        signals.start(watchFolders: docks.keptPaths)
         updater.start()
         menuBar.start()
         paper.start()
@@ -182,8 +183,12 @@ final class PetalApp {
         ipc.stop()
         displays.quit()   // every hidden display goes, its windows put on the person's screen first
         claude.stopAll()
-        SystemDock.restore()
+        // Logging out or shutting down, and back at the next login: macOS's Dock stays out of sight until then, so it
+        // isn't what the person sees first.
+        if leavingSession, SMAppService.mainApp.status == .enabled { SystemDock.keepThroughLogin() } else { SystemDock.restore() }
     }
+    /// The session is ending (logging out, restarting, shutting down), not only Petal.
+    @ObservationIgnored var leavingSession = false
 
     // MARK: Which dock
 
@@ -193,15 +198,18 @@ final class PetalApp {
         if which == "petal" {
             // PETAL_KEEP_DOCK=1 leaves macOS's Dock alone, for working on Petal next to it.
             DockGuard.install()
-            if ProcessInfo.processInfo.environment["PETAL_KEEP_DOCK"] != "1" && !SystemDock.replace() {
-                let alert = NSAlert()
-                alert.messageText = "Petal couldn't save your Dock's settings"
-                alert.informativeText = "macOS's Dock stays as it is. Check that ~/.config/petal can be written to."
-                NSApp.activate()
-                alert.runModal()
-            }
+            // Petal's first: it comes up exactly over macOS's, which then goes from under it.
             docks.show(true)
             hotkeys.refresh()
+            if ProcessInfo.processInfo.environment["PETAL_KEEP_DOCK"] != "1" {
+                if SystemDock.replace(docks.mirror()) { DockWatch.start() } else {
+                    let alert = NSAlert()
+                    alert.messageText = "Petal couldn't save your Dock's settings"
+                    alert.informativeText = "macOS's Dock stays as it is. Check that ~/.config/petal can be written to."
+                    NSApp.activate()
+                    alert.runModal()
+                }
+            }
         } else {
             docks.show(false)
             hotkeys.refresh()
@@ -281,9 +289,9 @@ final class PetalApp {
 
     // MARK: Launching
 
-    /// An app is launching until it has more windows than when it was asked to open, or for 10 seconds.
+    /// An app is launching until it says it's ready (DockController.heard), has a window up, or for a minute at most.
     func updateLaunching(_ snapshot: WindowList) {
-        for (id, entry) in launching where (snapshot.count[id] ?? 0) > entry.windows || Date().timeIntervalSince(entry.start) > 10 {
+        for (id, entry) in launching where (snapshot.count[id] ?? 0) > entry.windows || Date().timeIntervalSince(entry.start) > 60 {
             launching[id] = nil
         }
     }
@@ -537,10 +545,10 @@ final class PetalApp {
         }
         ipc.on("reveal") { [unowned self] _ in docks.revealAll(); return "ok" }
         ipc.on("stack") { [unowned self] args in
-            let folders = Stacks.resolve(config.strings("stackFolders"))
+            let folders = docks.keptPaths
             guard let index = args.first.flatMap(Int.init), folders.indices.contains(index), let dock = docks.focusedDock else { return "no such stack" }
             dock.panel?.reveal()
-            popups.toggleStack(folders[index], in: dock)
+            popups.openFolder(folders[index], in: dock)
             return "ok"
         }
         ipc.on("testBounce") { [unowned self] args in
@@ -601,6 +609,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 10 seconds), then Petal goes.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard PetalApp.started else { return .terminateNow }
+        // Why, as macOS says when the session is ending; nothing when it's only Petal.
+        let why = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.enumCodeValue
+        PetalApp.shared.leavingSession = [kAELogOut, kAEReallyLogOut, kAERestart, kAEShowRestartDialog, kAEShutDown, kAEShowShutdownDialog].contains { OSType($0) == why }
         PetalApp.shared.paper.prepareToQuit { NSApp.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
     }

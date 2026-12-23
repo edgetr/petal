@@ -3,13 +3,13 @@ import SwiftUI
 
 // The note pad in the dock, the paper that comes off it, and what picks a paper up on the screen.
 //
-// Making a note is physical: a pad of paper sits by the AI button; a click takes a sheet for what's in front, a drag
+// Making a note is physical: a pad of paper sits before Finder, for who has it on; a click takes a sheet for what's in front, a drag
 // takes one anywhere. A paper on the screen is picked up from anywhere on it that isn't a control or the writing
 // being edited, and stays where it's let go (NoteDesk.moved).
 
 // MARK: - The pad
 
-/// The note pad, as its own button by the AI button and Finder's (`notesPad`, while `notes` is on): a small stack of
+/// The note pad, as its own button before Finder (`notesPad`, while `notes` is on): a small stack of
 /// paper in the default notebook's color on clear glass. A click makes a blank note on
 /// what's in front, open to write in (as ⌃⌥N does); a drag takes a paper off it, and wherever that's let go the note
 /// is made, stuck to the window under it at that spot, else on that Desktop (holding Option: on the screen itself).
@@ -27,7 +27,10 @@ struct NotePadButton: View {
             .frame(width: size * 0.6, height: size * 0.6)
             .frame(width: size, height: size)
             .clearGlass(in: .circle, pressed: pressed)
-            .slotFrame(dock, DockView.padSlot)
+            .accessibilityElement()
+            .accessibilityLabel("New Note")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { app.paper.newHere() }
             .slotMouse(SlotMouse(left: {
                                      app.popups.closeAll()
                                      app.tooltips.hide()

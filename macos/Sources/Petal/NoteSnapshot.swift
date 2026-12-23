@@ -318,16 +318,16 @@ extension Snapshot {
     /// The note pad on the dock with a paper being dragged off it, and a note kept on the screen itself, over a
     /// made-up window and the desk beside it. Made-up notes, never the person's.
     @MainActor private static func anywhere(app: PetalApp, folder: String, root: URL, day: Date) {
-        // The pad by the AI button and Finder's, as the dock draws them (the real buttons, on glass), and the paper
+        // The pad by the AI button, as the dock draws them (the real buttons, on glass), and the paper
         // that comes off it, held up and to the right of the pad as it's dragged away (Option held: "Stays on screen").
         let dock = ScreenDock()
         let icon: CGFloat = 36, slot: CGFloat = 46
         let size = icon * 0.95
         let row = HStack(spacing: 0) {
             ClaudeButton(dock: dock, size: size).frame(width: slot, height: slot)
-            FinderButton(dock: dock, size: size).frame(width: slot, height: slot)
             NotePadButton(dock: dock, size: size).frame(width: slot, height: slot)
-            Separator(vertical: false, slot: slot)
+            Rectangle().fill(.primary.opacity(0.22)).frame(width: 1, height: icon).frame(width: slot * 0.45)
+            Image(nsImage: Apps.icon(DockController.finder)).resizable().frame(width: icon, height: icon).frame(width: slot, height: slot)
             ForEach(["#4f8ef7", "#2fb36d", "#f2a33a", "#a550a7", "#ff5f57"], id: \.self) { hex in
                 RoundedRectangle(cornerRadius: icon * 0.24).fill(Color(nsColor: NSColor(hex: hex) ?? .gray)).frame(width: icon, height: icon)
                     .frame(width: slot, height: slot)
@@ -339,7 +339,7 @@ extension Snapshot {
             row
             // Its paper's corner by the pointer, 70 points up and right of the pad's middle.
             PaperGhost(color: app.paper.store.color(of: app.paper.defaultNotebook), kept: true)
-                .offset(x: 4 + slot * 2.5 + 50, y: -(slot + 30))
+                .offset(x: 4 + slot * 1.5 + 50, y: -(slot + 30))
         }
         .frame(width: 4 + slot * 9 + 30, height: slot + 8 + 30 + PaperGhost.size.height, alignment: .bottomLeading)
         .padding(40)

@@ -465,17 +465,17 @@ final class NoteDesk {
         heard?(text)
         // Said where the person is looking when whoever asked can show it there (Note by a selection).
         if let near = sayNear, near(text) { return }
-        // Said by the AI button of the dock under the pointer (never a window-list lookup on the main thread), else
-        // by the note pad, whether or not names show on hover.
+        // Said by the AI button of the dock under the pointer (never a window-list lookup on the main thread), else by
+        // the note pad, else over the dock, whether or not names show on hover.
         let mouse = NSEvent.mouseLocation
         if app.docks.shown, let dock = app.docks.panels.values.first(where: { $0.screen?.frame.contains(mouse) == true })?.dock
-            ?? app.docks.panels.values.first?.dock,
-           let slot = ["claude", DockView.padSlot].first(where: { dock.panel?.screenFrame(of: $0) != nil }) {
+            ?? app.docks.panels.values.first?.dock {
+            let slot = ["claude", DockView.padSlot].first { dock.own.contains($0) } ?? "petal"
             app.tooltips.show(text, over: slot, in: dock, always: true)
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.app.tooltips.show(nil, over: slot, in: dock) }
             return
         }
-        // No button to say it by (macOS's Dock chosen, no AI and no note pad): on the paper concerned, while it shows
+        // No dock to say it by (macOS's Dock chosen): on the paper concerned, while it shows
         // open.
         guard let key = key ?? keyboard, faces[key] == .open, isShowing(key), let id = store.paper(key)?.noteID else { return }
         helpers.hints[id] = text

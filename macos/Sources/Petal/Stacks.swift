@@ -1,29 +1,44 @@
 import AppKit
 import ScreenCaptureKit
 
-/// A folder stack: the folder's newest files, newest first, as macOS's Dock sorts a stack by date added.
+/// A folder in the dock: what's in it, in the order its menu says ("Sort by").
 enum Stacks {
     struct Entry: Identifiable, Hashable {
         let url: URL
-        let added: Date
+        var folder = false
         var id: URL { url }
-        var name: String { url.lastPathComponent }
+        var name: String { FileManager.default.displayName(atPath: url.path) }
     }
 
     static func url(_ folder: String) -> URL { URL(fileURLWithPath: (folder as NSString).expandingTildeInPath) }
 
     static func name(_ folder: String) -> String { FileManager.default.displayName(atPath: url(folder).path) }
 
-    static func entries(_ folder: String, limit: Int = 40) -> [Entry] {
-        let keys: [URLResourceKey] = [.addedToDirectoryDateKey, .contentModificationDateKey, .isHiddenKey]
-        let urls = (try? FileManager.default.contentsOfDirectory(at: url(folder), includingPropertiesForKeys: keys,
-                                                                   options: [.skipsHiddenFiles])) ?? []
-        let entries = urls.compactMap { url -> Entry? in
-            let values = try? url.resourceValues(forKeys: Set(keys))
-            return Entry(url: url, added: values?.addedToDirectoryDate ?? values?.contentModificationDate ?? .distantPast)
+    /// `sort` as DockMirror.FolderView has it: 1 name, 2 date added, 3 date modified, 4 date created, 5 kind. Reads the
+    /// disk: never on the dock's thread.
+    static func entries(_ folder: String, sort: Int = 2, limit: Int = 40) -> [Entry] {
+        let date: URLResourceKey = switch sort { case 3: .contentModificationDateKey; case 4: .creationDateKey; default: .addedToDirectoryDateKey }
+        let keys: Set<URLResourceKey> = [date, .contentModificationDateKey, .isDirectoryKey, .isPackageKey, .localizedNameKey, .localizedTypeDescriptionKey]
+        let urls = (try? FileManager.default.contentsOfDirectory(at: url(folder), includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])) ?? []
+        let read = urls.map { url -> (entry: Entry, name: String, kind: String, date: Date) in
+            let values = try? url.resourceValues(forKeys: keys)
+            let when = (values?.allValues[date] as? Date) ?? values?.contentModificationDate ?? .distantPast
+            return (Entry(url: url, folder: values?.isDirectory == true && values?.isPackage != true), values?.localizedName ?? url.lastPathComponent,
+                    values?.localizedTypeDescription ?? "", when)
         }
-        return Array(entries.sorted { $0.added > $1.added }.prefix(limit))
+        let sorted = read.sorted { a, b in
+            switch sort {
+            case 1: break
+            case 5: if a.kind != b.kind { return a.kind.localizedStandardCompare(b.kind) == .orderedAscending }
+            default: if a.date != b.date { return a.date > b.date }
+            }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
+        return sorted.prefix(limit).map(\.entry)
     }
+
+    /// The folder `stackFolders` starts with. On a Mac without it, it stands for where macOS saves screenshots.
+    static let screenshots = "~/Pictures/Screenshots"
 
     /// Where macOS saves screenshots: its own setting, else the Desktop.
     static var screenshotsFolder: String {
@@ -33,49 +48,13 @@ enum Stacks {
         return path.hasPrefix(NSHomeDirectory()) ? "~" + path.dropFirst(NSHomeDirectory().count) : path
     }
 
-    /// The folders that exist. `stackFolders`' default names ~/Pictures/Screenshots: on a Mac without that folder it
-    /// stands for where macOS saves screenshots.
+    /// The folders and files that exist.
     static func resolve(_ folders: [String]) -> [String] {
-        folders.map { $0 == "~/Pictures/Screenshots" && !FileManager.default.fileExists(atPath: url($0).path) ? screenshotsFolder : $0 }
+        folders.map { $0 == screenshots && !FileManager.default.fileExists(atPath: url($0).path) ? screenshotsFolder : $0 }
             .filter { FileManager.default.fileExists(atPath: url($0).path) }
     }
 
-    /// When the newest file arrived in a folder (nil: it's empty or can't be read). Reads the disk: never on the
-    /// dock's thread.
-    static func newest(_ folder: String) -> Date? {
-        entries(folder, limit: 1).first?.added
-    }
-
     static var trash: URL { FileManager.default.homeDirectoryForCurrentUser.appending(path: ".Trash") }
-    static let trashFolder = "~/.Trash"
-
-    /// Whether the Trash is empty, nil when Petal can't tell. Reads the disk or asks Finder: never on the dock's thread.
-    /// macOS shows the Trash's contents only to apps with Full Disk Access; without it, Finder answers, once the
-    /// person has let Petal use Finder (opening or emptying the Trash from the dock asks). Petal never asks just for this.
-    static func trashIsEmpty() -> Bool? {
-        if let names = try? FileManager.default.contentsOfDirectory(atPath: trash.path) {
-            return names.allSatisfy { $0.hasPrefix(".") }
-        }
-        let finder = NSAppleEventDescriptor(bundleIdentifier: "com.apple.finder")
-        guard let target = finder.aeDesc,
-              AEDeterminePermissionToAutomateTarget(target, typeWildCard, typeWildCard, false) == noErr else { return nil }
-        var error: NSDictionary?
-        guard let count = NSAppleScript(source: "tell application \"Finder\" to return count of items of trash")?
-            .executeAndReturnError(&error), error == nil else { return nil }
-        return count.int32Value == 0
-    }
-
-    /// Files dropped on the Trash, moved there off the dock's thread (a slow volume never holds the dock).
-    static func moveToTrash(_ urls: [URL]) {
-        DispatchQueue.global(qos: .userInitiated).async {
-            for url in urls { try? FileManager.default.trashItem(at: url, resultingItemURL: nil) }
-            Task { @MainActor in PetalApp.shared.signals.lookAtTrash() }
-        }
-    }
-
-    static let imageTypes: Set<String> = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "heic", "tiff"]
-
-    static func isImage(_ url: URL) -> Bool { imageTypes.contains(url.pathExtension.lowercased()) }
 
     /// Finder answers Apple events in its own time, so they're sent off the main thread.
     private static let finder = DispatchQueue(label: "petal.finder")
@@ -89,15 +68,6 @@ enum Stacks {
         configuration.activates = true
         configuration.addsToRecentItems = false
         NSWorkspace.shared.open(trash, configuration: configuration)
-        // Without Full Disk Access, Finder is how Petal tells whether the Trash is empty: asked once here (macOS asks
-        // the person the first time), so the dock's Trash can show it. Asking Finder this brings nothing forward.
-        finder.async {
-            if (try? FileManager.default.contentsOfDirectory(atPath: trash.path)) == nil {
-                var error: NSDictionary?
-                NSAppleScript(source: "tell application \"Finder\" to return count of items of trash")?.executeAndReturnError(&error)
-            }
-            DispatchQueue.main.async { MainActor.assumeIsolated { PetalApp.shared.signals.lookAtTrash() } }
-        }
     }
 
     static func emptyTrash() {
@@ -181,24 +151,31 @@ final class FolderWatcher: @unchecked Sendable {
     }
 }
 
-/// What an open stack shows, read off the main thread: the panel opens once it's known, and follows the folder.
+/// What an open stack shows, read off the main thread: the panel opens once it's known, and follows the folder. A folder
+/// inside it opens in the same panel, with a way back.
 @MainActor @Observable
 final class StackContents {
     let folder: String
     private(set) var entries: [Stacks.Entry] = []
+    /// The folders opened inside it, the one showing last.
+    private(set) var inside: [URL] = []
     @ObservationIgnored private var asked = 0
     private static let queue = DispatchQueue(label: "petal.stack", qos: .userInitiated)
+    /// More than anyone looks through in a dock; the rest is in Finder.
+    nonisolated static let limit = 200
 
     init(folder: String, entries: [Stacks.Entry] = []) {
         self.folder = folder
         self.entries = entries
     }
 
+    var place: URL { inside.last ?? Stacks.url(folder) }
+
     func load(_ done: @escaping () -> Void = {}) {
         asked += 1
-        let ask = asked, folder = folder
+        let ask = asked, place = place.path, sort = PetalApp.shared.config.folderViews[folder]?.sort ?? 2
         Self.queue.async {
-            let found = Stacks.entries(folder, limit: 12)
+            let found = Stacks.entries(place, sort: sort, limit: Self.limit)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard ask == self.asked else { return }
@@ -207,6 +184,17 @@ final class StackContents {
                 }
             }
         }
+    }
+
+    func enter(_ folder: URL, _ done: @escaping () -> Void) {
+        inside.append(folder)
+        load(done)
+    }
+
+    func back(_ done: @escaping () -> Void) {
+        guard !inside.isEmpty else { return }
+        inside.removeLast()
+        load(done)
     }
 }
 

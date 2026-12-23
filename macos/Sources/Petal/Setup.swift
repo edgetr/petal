@@ -155,11 +155,18 @@ enum DockGuard {
         let app = Bundle.main.bundlePath
         let backup = Config.folder.appending(path: "macos-dock.json").path
         let script = """
-        app='\(app)'; backup='\(backup)'; plist='\(plist.path)'
+        app='\(app)'; backup='\(backup)'; plist='\(plist.path)'; tiles='\(SystemDock.tilesBackup.path)'; login='\(SystemDock.kept.path)'
         \(PetalProcess.shellDockRunning)
         if [ ! -d "$app" ] && [ ! -f "$backup" ]; then launchctl bootout gui/$(id -u)/\(label) 2>/dev/null; rm -f "$plist"; exit 0; fi
         [ -f "$backup" ] || exit 0
         if [ -d "$app" ] && petal_dock; then exit 0; fi
+        # Petal left the Dock hidden for the next login (SystemDock.keepThroughLogin): it's on its way, or the person is
+        # still logging out. Not here in a while (logging out was cancelled, or the login item is off): opened.
+        if [ -d "$app" ] && [ -f "$login" ]; then
+          sleep 20
+          if [ ! -f "$login" ] || petal_dock; then exit 0; fi
+          rm -f "$login"; open "$app"; exit 0
+        fi
         delay="$(plutil -extract autohide-delay raw -o - "$backup" 2>/dev/null)"
         # A saved wait that long is Petal's own hiding, saved after the Dock was hidden: macOS's default goes back instead (SystemDockRules.own).
         case "$delay" in ''|*[!0-9.]*) ;; *) if awk -v d="$delay" 'BEGIN { exit !(d + 0 >= \(SystemDockRules.hiddenDelay)) }'; then delay=hidden; fi ;; esac
@@ -184,7 +191,14 @@ enum DockGuard {
         if grep -q '"no-bouncing"' "$backup"; then
           if [ "$delay" != hidden ] && [ "$(plutil -extract no-bouncing raw -o - "$backup" 2>/dev/null)" = "true" ]; then defaults write com.apple.dock no-bouncing -bool true; else defaults delete com.apple.dock no-bouncing 2>/dev/null; fi
         fi
-        rm -f "$backup"
+        # What it held and how it looked (SystemDock.mirrored). Importing only adds and replaces: what wasn't set goes first.
+        if [ -f "$tiles" ]; then
+          for key in \(SystemDock.mirrored.joined(separator: " ")); do
+            /usr/libexec/PlistBuddy -c "Print :$key" "$tiles" >/dev/null 2>&1 || defaults delete com.apple.dock "$key" 2>/dev/null
+          done
+          defaults import com.apple.dock "$tiles"
+        fi
+        rm -f "$backup" "$tiles" "$login"
         killall Dock
         """
         let contents: [String: Any] = ["Label": label, "ProgramArguments": ["/bin/sh", "-c", script],
@@ -206,5 +220,53 @@ enum DockGuard {
         process.standardError = FileHandle.nullDevice
         try? process.run()
         process.waitUntilExit()
+    }
+}
+
+/// Stays by the dock while it runs, as a process of its own (`Petal --watch-dock <pid>`): should Petal ever end without
+/// quitting (a crash, Force Quit), it's opened again at once, as macOS does with its own Dock; the third time within two
+/// minutes, macOS's Dock is given back instead. DockGuard, every 30 seconds, is for when this is gone too.
+enum DockWatch {
+    @MainActor static func start() {
+        guard !Headless.on, let program = Bundle.main.executableURL else { return }
+        let process = Process()
+        process.executableURL = program
+        process.arguments = ["--watch-dock", String(getpid())]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        guard watching == nil, (try? process.run()) != nil else { return }
+        watching = process
+    }
+    @MainActor private static var watching: Process?
+
+    private static let crashes = Config.folder.appending(path: "macos-dock.crashes")
+
+    @MainActor static func run(_ pid: pid_t) -> Never {
+        setsid()
+        let queue = kqueue()
+        var wanted = kevent(ident: UInt(pid), filter: Int16(EVFILT_PROC), flags: UInt16(EV_ADD | EV_ONESHOT), fflags: UInt32(NOTE_EXIT), data: 0, udata: nil)
+        if kevent(queue, &wanted, 1, nil, 0, nil) == 0 {
+            var happened = kevent()
+            while kevent(queue, nil, 0, &happened, 1, nil) < 0 && errno == EINTR {}
+        }
+        // Quit as it should: macOS's Dock is back, or stays away on purpose until the next login.
+        let there = { (url: URL) in FileManager.default.fileExists(atPath: url.path) }
+        guard SystemDock.isReplaced, !there(SystemDock.kept) else { exit(0) }
+        let now = Date().timeIntervalSince1970
+        let lately = ((try? String(contentsOf: crashes, encoding: .utf8)) ?? "").split(separator: "\n").compactMap { Double($0) }.filter { now - $0 < 120 && $0 <= now }
+        guard lately.count < 2, there(Bundle.main.bundleURL) else {
+            try? FileManager.default.removeItem(at: crashes)
+            SystemDock.restore(leftover: true)
+            exit(0)
+        }
+        try? Data((lately + [now]).map { "\($0)\n" }.joined().utf8).write(to: crashes, options: .atomic)
+        usleep(300_000)   // Launch Services hears a moment later that it's gone
+        let open = Process()
+        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        open.arguments = [Bundle.main.bundlePath]
+        try? open.run()
+        open.waitUntilExit()
+        exit(0)
     }
 }

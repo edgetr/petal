@@ -1,5 +1,4 @@
 import AppKit
-import ImageIO
 import Observation
 import SwiftUI
 
@@ -132,13 +131,14 @@ final class Tooltips {
     /// Room around the glass, as the SwiftUI pills keep for its edge.
     private static let margin: CGFloat = 6
 
-    /// `always`: shown whether or not names show on hover (what Petal Notes says).
+    /// `always`: shown whether or not names show on hover, over the dock itself when `id` isn't in it (what Petal Notes and
+    /// Petal AI say).
     func show(_ text: String?, over id: String, in dock: ScreenDock?, always: Bool = false) {
         let app = PetalApp.shared
         if text == nil && id != shownFor { return }   // leaving one icon after entering the next
         shownFor = id
         guard let text, !text.isEmpty, always || app.config.bool("tooltips"), let dock, dock.dragging == nil, dock.openPopup == nil,
-              !app.popups.anyOpen, let panelRef = dock.panel, let slot = panelRef.screenFrame(of: id) else {
+              !app.popups.anyOpen, let panelRef = dock.panel, let slot = panelRef.screenFrame(of: id) ?? (always ? panelRef.glassFrame : nil) else {
             hide()
             return
         }
@@ -252,6 +252,27 @@ final class Popups {
         panel.sharingType = book?.isPrivate == false ? .readOnly : .none
     }
 
+    /// A folder clicked: macOS's own fan, grid or list over its icon, from the Dock behind Petal's; where that can't be
+    /// (no Accessibility, another screen's dock) and for a notebook of Petal Notes, Petal's stack.
+    func openFolder(_ folder: String, in dock: ScreenDock) {
+        let app = PetalApp.shared, key = "stack:\(folder)"
+        guard SystemDock.isReplaced, Windows.trusted, app.paper.notebook(forStack: folder) == nil, let panel = dock.panel, panel === app.docks.mainPanel,
+              dock.openPopup != key, !app.docks.usingNative, let frame = panel.flippedFrame(of: key) else { return toggleStack(folder, in: dock) }
+        closeAll()
+        app.previews.hold(true)
+        app.docks.usingNative = true
+        dock.menuOver = key
+        let done = {
+            app.docks.stackOpen = false
+            app.docks.usingNative = false
+            app.previews.hold(false)
+            if dock.menuOver == key { dock.menuOver = nil }
+        }
+        NativeDock.shared.openFolder(Stacks.url(folder).path, at: frame, vertical: dock.vertical, opened: { [weak self] ok in
+            if ok { app.docks.stackOpen = true } else { done(); self?.toggleStack(folder, in: dock) }
+        }, closed: done)
+    }
+
     func toggleStack(_ folder: String, in dock: ScreenDock) {
         let key = "stack:\(folder)"
         if dock.openPopup == key { closeAll(); return }
@@ -264,7 +285,6 @@ final class Popups {
         dock.openPopup = key
         // A notebook of Petal Notes: its papers fan up.
         if let book = PetalApp.shared.paper.notebook(forStack: folder) {
-            PetalApp.shared.signals.opened(folder)
             guard let slot = dock.panel?.screenFrame(of: key) else { return }
             // A Private notebook's papers: left out of Petal's own pictures (privateFanWindow), macOS asked not to share
             // them as a best effort (and the fan follows
@@ -276,7 +296,6 @@ final class Popups {
         }
         let contents = StackContents(folder: folder)
         stack = contents
-        PetalApp.shared.signals.opened(folder)
         contents.load { [weak self] in
             guard let self, self.stack === contents, let slot = dock.panel?.screenFrame(of: key) else { return }
             self.panel.show(StackView(contents: contents) { [weak self] in self?.closeAll() }, over: slot, dock: dock.panel)
@@ -887,25 +906,46 @@ struct RoundButton: View {
 struct StackView: View {
     let contents: StackContents
     let done: () -> Void
+    private var refit: () -> Void { { PetalApp.shared.popups.refit() } }
+
+    init(contents: StackContents, done: @escaping () -> Void) {
+        self.contents = contents
+        self.done = done
+    }
 
     var body: some View {
-        let folder = contents.folder
-        let entries = contents.entries
+        let entries = contents.entries, place = contents.place
         VStack(alignment: .leading, spacing: 2) {
-            Text(Stacks.name(folder)).font(.system(size: TextSize.heading, weight: .semibold))
-                .padding(.horizontal, 8).padding(.bottom, 6)
+            HStack(spacing: 6) {
+                if !contents.inside.isEmpty {
+                    Button { contents.back(refit) } label: {
+                        Image(systemName: "chevron.left").font(.system(size: TextSize.body, weight: .semibold)).frame(width: 22, height: 22).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Back")
+                }
+                Text(FileManager.default.displayName(atPath: place.path)).font(.system(size: TextSize.heading, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+            }
+            .padding(.horizontal, 8).padding(.bottom, 6)
             if entries.isEmpty {
-                Text("Empty").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 16)
+                Text(DockWords.noItems).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 16)
             }
-            ForEach(entries) { entry in
-                StackRow(entry: entry, done: done) { NSWorkspace.shared.open(entry.url); done() }
+            BoundedScroll(maxHeight: Self.room) {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(entries) { entry in
+                        StackRow(entry: entry, done: done) {
+                            if entry.folder { contents.enter(entry.url, refit) } else { NSWorkspace.shared.open(entry.url); done() }
+                        }
+                    }
+                }
             }
+            .id(place)
             Divider().padding(.vertical, 4)
             Button {
-                NSWorkspace.shared.open(Stacks.url(folder))
+                NSWorkspace.shared.open(place)
                 done()
             } label: {
-                Text("Open in Finder").frame(maxWidth: .infinity, alignment: .leading)
+                Text(DockWords.openInFinder).frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 8).padding(.vertical, 6).contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -915,6 +955,9 @@ struct StackView: View {
         .glassEffect(.regular, in: .rect(cornerRadius: Radius.card))
         .padding(6)
     }
+
+    /// As tall as fits over the dock, at most a dozen rows or so.
+    private static var room: CGFloat { min(480, (Screens.main?.visibleFrame.height ?? 800) * 0.6) }
 }
 
 struct StackRow: View {
@@ -925,17 +968,11 @@ struct StackRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Group {
-                if Stacks.isImage(entry.url), let image = Thumbnails.shared.image(for: entry.url) {
-                    Image(nsImage: image).resizable().scaledToFill()
-                } else {
-                    Image(nsImage: Apps.icon(file: entry.url)).resizable()
-                }
-            }
-            .frame(width: 30, height: 30)
-            .clipShape(.rect(cornerRadius: Radius.control))
+            Image(nsImage: Thumbnails.shared.image(for: entry.url) ?? Apps.icon(file: entry.url)).resizable().scaledToFit()
+                .frame(width: 30, height: 30)
             Text(entry.name).font(.system(size: TextSize.body)).lineLimit(1).truncationMode(.middle)
             Spacer()
+            if entry.folder { Image(systemName: "chevron.right").font(.system(size: TextSize.callout)).foregroundStyle(.tertiary) }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
@@ -943,6 +980,9 @@ struct StackRow: View {
         .contentShape(.rect)
         .onHover { hovering = $0 }
         .onTapGesture(perform: open)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, open)
         .overlay { RightClick { Menus.file(entry.url, done: done) } }
         .onDrag { NSItemProvider(contentsOf: entry.url) ?? NSItemProvider() }
     }
@@ -1046,7 +1086,7 @@ struct FormActionsHeight: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-/// Small pictures of image files for stacks, made off the main thread and kept.
+/// Small pictures of files for stacks (a page, a photo, a film's first moment), made off the main thread and kept.
 @MainActor @Observable
 final class Thumbnails {
     static let shared = Thumbnails()
@@ -1060,20 +1100,10 @@ final class Thumbnails {
         _ = made
         let wanted = cache.want(url)
         guard wanted.start else { return wanted.image }
-        DispatchQueue.global(qos: .userInitiated).async {
-            var picture: NSImage?
-            if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-               let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                                                                          kCGImageSourceThumbnailMaxPixelSize: 96,
-                                                                          kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) {
-                picture = NSImage(cgImage: cg, size: NSSize(width: cg.width / 2, height: cg.height / 2))
-            }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    self.cache.made(url, picture ?? NSWorkspace.shared.icon(forFile: url.path))
-                    self.made += 1
-                }
-            }
+        Task {
+            let picture = await LiveIcons.thumbnail(url, side: 48)
+            cache.made(url, picture ?? NSWorkspace.shared.icon(forFile: url.path))
+            made += 1
         }
         return nil
     }

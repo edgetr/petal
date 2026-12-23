@@ -67,7 +67,20 @@ final class Config {
         // A dock from when the Mac had modes, moved over before anything is read.
         ModesMigration.run(config: Self.folder, support: Self.supportFolder)
         reload()
+        upgradeLook()
         watch()
+    }
+
+    /// A dock from before Petal looked as macOS's (`DockUpgrade`), once; a file that doesn't read is left for next time.
+    private func upgradeLook() {
+        guard [settingsFile, dockFile].allSatisfy({ Self.parse($0) != nil || !FileManager.default.fileExists(atPath: $0.path) }),
+              let new = DockUpgrade.run(settings: settings, dock: dock) else { return }
+        if !(new.settings as NSDictionary).isEqual(settings) {
+            settings = new.settings
+            Self.writeObject(new.settings, to: settingsFile)
+        }
+        dock = new.dock
+        Self.writeObject(new.dock, to: dockFile)
     }
 
     // MARK: Settings
@@ -115,8 +128,17 @@ final class Config {
     }
 
     func addApp(_ app: String) {
-        guard !apps.contains(app) else { return }
+        guard !apps.contains(app), app != DockUpgrade.finder else { return }   // Finder is always there, first
         setApps(apps + [app])
+    }
+
+    /// How each folder in the dock shows ("Sort by", "Display as", "View content as" in its menu), by its path with ~.
+    var folderViews: [String: DockMirror.FolderView] {
+        (dock["folders"] as? [String: [String: Any]] ?? [:]).mapValues { DockMirror.FolderView($0) }
+    }
+
+    func setFolderViews(_ views: [String: DockMirror.FolderView]) {
+        setDock("folders", folderViews.merging(views) { _, new in new }.mapValues(\.dictionary))
     }
 
     func removeApp(_ app: String) {
@@ -134,6 +156,20 @@ final class Config {
                                       key: { Stacks.url(Stacks.resolve([$0]).first ?? $0).standardizedFileURL.path })
         if result.apps != apps { setApps(result.apps) }
         if result.folders != stacks { set("stackFolders", result.folders) }
+        let views = Dictionary(SystemDock.others().compactMap { item in item.view.map { (item.path, $0) } }, uniquingKeysWith: { a, _ in a })
+            .filter { folderViews[$0.key] == nil }
+        if !views.isEmpty { setFolderViews(views) }
+        if !welcomed { take(SystemDock.looks()) }
+    }
+
+    /// The first time, Petal's dock is as big, on the same edge, and does the same things as the one it takes over from.
+    private func take(_ looks: SystemDock.Looks) {
+        if values["iconSize"] == nil { set("iconSize", looks.tile) }
+        for (key, value) in [("position", looks.position as Any), ("autoHide", looks.autoHide)] where dock[key] == nil { setDock(key, value) }
+        let settings: [(String, Any)] = [("magnification", looks.magnifies), ("magnificationAmount", DockMirror.amount(large: looks.large, tile: looks.tile)),
+                                         ("minimized", !looks.intoIcon), ("recentApps", looks.recents), ("minimizeEffect", looks.effect),
+                                         ("launchBounce", looks.bounces), ("dots", looks.dots)]
+        for (key, value) in settings where values[key] == nil && !Self.same(value, Settings.defaults[key]) { set(key, value) }
     }
 
     // MARK: Files

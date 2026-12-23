@@ -51,7 +51,8 @@ struct SystemDockRulesCheck {
         let clear = SystemDockRules.leftover(delay: 1000.0)
         expect(clear?["autohide"] as? Bool == false && clear?["autohide-delay"] is NSNull,
                "a Dock left hidden with nothing saved gets auto-hide off and its wait removed", "\(String(describing: clear))")
-        expect(clear?["tilesize"] == nil && clear?["orientation"] == nil && clear?["no-bouncing"] == nil,
+        expect(clear?["autohide-time-modifier"] is NSNull && clear?["no-bouncing"] is NSNull, "and what else Petal sets to hide it", "\(String(describing: clear))")
+        expect(clear?["tilesize"] == nil && clear?["orientation"] == nil,
                "clearing a leftover hiding leaves the person's other settings alone")
         expect(SystemDockRules.leftover(delay: 0.2) == nil && SystemDockRules.leftover(delay: nil) == nil,
                "a Dock not hidden by Petal is left alone")

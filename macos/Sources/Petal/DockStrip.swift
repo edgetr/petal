@@ -3,90 +3,40 @@ import Observation
 import QuartzCore
 import SwiftUI
 
-/// Which way the dock's apps are drawn: SwiftUI views (one view tree per app), or Core Animation layers in one
-/// view, the way macOS's own Dock is drawn. `defaults write tech.edgetr.petal layerStrip -bool NO` (then restarting
-/// Petal) goes back to the SwiftUI views; `petal bench` times both.
-@MainActor @Observable
-final class DockStrip {
-    static let shared = DockStrip()
-    var layers = UserDefaults.standard.object(forKey: "layerStrip") as? Bool ?? true
-
-    static var label: String { shared.layers ? "layers" : "SwiftUI" }
-}
-
-/// The dock's apps as Core Animation layers in one view: a row that changes only when the apps do. Hover lift, the
-/// press, the bounce, the launch pulse, the glow and magnification are all layer properties and animations: the
-/// window server runs them, and SwiftUI never lays the dock out again for them. Popups find each app through
-/// `dock.frames`, as with the SwiftUI slots. The row keeps the slot after its apps for "+", which the dock draws over
-/// it as SwiftUI's clear glass (`DockView.stage`): a layer can't be glass.
-struct AppStrip: NSViewRepresentable {
-    let dock: ScreenDock
-    let length: CGFloat
-    let slot: CGFloat
-    /// The strip's first app is the dock's first slot: its mouse reaches along to the dock's end.
-    var startsDock = false
-
-    func makeNSView(context: Context) -> AppStripView { AppStripView(dock: dock) }
-    func updateNSView(_ view: AppStripView, context: Context) {
-        view.stageSize = stageSize
-        view.startsDock = startsDock
-    }
-    var stageSize: CGSize { dock.vertical ? CGSize(width: slot, height: length) : CGSize(width: length, height: slot) }
-
-    /// The room the strip's view reaches past its stage: inward for lifted, bouncing and magnified icons (and their
-    /// mouse, when magnified), along the dock for badges and glows (and the first app's mouse, when it's the dock's
-    /// first slot), and outward to the screen's edge (every app's mouse reaches there, `DockView.edgeRoom`). Its clear
-    /// parts let the mouse through to the glass under them.
-    static func room(icon: CGFloat, slot: CGFloat) -> (inward: CGFloat, along: CGFloat, outward: CGFloat) {
-        let config = PetalApp.shared.config
-        let reach = Magnifier.enabled ? Magnifier.room(slot: slot, amount: Magnifier.amount) : 0
-        return (max(icon * 0.75, Magnifier.enabled ? slot * Magnifier.amount + 6 : 0, DockView.inwardReach(config, icon: icon)),
-                max(slot * 0.5, reach, DockView.endRoom(config, icon: icon)), DockView.edgeRoom(config))
-    }
-}
-
-extension View {
-    /// The strip's view, reaching past the stage it holds (see `AppStrip.room`).
-    func stripRoom(_ dock: ScreenDock, icon: CGFloat, slot: CGFloat) -> some View {
-        let room = AppStrip.room(icon: icon, slot: slot)
-        let (inward, outward): (Edge.Set, Edge.Set) = switch PetalApp.shared.config.position {
-        case "left": (.trailing, .leading)
-        case "right": (.leading, .trailing)
-        default: (.top, .bottom)
-        }
-        let along: Edge.Set = dock.vertical ? .vertical : .horizontal
-        return padding(inward, -room.inward).padding(along, -room.along).padding(outward, -room.outward)
-    }
-}
-
+/// The dock's icons and their mouse, over the glass: from Finder to the Trash, one view with a layer tree for each
+/// (DockTile.swift), the way macOS's own Dock is drawn. It covers the whole panel and lets the mouse through wherever
+/// there's no icon. What clicks, presses, drags and drops do is macOS's Dock's too: a click opens or brings forward, a
+/// right click, Control-click or long press opens the icon's menu, ⌘ shows it in Finder, ⌥ hides the app before it, a
+/// force click shows an app's windows, the line resizes the dock.
 @MainActor
 final class AppStripView: NSView {
     weak var dock: ScreenDock?
-    /// The stage's size; the view reaches past it on every side by `room`.
-    var stageSize: CGSize = .zero { didSet { if stageSize != oldValue { needsSync() } } }
+    /// Clicked and dragged; false in a picture of a dock (the settings).
+    private let live: Bool
+    private(set) lazy var drag = DockDrag(strip: self)
 
     private var row: Row?
-    private var look: Look?
+    private var look: TileLook?
     private var hovered: String?
     private var pressed: String?
-    private var fileOver: String?
-    private var down: NSPoint?
-    private var downOn: String?
-    private var dragging = false
-    private var bounced: [String: Int] = [:]
-    private var tracking: NSTrackingArea?
     private var dirty = true
+    private var fresh: [String: Int] = [:]
 
     var app: PetalApp { PetalApp.shared }
 
-    init(dock: ScreenDock) {
+    init(dock: ScreenDock, live: Bool = true) {
         self.dock = dock
+        self.live = live
         super.init(frame: .zero)
         wantsLayer = true
         layer?.masksToBounds = false
+        fresh = PetalApp.shared.signals.bounces
+        guard live else { return }
         registerForDraggedTypes(DockDrops.types + [.petalNote])
-        dock.strip = self
-        bounced = PetalApp.shared.signals.bounces
+        pressureConfiguration = NSPressureConfiguration(pressureBehavior: .primaryDeepClick)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.list)
+        setAccessibilityLabel("Dock")
     }
 
     @available(*, unavailable)
@@ -100,24 +50,27 @@ final class AppStripView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window != nil { observe() }
-        watchMouseLeaving()
+        if live { watchMouseLeaving() }
     }
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
-        look = nil   // icons drawn again for the new scale
+        needsSync()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
         needsSync()
     }
 
     override func setFrameSize(_ newSize: NSSize) {
+        let changed = newSize != frame.size
         super.setFrameSize(newSize)
-        needsSync()
+        if changed { needsSync() }
     }
 
-    override func setFrameOrigin(_ newOrigin: NSPoint) {
-        super.setFrameOrigin(newOrigin)
-        registerFrames()
-    }
+    /// The dock is laid out anew: the icons go to their places with it.
+    func laidOut() { needsSync() }
 
     /// Something the layers show changed: they're brought up to date in the window's next layout pass, before it
     /// draws (so the change is drawn in the same frame, and `petal bench` counts it).
@@ -139,213 +92,139 @@ final class AppStripView: NSView {
             if Thread.isMainThread { MainActor.assumeIsolated { self?.needsSync() } }
             else { DispatchQueue.main.async { MainActor.assumeIsolated { self?.needsSync() } } }
         }
-        registerFrames()
         magnify()
+        guard live else { return }
         updateHover()
-        applyLift()
+        lift()
+        accessibility()
     }
 
-    /// The settings the layers are drawn from; a change in any of them draws the row anew.
-    struct Look: Equatable {
-        var icon: CGFloat
-        var slot: CGFloat
-        var position: String
-        var scale: CGFloat
-        var glow: Bool
-        var accent: NSColor
-    }
-
-    private func sync() {
+    private func sync(scale: CGFloat? = nil, dark: Bool? = nil) {
         guard let dock else { return }
         let config = app.config
-        let icon = dock.icon   // the setting's, or smaller to fit along the screen's edge
-        let inset = config.number("iconPadding") >= 0 ? config.number("iconPadding") : 5
-        let now = Look(icon: icon, slot: icon + inset * 2, position: config.position, scale: window?.backingScaleFactor ?? 2,
-                       glow: config.bool("appGlow"), accent: app.accent)
-        if now != look {
+        let now = TileLook(metrics: dock.layout.metrics, position: dock.layout.position, scale: scale ?? window?.backingScaleFactor ?? 2,
+                           dark: dark ?? (effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua), glow: config.bool("appGlow"),
+                           accent: app.accent, largest: Magnifier.enabled ? 1 + Magnifier.amount : 1)
+        // (Another size while the line is dragged keeps the row: it's only laid out larger or smaller.)
+        if let look, look.position != now.position || look.scale != now.scale {
             row?.container.removeFromSuperlayer()
             row = nil
-            look = now
         }
-        guard let look else { return }
-        // What the dock shows that the layers depend on (read here so a change in any of them syncs again).
-        let state = Shared(app: app, dock: dock, look: look)
-        // The first time the apps are just there; after that they grow in, shrink away and move.
+        let moves = look?.metrics == now.metrics && dock.moves && !DockMotion.reduced
+        look = now
+        let state = TileState(app: app, dock: dock, look: now, over: drag.over, ejecting: drag.ejecting)
         let made = row == nil
         let row = self.row ?? Row()
         if made {
             layer?.addSublayer(row.container)
             self.row = row
         }
-        row.update(dock.items, stage: stageRect, state: state, live: !made, strip: self)
-        // Bounces: once for each new ask.
-        for (id, count) in app.signals.bounces where count != bounced[id] {
-            bounced[id] = count
-            if config.bool("bounce"), let tile = row.tiles[id], tile.item?.active == false { tile.bounce(look) }
+        row.update(dock.slots, layout: dock.layout, bounds: bounds, state: state, live: !made && moves)
+        // Something new in a folder (or a check asking): its icon hops, once for each.
+        for (id, count) in app.signals.bounces where count != fresh[id] {
+            fresh[id] = count
+            row.tiles[id]?.hopOnce()
         }
     }
 
-    /// What every tile reads, read once per sync.
-    struct Shared {
-        let config: Config
-        let look: Look
-        let launching: Set<String>
-        let badges: [String: String]
-        let dragging: String?
-        let dragOffset: CGFloat
-        let dragOut: Bool
-        let idle: CGFloat
-        let glowStrength: CGFloat
-        let showBadges: Bool
-
-        @MainActor init(app: PetalApp, dock: ScreenDock, look: Look) {
-            config = app.config
-            self.look = look
-            launching = Set(app.launching.keys)
-            badges = app.config.bool("badges") ? app.signals.badges : [:]
-            dragging = dock.dragging
-            dragOffset = dock.dragOffset
-            dragOut = dock.dragOut
-            idle = app.config.number("idleOpacity")
-            glowStrength = min(1, max(0, app.config.number("glowStrength")))
-            showBadges = app.config.bool("badges")
-        }
+    /// A dock's icons as a picture (`Petal --snapshot`, where an AppKit view isn't drawn).
+    static func picture(of dock: ScreenDock, scale: CGFloat = 2) -> NSImage? {
+        let size = dock.layout.panel
+        guard size.width > 0, let context = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
+                                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let view = AppStripView(dock: dock, live: false)
+        view.frame = CGRect(origin: .zero, size: size)
+        view.sync(scale: scale, dark: NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+        view.magnify()
+        context.scaleBy(x: scale, y: scale)
+        CATransaction.flush()
+        view.row?.container.render(in: context)
+        return context.makeImage().map { NSImage(cgImage: $0, size: size) }
     }
 
-    /// The stage inside the view (layer coordinates, y up): the view reaches past it by `AppStrip.room`.
-    private var stageRect: CGRect {
-        guard let look else { return .zero }
-        let room = AppStrip.room(icon: look.icon, slot: look.slot)
-        var rect = bounds
-        let vertical = look.position != "bottom"
-        if vertical { rect = rect.insetBy(dx: 0, dy: room.along) } else { rect = rect.insetBy(dx: room.along, dy: 0) }
-        switch look.position {
-        case "left": rect.origin.x += room.outward; rect.size.width -= room.inward + room.outward
-        case "right": rect.origin.x += room.inward; rect.size.width -= room.inward + room.outward
-        default: rect.origin.y += room.outward; rect.size.height -= room.inward + room.outward
-        }
-        return rect
+    // MARK: Where things are
+
+    /// A slot in the panel's coordinates (top-left origin) as it's drawn: grown and moved aside by magnification; `now`,
+    /// this very moment, along an animation too (`Petal --dock-check`).
+    func drawnRect(of id: String, now: Bool = false) -> CGRect? {
+        guard let row, let tile = row.tiles[id] else { return nil }
+        let rect = tile.pictureFrame(in: row.container, now: now)
+        return CGRect(x: rect.minX, y: bounds.height - rect.maxY, width: rect.width, height: rect.height)
     }
 
-    /// A shift toward the inside of the screen (away from the dock's edge), in layer coordinates.
-    static func inward(_ position: String, _ distance: CGFloat) -> CGAffineTransform {
-        switch position {
-        case "left": CGAffineTransform(translationX: distance, y: 0)
-        case "right": CGAffineTransform(translationX: -distance, y: 0)
-        default: CGAffineTransform(translationX: 0, y: distance)
-        }
-    }
-
-    // MARK: Where things are, for popups and magnification
-
-    /// A tile's slot in the panel, top-left origin, as SwiftUI's `.global` frames are.
-    func windowRect(of id: String) -> CGRect? {
-        guard let tile = row?.tiles[id], let content = window?.contentView else { return nil }
-        let rect = convert(tile.base, to: nil)
-        return CGRect(x: rect.minX, y: content.bounds.height - rect.maxY, width: rect.width, height: rect.height)
-    }
-
-    /// A tile's slot as it's drawn now (grown and moved by magnification), in the same coordinates as `windowRect`.
-    func drawnRect(of id: String) -> CGRect? {
-        guard let row, let tile = row.tiles[id], let content = window?.contentView, let layer else { return nil }
-        let rect = convert(row.container.convert(tile.slot.frame, to: layer), to: nil)
-        return CGRect(x: rect.minX, y: content.bounds.height - rect.maxY, width: rect.width, height: rect.height)
-    }
-
-    /// A tile's slot as Core Animation draws it this moment (mid-animation too), in the same coordinates as
-    /// `windowRect` (`Petal --dock-check`).
-    func presentedRect(of id: String) -> CGRect? {
-        guard let tile = row?.tiles[id], let content = window?.contentView else { return nil }
-        let layer = tile.slot.presentation() ?? tile.slot
-        guard let own = self.layer else { return nil }
-        let rect = convert(row!.container.convert(layer.frame, to: own), to: nil)
-        return CGRect(x: rect.minX, y: content.bounds.height - rect.maxY, width: rect.width, height: rect.height)
-    }
-
-    private var registered: Set<String> = []
-
-    func registerFrames() {
-        guard let dock, let row, window != nil else { return }
-        var now: Set<String> = []
-        for id in row.order {
-            guard let rect = windowRect(of: id) else { continue }
-            dock.frames[id] = rect
-            if Magnifier.enabled { dock.magnifier.register(id, rect, scales: true, owner: nil) }
-            now.insert(id)
-        }
-        for id in registered.subtracting(now) { dock.magnifier.unregister(id, owner: nil) }
-        registered = now
-    }
-
-    /// Magnification: each tile grows and moves by a transform, as the SwiftUI slots do.
+    /// Magnification: each icon grows and moves by a transform.
     func magnify() {
-        guard let dock, let row, let look else { return }
+        guard let dock, let row else { return }
         let magnifier = dock.magnifier
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for tile in row.allTiles {
+        for tile in row.all {
             let effect: (scale: CGFloat, shift: CGFloat) = magnifier.on ? magnifier.effect(tile.id) : (1, 0)
-            tile.magnify(scale: effect.scale, shift: effect.shift, look: look)
+            tile.magnify(scale: effect.scale, shift: effect.shift)
         }
         CATransaction.commit()
     }
 
-    // MARK: The mouse
+    /// An icon's layers, as a drag of it starts (`Petal --dock-check`).
+    func lifted(_ id: String) -> Tile? { row?.tiles[id] }
 
-    /// The tile under a point (view coordinates): its slot, reaching inward over its grown or lifted icon, outward to
-    /// the screen's edge (the view's edge on that side), and, for the dock's first slot, along to the dock's end.
-    private func tile(at point: NSPoint) -> Tile? {
-        guard let row, let look else { return nil }
-        let reach = DockView.inwardReach(app.config, icon: look.icon)
-        let tiles = row.allTiles.filter { !$0.leaving }
+    /// The things showing, in order.
+    var shownOrder: [String] { row?.order ?? [] }
+
+    // MARK: Whose the mouse is
+
+    /// What's under a point (this view's coordinates): its slot where it's drawn now, out to the screen's edge, inward
+    /// over its grown or lifted icon, and the first and last one's along to the dock's ends, as macOS's Dock has it.
+    func tile(at point: NSPoint) -> Tile? {
+        guard let row, let look, let dock else { return nil }
+        let layout = dock.layout
+        let inward = Magnifier.enabled ? look.metrics.tile * Magnifier.amount * max(0.2, dock.magnifier.state.strength) : app.config.bool("hoverLift") ? look.metrics.tile * 0.2 : 0
+        let tiles = row.all.filter { $0.shown && !$0.leaving }
         for (index, tile) in tiles.enumerated() {
-            var area = tile.drawnBase   // where it's drawn now: along a move, the click goes to the icon under it
+            var area = tile.frameNow   // where it's drawn now: along a move, the click goes to the icon under it
             switch look.position {
-            case "left": area = CGRect(x: bounds.minX, y: area.minY, width: area.maxX + reach - bounds.minX, height: area.height)
-            case "right": area = CGRect(x: area.minX - reach, y: area.minY, width: bounds.maxX - area.minX + reach, height: area.height)
-            default: area = CGRect(x: area.minX, y: bounds.minY, width: area.width, height: area.maxY + reach - bounds.minY)
+            case "left": area = CGRect(x: bounds.minX, y: area.minY, width: area.maxX + inward - bounds.minX, height: area.height)
+            case "right": area = CGRect(x: area.minX - inward, y: area.minY, width: bounds.maxX - area.minX + inward, height: area.height)
+            default: area = CGRect(x: area.minX, y: bounds.minY, width: area.width, height: area.maxY + inward - bounds.minY)
             }
-            if index == 0, startsDock {
-                if look.position == "bottom" { area = CGRect(x: bounds.minX, y: area.minY, width: area.maxX - bounds.minX, height: area.height) }
-                else { area = CGRect(x: area.minX, y: area.minY, width: area.width, height: bounds.maxY - area.minY) }   // (y up: the top)
-            }
+            let side = layout.metrics.side
+            // (The layout counts down a side dock from the top: its first slot is the highest here.)
+            if index == 0, dock.own.isEmpty { area = look.vertical ? area.extended(top: side) : area.extended(left: side) }
+            if index == tiles.count - 1 { area = look.vertical ? area.extended(bottom: side) : area.extended(right: side) }
             if area.contains(point) { return tile }
         }
         return nil
     }
 
-    /// The strip's first app is the dock's first slot (`AppStrip.startsDock`).
-    var startsDock = false
-
-    /// The app a click at `point` (window coordinates, top-left origin, as `windowRect`) goes to (`--bench-dock`).
-    func app(atWindow point: CGPoint) -> String? {
-        guard let content = window?.contentView else { return nil }
-        return tile(at: convert(CGPoint(x: point.x, y: content.bounds.height - point.y), from: nil))?.id
-    }
+    /// The slot a click at `point` (panel coordinates, top-left origin) goes to (`Petal --bench-dock`).
+    func slot(at point: CGPoint) -> String? { tile(at: CGPoint(x: point.x, y: bounds.height - point.y))?.id }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let superview else { return nil }
+        guard live, let superview else { return nil }
         return tile(at: convert(point, from: superview)) != nil ? self : nil
     }
 
+    // MARK: Hovering
+
+    private var tracking: NSTrackingArea?
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
+        guard live else { return }
         if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
-                                  owner: self)
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area
     }
 
     override func mouseEntered(with event: NSEvent) {
-        registerFrames()
         dock?.magnifier.wake()
         updateHover()
     }
     override func mouseMoved(with event: NSEvent) { updateHover() }
     override func mouseExited(with event: NSEvent) { setHover(nil) }
 
-    /// See SlotMouse: the dock says when the pointer has left it, in case macOS doesn't get to.
+    /// The dock says when the pointer has left it, in case macOS doesn't get to: an icon would stay hovered.
     private func watchMouseLeaving() {
         if let leftObserver { NotificationCenter.default.removeObserver(leftObserver) }
         leftObserver = nil
@@ -357,18 +236,15 @@ final class AppStripView: NSView {
     private var leftObserver: Any?
 
     private func updateHover() {
-        guard let window, dragging == false, dock?.dragging == nil else { return }
+        guard live, let window, let dock, dock.dragging == nil, dock.sizing == nil else { return }
         let point = convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
-        // Only where the dock takes the click: a tooltip never shows where a click would go to the desktop.
-        let inside = (window as? DockPanel)?.takesMouse(at: NSEvent.mouseLocation) ?? window.frame.contains(NSEvent.mouseLocation)
+        // Only where the dock takes the click: a name never shows where a click would go to the desktop.
+        let inside = (window as? DockPanel)?.takesMouse(at: NSEvent.mouseLocation) ?? false
         setHover(inside ? tile(at: point)?.id : nil)
     }
 
     /// `petal bench`: the pointer reaching an icon, without moving it.
     func benchHover(_ id: String?) { setHover(id) }
-
-    /// The apps showing, in order.
-    var shownOrder: [String] { row?.order ?? [] }
 
     private func setHover(_ id: String?) {
         guard id != hovered, let dock else { return }
@@ -376,647 +252,292 @@ final class AppStripView: NSView {
         hovered = id
         if let old { hover(old, false, dock) }
         if let id { hover(id, true, dock) }
-        Perf.span("hover: lift") { applyLift() }
+        sizeCursor(id.map { dock.slot($0)?.kind == .divider } ?? false)
+        Perf.span("hover: lift") { lift() }
     }
 
     private func hover(_ id: String, _ on: Bool, _ dock: ScreenDock) {
-        guard let item = row?.tiles[id]?.item else {
-            if !on { app.tooltips.show(nil, over: id, in: dock); app.previews.hover(nil, in: dock, id: id) }
-            return
-        }
-        if on { Perf.span("hover: magnifier") { dock.magnifier.wake() } }
-        // The preview first: the last app's goes (or this one's swaps in) before the tooltip asks whether one is open.
-        Perf.span("hover: preview") { app.previews.hover(on ? item : nil, in: dock, id: item.id) }
-        let name = Perf.span("hover: name") { on ? Apps.name(item.id) : nil }
-        Perf.span("hover: tooltip") { app.tooltips.show(name, over: item.id, in: dock) }
-        if on && app.config.bool("recentFiles") { Perf.span("hover: recent") { Apps.prefetchRecent(item.id) } }
-        if on && item.running { Perf.span("hover: new item") { Apps.prefetchNewItem(item.id) } }   // what ⌘N is, for its menu
-    }
-
-    private func applyLift() {
-        guard let row, let look, let dock else { return }
-        let amount = app.config.bool("hoverLift") && !Magnifier.enabled ? app.config.number("hoverLiftAmount") : 0
-        for tile in row.allTiles {
-            let on = tile.id == hovered && dock.dragging == nil
-            tile.setLift(on ? amount : 0, look: look)
-        }
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        down = NSEvent.mouseLocation
-        downOn = tile(at: convert(event.locationInWindow, from: nil))?.id
-        dragging = false
-        setPressed(downOn)
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        guard let down, let id = downOn, let dock else { return }
-        let point = NSEvent.mouseLocation
-        let delta = dock.vertical ? down.y - point.y : point.x - down.x
-        if !dragging && (abs(point.x - down.x) > 4 || abs(point.y - down.y) > 4) {
-            dragging = true
-            setPressed(nil)
-        }
-        guard dragging else { return }
-        // Past the glass by more than a slot, one of the dock's own apps is out: let go, it's removed.
-        let slot = Double(look?.slot ?? 44)
-        let inward = Double(dock.panel?.inward(of: point) ?? 0)
-        if dock.dragging == nil {
-            guard abs(delta) >= 6 || DockRules.isOut(inward: inward, slot: slot) else { return }
-            app.popups.closeAll()
+        guard on, let slot = dock.slot(id), slot.kind != .divider else {
             app.previews.hover(nil, in: dock, id: id)
-            app.tooltips.hide()
-            setHover(nil)
-            dock.dragging = id
-        }
-        dock.dragOffset = delta
-        let fades = DockRules.fades(inward: inward, slot: slot, kept: app.config.apps.contains(id))
-        if dock.dragOut != fades { dock.dragOut = fades }
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        defer { down = nil; downOn = nil; dragging = false }
-        setPressed(nil)
-        guard let dock, let id = downOn else { return }
-        if dragging {
-            let from = dock.items.firstIndex { $0.id == id } ?? 0
-            // Where the pointer is as it's let go, not how the icon looks (only one of the dock's own fades out).
-            let inward = Double(dock.panel?.inward(of: NSEvent.mouseLocation) ?? 0)
-            let end = DockRules.dragEnd(began: dock.dragging == id, from: from, offset: dock.dragOffset, slot: Double(look?.slot ?? 44),
-                                        count: dock.items.count, kept: app.config.apps.contains(id), inward: inward)
-            dock.dragging = nil
-            dock.dragOffset = 0
-            dock.dragOut = false
-            switch end {
-            case .click: click(id)   // a click that slipped is still a click
-            case .move(let to): app.docks.move(id, to: to, in: dock)
-            case .remove: app.config.removeApp(id)
-            case .nothing: break
-            }
+            app.tooltips.show(nil, over: id, in: dock)
             return
         }
-        // Released somewhere else: no click.
-        guard tile(at: convert(event.locationInWindow, from: nil))?.id == id else { return }
-        click(id)
+        Perf.span("hover: magnifier") { dock.magnifier.wake() }
+        // The preview first: the last app's goes (or this one's swaps in) before the tooltip asks whether one is open.
+        Perf.span("hover: preview") { app.previews.hover(slot.item ?? DockItem(id: id, pinned: true, running: false, windows: 0, here: false, active: false), in: dock, id: id) }
+        Perf.span("hover: tooltip") { app.tooltips.show(DockWords.name(slot), over: id, in: dock) }
+        if let item = slot.item, item.running { Perf.span("hover: new item") { Apps.prefetchNewItem(item.id) } }   // what ⌘N is, for its menu
     }
 
-    private func click(_ id: String) {
-        guard let item = row?.tiles[id]?.item else { return }
-        app.popups.closeAll()
-        app.docks.activate(item)
+    private func lift() {
+        guard let row, let dock else { return }
+        let amount = app.config.bool("hoverLift") && !Magnifier.enabled ? min(0.3, max(0, app.config.number("hoverLiftAmount"))) : 0
+        for tile in row.all { tile.setLift(tile.id == hovered && dock.dragging == nil && dock.slot(tile.id)?.kind != .divider ? amount : 0) }
     }
 
-    override func rightMouseDown(with event: NSEvent) {
-        if let item = tile(at: convert(event.locationInWindow, from: nil))?.item { Menus.app(item) }
+    /// Over the line between two parts the pointer says it can be dragged. (An app that isn't in front may set the pointer
+    /// only once it has told the window server so.)
+    private func sizeCursor(_ on: Bool) {
+        guard on != sizing, let dock else { return }
+        sizing = on
+        if on {
+            Self.backgroundCursor
+            (dock.vertical ? NSCursor.resizeLeftRight : .resizeUpDown).set()
+        } else { NSCursor.arrow.set() }
     }
+    private var sizing = false
 
-    override func otherMouseDown(with event: NSEvent) {
-        guard event.buttonNumber == 2, let tile = tile(at: convert(event.locationInWindow, from: nil)), tile.item != nil else { return }
-        app.docks.newWindow(tile.id)
-    }
+    private static let backgroundCursor: Void = {
+        typealias Set = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
+        guard let id = NativeDock.Symbols.connection?(), let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGSSetConnectionProperty") else { return }
+        _ = unsafeBitCast(symbol, to: Set.self)(id, id, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
+    }()
+
+    // MARK: Pressing
+
+    private var down: (point: NSPoint, id: String, icon: CGFloat)?
+    private var hold: Timer?
+    /// The press already did something (its menu opened, an app's windows are showing): letting go does nothing more.
+    private var spent = false
+    /// The menu opened under a button still held: letting go over it chooses what's there.
+    private var held = false
 
     private func setPressed(_ id: String?) {
         guard id != pressed else { return }
-        let old = pressed
+        if let pressed { row?.tiles[pressed]?.press(false) }
         pressed = id
-        for key in [old, id].compactMap({ $0 }) {
-            guard let tile = row?.tiles[key] else { continue }
-            tile.press(key == id)
+        if let id, dock?.slot(id)?.kind != .divider { row?.tiles[id]?.press(true) }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let dock, let tile = tile(at: convert(event.locationInWindow, from: nil)) else { return }
+        spent = false
+        held = false
+        if event.modifierFlags.contains(.control) { return menu(tile.id) }   // a right click, as anywhere on the Mac
+        down = (NSEvent.mouseLocation, tile.id, dock.icon)
+        if tile.slot.kind == .divider {
+            if event.clickCount == 2 {
+                down = nil
+                app.config.setDock("autoHide", !app.config.autoHide)
+            }
+            return
+        }
+        setPressed(tile.id)
+        hold?.invalidate()
+        // Held, it opens its menu, as macOS's Dock's icons do.
+        hold = Timer(timeInterval: 0.5, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let down = self.down, !self.drag.lifting, !self.spent else { return }
+                self.held = true
+                self.menu(down.id, held: true)
+            }
+        }
+        RunLoop.main.add(hold!, forMode: .common)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let down, let dock, !spent else { return }
+        let point = NSEvent.mouseLocation
+        if dock.slot(down.id)?.kind == .divider { return resize(from: down, to: point) }
+        if drag.lifting { return drag.moved(to: point) }
+        guard abs(point.x - down.point.x) > 4 || abs(point.y - down.point.y) > 4 else { return }
+        hold?.invalidate()
+        guard let slot = dock.slot(down.id), let art = row?.tiles[down.id], drag.lift(slot, at: down.point, picture: art) else { return setPressed(nil) }
+        setPressed(nil)
+        setHover(nil)
+        drag.moved(to: point)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        defer { down = nil }
+        hold?.invalidate()
+        setPressed(nil)
+        guard let down, let dock else { return }
+        if held {
+            // Let go over the open menu, it chooses what's there; still on the icon, the menu stays.
+            let point = NSEvent.mouseLocation
+            if dock.panel?.screenFrame(of: down.id)?.contains(point) != true, let top = Screens.all.first?.frame.maxY {
+                NativeDock.shared.release(at: CGPoint(x: point.x, y: top - point.y))
+            }
+            return
+        }
+        guard !spent else { return }
+        if dock.sizing != nil { return resized() }
+        if drag.lifting { return drag.letGo(at: NSEvent.mouseLocation) }
+        // Released somewhere else: no click.
+        guard let slot = dock.slot(down.id), slot.kind != .divider, tile(at: convert(event.locationInWindow, from: nil))?.id == down.id else { return }
+        // Any click on the dock: an earlier one still bringing a window forward stands down, so it can't come up over what
+        // this one opens.
+        Windows.focusing.cancel()
+        click(slot, event.modifierFlags.intersection([.command, .option]))
+    }
+
+    /// A force click on an app shows its windows (App Exposé), as on macOS's Dock.
+    override func pressureChange(with event: NSEvent) {
+        guard event.stage == 2, !spent, !drag.lifting, let down, let item = dock?.slot(down.id)?.item, item.running, !Sites.isWeb(item.id) else { return }
+        spent = true
+        hold?.invalidate()
+        setPressed(nil)
+        app.popups.closeAll()
+        app.tooltips.hide()
+        if let path = Apps.url(item.id)?.path { NativeDock.shared.showWindows(of: path) }
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        if let tile = tile(at: convert(event.locationInWindow, from: nil)) { menu(tile.id) }
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        guard event.buttonNumber == 2, let tile = tile(at: convert(event.locationInWindow, from: nil)) else { return }
+        switch tile.slot.kind {
+        case .app(let item) where !item.missing: app.docks.newWindow(item.id)
+        case .folder(let path), .file(let path): NSWorkspace.shared.open(Stacks.url(path))
+        case .window(let window): Windows.focus(window)
+        default: break
         }
     }
 
-    // MARK: Files dropped on an app
+    private func menu(_ id: String, held: Bool = false) {
+        guard let dock, let slot = dock.slot(id) else { return }
+        spent = true
+        setPressed(nil)
+        Menus.show(slot, in: dock, held: held)
+    }
+
+    /// What a click does, whatever is clicked.
+    func click(_ slot: DockSlot, _ keys: NSEvent.ModifierFlags = []) {
+        guard let dock else { return }
+        if case .folder = slot.kind {} else { app.popups.closeAll() }
+        app.previews.hover(nil, in: dock)
+        app.tooltips.hide()
+        // ⌘: where it is, in Finder.
+        if keys == .command, let file = slot.file { return NSWorkspace.shared.activateFileViewerSelecting([file]) }
+        switch slot.kind {
+        case .app(let item):
+            if keys == [.command, .option], item.running { app.docks.hideOthers(item) }
+            else if keys == .option { app.docks.hidePrevious(item) }
+            else { app.docks.activate(item) }
+        case .folder(let path): app.popups.openFolder(path, in: dock)
+        case .file(let path): NSWorkspace.shared.open(Stacks.url(path))
+        case .window(let window): Windows.focus(window)
+        case .handoff: NativeDock.shared.pressHandoff()
+        case .trash: Stacks.openTrash()
+        case .divider: break
+        }
+    }
+
+    // MARK: Resizing
+
+    /// Dragging the line: toward the middle of the screen the dock grows, toward its edge it shrinks, as it's dragged.
+    private func resize(from down: (point: NSPoint, id: String, icon: CGFloat), to point: NSPoint) {
+        guard let dock else { return }
+        let distance: CGFloat = switch dock.layout.position {
+        case "left": point.x - down.point.x
+        case "right": down.point.x - point.x
+        default: point.y - down.point.y
+        }
+        guard dock.sizing != nil || abs(distance) > 2 else { return }
+        let size = min(DockMetrics.largest, max(DockMetrics.smallest, (down.icon + distance).rounded()))
+        guard size != dock.sizing else { return }
+        app.tooltips.hide()
+        dock.sizing = size
+        dock.panel?.placeAgain()
+    }
+
+    private func resized() {
+        guard let dock, let size = dock.sizing else { return }
+        dock.sizing = nil
+        app.config.set("iconSize", Double(size))
+    }
+
+    // MARK: Something dragged over the dock
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         app.docks.revealAll()
-        return draggingUpdated(sender)
+        return drag.over(sender)
     }
 
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        // A note (Petal Notes) goes to any app; documents only with dropToOpen, and never to a website shortcut;
-        // an app, a folder or a web address is added to the dock, wherever it's let go.
-        let note = sender.draggingPasteboard.types?.contains(.petalNote) == true
-        let under = tile(at: convert(sender.draggingLocation, from: nil)).flatMap { $0.item == nil || Sites.isWeb($0.id) ? nil : $0.id }
-        if !note {
-            switch DockDrops.action(dropped(sender), onApp: app.config.bool("dropToOpen") ? under : nil) {
-            case .add:
-                setFileOver(nil)
-                return .copy
-            case .open:
-                setFileOver(under)
-                return .copy
-            case nil:
-                setFileOver(nil)
-                return []
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { drag.over(sender) }
+    override func draggingExited(_ sender: NSDraggingInfo?) { drag.left(sender) }
+    override func draggingEnded(_ sender: NSDraggingInfo) { drag.left(sender) }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { drag.dropped(sender) }
+    /// (Asked again while it's held still too: what an app opens is found out as it's over it.)
+    override func wantsPeriodicDraggingUpdates() -> Bool { true }
+
+    /// What it would go into changed: its icon darkens.
+    func targetChanged() { needsSync() }
+
+    // MARK: VoiceOver
+
+    private var elements: [String: SlotElement] = [:]
+
+    /// One button for each thing in the dock, saying what it is and how it is.
+    private func accessibility() {
+        guard let dock else { return }
+        let slots = dock.slots.filter { $0.kind != .divider }
+        let ids = Set(slots.map(\.id))
+        elements = elements.filter { ids.contains($0.key) }
+        let children = slots.map { slot -> SlotElement in
+            let element = elements[slot.id] ?? SlotElement(id: slot.id, strip: self)
+            elements[slot.id] = element
+            return element
+        }
+        setAccessibilityChildren(children)
+    }
+
+    fileprivate final class SlotElement: NSAccessibilityElement {
+        private let id: String
+        private weak var strip: AppStripView?
+
+        init(id: String, strip: AppStripView) {
+            self.id = id
+            self.strip = strip
+            super.init()
+            setAccessibilityParent(strip)
+            setAccessibilityRole(.button)
+        }
+
+        /// (macOS asks on the main thread.)
+        private func with<T: Sendable>(_ body: @MainActor (AppStripView, DockSlot) -> T?) -> T? {
+            MainActor.assumeIsolated {
+                guard let strip, let slot = strip.dock?.slot(id) else { return nil }
+                return body(strip, slot)
             }
         }
-        setFileOver(under)
-        return under == nil ? [] : .copy
-    }
 
-    /// What the drag under way holds, from its URLs (no disk read: `DockDrops`).
-    private func dropped(_ sender: NSDraggingInfo) -> [DockRules.Dropped] { DockDrops.items(sender) }
-
-    override func draggingExited(_ sender: NSDraggingInfo?) { setFileOver(nil) }
-
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        let target = fileOver
-        setFileOver(nil)
-        if let target, let id = sender.draggingPasteboard.data(forType: .petalNote).map({ String(decoding: $0, as: UTF8.self) }) {
-            app.paper.use(id, in: target)
-            return true
+        override func accessibilityFrame() -> NSRect { with { strip, slot in strip.dock?.panel?.screenFrame(of: slot.id) } ?? .zero }
+        override func accessibilityLabel() -> String? { with { _, slot in DockWords.name(slot) } }
+        override func accessibilityValue() -> Any? { with { strip, slot in DockWords.state(slot, strip.app) } }
+        override func accessibilityPerformPress() -> Bool {
+            with { strip, slot in strip.click(slot); return true } ?? false
         }
-        return DockDrops.perform(dropped(sender), onApp: target)
-    }
-
-    private func setFileOver(_ id: String?) {
-        guard id != fileOver else { return }
-        fileOver = id
-        needsSync()
-    }
-
-    var fileTarget: String? { fileOver }
-}
-
-// MARK: - The row of apps
-
-@MainActor
-final class Row {
-    let container = CALayer()
-    var tiles: [String: Tile] = [:]
-    var order: [String] = []
-
-    var allTiles: [Tile] { order.compactMap { tiles[$0] } }
-
-    init() { container.masksToBounds = false }
-
-    /// Brings the row to `items`: new apps grow in, gone ones shrink away, the rest move to their places.
-    func update(_ items: [DockItem], stage: CGRect, state: AppStripView.Shared, live: Bool, strip: AppStripView) {
-        let look = state.look
-        let scale = look.scale
-        // The container's origin is the view's centre, which stays where it is on the screen while the stage grows or
-        // shrinks around it (the dock is centred, and so is its stage): a tile placed from it never moves with the
-        // view as it resizes, only along its own path to its new place.
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        container.bounds = CGRect(x: -strip.bounds.width / 2, y: -strip.bounds.height / 2, width: strip.bounds.width, height: strip.bounds.height)
-        container.position = CGPoint(x: strip.bounds.midX, y: strip.bounds.midY)
-        container.contentsScale = scale
-        CATransaction.commit()
-
-        let ids = items.map(\.id)
-        // Gone.
-        for (id, tile) in tiles where !ids.contains(id) {
-            tiles[id] = nil
-            tile.leave(animated: live)
+        override func accessibilityPerformShowMenu() -> Bool {
+            with { strip, slot in strip.menu(slot.id); return true } ?? false
         }
-        // Where each slot is: the apps and "+" (the dock's SwiftUI glass, over the slot kept for it), centered on the
-        // stage.
-        let count = CGFloat(items.count + 1)
-        let vertical = look.position != "bottom"
-        let lengthAlong = vertical ? stage.height : stage.width
-        let start = (lengthAlong - count * look.slot) / 2
-        func base(_ index: Int) -> CGRect {
-            let offset = start + CGFloat(index) * look.slot
-            return vertical
-                ? CGRect(x: stage.minX, y: stage.maxY - offset - look.slot, width: look.slot, height: look.slot)
-                : CGRect(x: stage.minX + offset, y: stage.minY, width: look.slot, height: look.slot)
-        }
-        // While an app is dragged, it follows the pointer and the apps it passes make room.
-        let from = state.dragging.flatMap { ids.firstIndex(of: $0) }
-        func dragShift(_ index: Int, _ id: String) -> CGFloat {
-            guard let from else { return 0 }
-            if id == state.dragging { return state.dragOffset }
-            if state.dragOut { return index > from ? -look.slot : 0 }   // out of the dock: the apps after it close the gap
-            let to = from + Int((state.dragOffset / look.slot).rounded())
-            if from < index && index <= to { return -look.slot }
-            if to <= index && index < from { return look.slot }
-            return 0
-        }
-        for (index, item) in items.enumerated() {
-            let isNew = tiles[item.id] == nil
-            let tile = tiles[item.id] ?? Tile(id: item.id, in: container)
-            tiles[item.id] = tile
-            let rect = base(index)
-            let shift = dragShift(index, item.id)
-            tile.set(item: item, state: state, fileOver: strip.fileTarget == item.id)
-            tile.place(rect, center: CGPoint(x: strip.bounds.midX, y: strip.bounds.midY), shift: shift, look: look,
-                       animated: live && !isNew, dragged: item.id == state.dragging)
-            if isNew && live { tile.appear() }
-        }
-        order = ids
     }
 }
 
-// MARK: - One app
+extension AppStripView: NSSpringLoadingDestination {
+    /// Held over an app or a folder, what's dragged opens it, after macOS's own delay.
+    func springLoadingActivated(_ activated: Bool, draggingInfo: any NSDraggingInfo) { if activated { drag.springLoaded() } }
+    func springLoadingHighlightChanged(_ draggingInfo: any NSDraggingInfo) {}
+    func springLoadingEntered(_ draggingInfo: any NSDraggingInfo) -> NSSpringLoadingOptions { drag.springs ? .enabled : .disabled }
+    func springLoadingUpdated(_ draggingInfo: any NSDraggingInfo) -> NSSpringLoadingOptions { drag.springs ? .enabled : .disabled }
+}
 
-/// One app's layers. Each concern has its own layer, so their transforms never fight: the slot (where it is, and
-/// magnification), the hop (the bounce), the lift (hover, and growing while dragged or under a file), the holder (idle
-/// dimming and the press), and inside it the icon (the launch pulse) with its press shade; the glow and the badge
-/// ride the lift, the dot stays on the slot.
-@MainActor
-final class Tile {
-    let id: String
-    private(set) var item: DockItem?
-    private(set) var base: CGRect = .zero
-    private(set) var leaving = false
-
-    let slot = CALayer()
-    let hop = CALayer()
-    let lift = CALayer()
-    let glow = CAGradientLayer()
-    let holder = CALayer()
-    let icon = CALayer()
-    let shade = CALayer()
-    let shadeMask = CALayer()
-    let badge = CALayer()
-    let dot = CALayer()
-
-    private var drawn: (image: String, size: CGFloat, scale: CGFloat)?
-    private var sized: AppStripView.Look?
-    private var badgeText: String?
-    private var pulsing = false
-    private var liftAmount: CGFloat = 0
-    private var magnification: (scale: CGFloat, shift: CGFloat) = (1, 0)
-    private var grown = false
-    private var glowColor: NSColor?
-    private var dotColor: NSColor?
-
-    init(id: String, in container: CALayer) {
-        self.id = id
-        for layer in [slot, hop, lift, glow, holder, icon, shade, shadeMask, badge, dot] {
-            layer.delegate = NoActions.shared   // no implicit animations: each one is explicit
-            layer.masksToBounds = false
+extension DockSlot {
+    /// Where it is on the disk.
+    @MainActor var file: URL? {
+        switch kind {
+        case .app(let item): item.missing || Sites.isWeb(item.id) ? nil : Apps.url(item.id)
+        case .folder(let path), .file(let path): Stacks.url(path)
+        default: nil
         }
-        glow.type = .radial
-        glow.startPoint = CGPoint(x: 0.5, y: 0.5)
-        glow.endPoint = CGPoint(x: 1, y: 1)
-        glow.locations = [0, 0.5, 1]
-        glow.opacity = 0
-        icon.contentsGravity = .resizeAspect
-        icon.minificationFilter = .trilinear
-        icon.magnificationFilter = .linear
-        shade.backgroundColor = NSColor.black.cgColor
-        shade.opacity = 0
-        shade.mask = shadeMask
-        shadeMask.contentsGravity = .resizeAspect
-        badge.contentsGravity = .resize
-        dot.opacity = 0
-        holder.addSublayer(icon)
-        holder.addSublayer(shade)
-        lift.addSublayer(glow)
-        lift.addSublayer(holder)
-        lift.addSublayer(badge)
-        hop.addSublayer(lift)
-        slot.addSublayer(hop)
-        slot.addSublayer(dot)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        container.addSublayer(slot)
-        CATransaction.commit()
-    }
-
-    /// Sets properties with no animation.
-    private func still(_ body: () -> Void) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        body()
-        CATransaction.commit()
-    }
-
-    /// A property change that animates (the tile's layers animate only through explicit animations).
-    private func ease(_ layer: CALayer, _ key: String, to value: Any, from: Any?, duration: Double) {
-        guard duration > 0, let from else { return }
-        let animation = CABasicAnimation(keyPath: key)
-        animation.fromValue = from
-        animation.toValue = value
-        animation.duration = duration
-        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        layer.add(animation, forKey: key)
-    }
-
-    private func setOpacity(_ layer: CALayer, _ value: Float, duration: Double) {
-        guard layer.opacity != value else { return }
-        let from = layer.presentation()?.opacity ?? layer.opacity
-        layer.opacity = value
-        ease(layer, "opacity", to: value, from: from, duration: duration)
-    }
-
-    private func setTransform(_ layer: CALayer, _ value: CATransform3D, duration: Double) {
-        guard !CATransform3DEqualToTransform(layer.transform, value) else { return }
-        let from = layer.presentation()?.transform ?? layer.transform
-        layer.transform = value
-        ease(layer, "transform", to: value, from: duration > 0 ? NSValue(caTransform3D: from) : nil, duration: duration)
-    }
-
-    // MARK: What it shows
-
-    func set(item: DockItem, state: AppStripView.Shared, fileOver: Bool) {
-        let look = state.look
-        let old = self.item
-        self.item = item
-        let size = look.icon
-        let slotSize = look.slot
-        let web = Sites.isWeb(item.id)
-        if sized != look {
-            sized = look
-            still {
-                for layer in [slot, hop, lift, holder] {
-                    layer.bounds = CGRect(x: 0, y: 0, width: slotSize, height: slotSize)
-                    layer.position = CGPoint(x: slotSize / 2, y: slotSize / 2)
-                }
-                for layer in [icon, shade] {
-                    layer.bounds = CGRect(x: 0, y: 0, width: size, height: size)
-                    layer.position = CGPoint(x: slotSize / 2, y: slotSize / 2)
-                }
-                shadeMask.frame = shade.bounds
-                glow.bounds = CGRect(x: 0, y: 0, width: slotSize * 1.2, height: slotSize * 1.2)
-                glow.position = CGPoint(x: slotSize / 2, y: slotSize / 2)
-                for layer in [slot, hop, lift, glow, holder, icon, shade, shadeMask, badge, dot] { layer.contentsScale = look.scale }
-            }
-        }
-        // The icon, drawn at twice its size so magnification and dragging stay sharp. A site's icon is drawn
-        // again when it arrives.
-        let key = web ? "\(item.id)#\(Sites.shared.icon(item.id) != nil)" : item.id
-        if drawn?.image != key || drawn?.size != size || drawn?.scale != look.scale {
-            drawn = (key, size, look.scale)
-            let image = Tile.image(Apps.icon(item.id), points: size * 2, scale: look.scale)
-            still {
-                icon.contents = image
-                shadeMask.contents = image
-            }
-        }
-        // The glow: only the app in front, softly, in its own color.
-        let color = look.glow ? AppColor.of(item.id) : PetalApp.shared.accent
-        let glows = look.glow && item.running
-        if glows == glow.isHidden || glowColor != color {
-            glowColor = color
-            still {
-                glow.isHidden = !glows
-                glow.colors = [color.withAlphaComponent(0.45).cgColor, color.withAlphaComponent(0.12).cgColor, NSColor.clear.cgColor]
-            }
-        }
-        setOpacity(glow, Float((item.active ? 0.6 : 0) * state.glowStrength), duration: old == nil ? 0 : 0.2)
-        // Idle (pinned and not running) apps dim; one under a dragged file dims more.
-        let idle: CGFloat = item.running || !item.pinned || web ? 1 : state.idle
-        setOpacity(holder, Float(idle * (fileOver ? 0.6 : 1)), duration: old == nil ? 0 : 0.15)
-        // Launching: the icon breathes between full and idle until its window shows.
-        let launching = state.launching.contains(item.id)
-        if launching != pulsing {
-            pulsing = launching
-            if launching {
-                let pulse = CABasicAnimation(keyPath: "opacity")
-                pulse.fromValue = 1
-                pulse.toValue = state.idle
-                pulse.duration = 0.5
-                pulse.autoreverses = true
-                pulse.repeatCount = .infinity
-                pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                icon.add(pulse, forKey: "pulse")
-            } else {
-                icon.removeAnimation(forKey: "pulse")
-            }
-        }
-        // The badge, at the icon's top corner.
-        let text = state.showBadges ? state.badges[item.id] : nil
-        if text != badgeText || drawn?.size != size {
-            badgeText = text
-            still {
-                if let text, let image = Tile.badgeImage(text, icon: size, scale: look.scale) {
-                    badge.contents = image.image
-                    badge.bounds = CGRect(origin: .zero, size: image.size)
-                    badge.anchorPoint = CGPoint(x: 1, y: 1)
-                    badge.position = CGPoint(x: slotSize / 2 + size / 2 + size * 0.12, y: slotSize / 2 + size / 2 + size * 0.12)
-                    badge.isHidden = false
-                } else {
-                    badge.isHidden = true
-                }
-            }
-        }
-        // The dot: one window, or several; bright when it's on this Desktop or in front.
-        let dragged = state.dragging == item.id
-        let dotSize = max(4, size * 0.13)
-        let long = dotSize * (item.windows > 1 ? 2.6 : 1)
-        // With a glow the slot is the app's whole box; without it, the icon is, as the SwiftUI slot lays it out.
-        let edge = glows ? 1 : (slotSize - size) / 2 + 1
-        let vertical = look.position != "bottom"
-        let dotBounds = CGRect(x: 0, y: 0, width: vertical ? dotSize : long, height: vertical ? long : dotSize)
-        let dotPosition: CGPoint = switch look.position {
-        case "left": CGPoint(x: edge + dotSize / 2, y: slotSize / 2)
-        case "right": CGPoint(x: slotSize - edge - dotSize / 2, y: slotSize / 2)
-        default: CGPoint(x: slotSize / 2, y: edge + dotSize / 2)
-        }
-        let animateDot = old != nil && old?.windows != item.windows && dot.opacity > 0
-        let fromBounds = dot.presentation()?.bounds ?? dot.bounds
-        if dot.bounds != dotBounds || dot.position != dotPosition || dotColor != color {
-            dotColor = color
-            still {
-                dot.backgroundColor = color.cgColor
-                dot.cornerRadius = dotSize / 2
-                dot.bounds = dotBounds
-                dot.position = dotPosition
-            }
-        }
-        if animateDot { ease(dot, "bounds", to: NSValue(rect: dotBounds), from: NSValue(rect: fromBounds), duration: 0.15) }
-        setOpacity(dot, dragged ? 0 : Float(DockRules.dot(running: item.running, here: item.here, active: item.active)),
-                   duration: old == nil ? 0 : 0.15)
-        // Out of the dock while dragged: faint, since letting go removes it.
-        setOpacity(hop, dragged && state.dragOut ? 0.4 : 1, duration: old == nil ? 0 : 0.12)
-        // Dragged, or under a file: it grows.
-        let grow = dragged || fileOver
-        if grow != grown {
-            grown = grow
-            applyLift(look, duration: 0.15)
-        }
-    }
-
-    // MARK: Where it is
-
-    /// `rect` in the view; the layer goes there in the container, whose origin is the view's centre `center`.
-    func place(_ rect: CGRect, center: CGPoint, shift: CGFloat, look: AppStripView.Look, animated: Bool, dragged: Bool) {
-        base = rect
-        self.center = center
-        let vertical = look.position != "bottom"
-        let target = CGPoint(x: rect.midX - center.x + (vertical ? 0 : shift), y: rect.midY - center.y - (vertical ? shift : 0))
-        guard slot.position != target else { return }
-        let from = slot.presentation()?.position ?? slot.position
-        slot.position = target
-        if animated && !dragged {
-            ease(slot, "position", to: NSValue(point: target), from: NSValue(point: from), duration: ScreenDock.glassAnimation)
-        } else {
-            slot.removeAnimation(forKey: "position")
-        }
-    }
-
-    /// The view's centre the tile was last placed from.
-    private(set) var center: CGPoint = .zero
-
-    /// Its slot where it's drawn this moment, along a move too (view coordinates; magnification's own growth aside).
-    var drawnBase: CGRect {
-        let position = (slot.presentation() ?? slot).position
-        return CGRect(x: position.x + center.x - base.width / 2, y: position.y + center.y - base.height / 2, width: base.width, height: base.height)
-    }
-
-    /// New in the row: it grows in from 70 %.
-    func appear() {
-        let grow = CABasicAnimation(keyPath: "transform.scale")
-        grow.fromValue = 0.7
-        grow.toValue = 1
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0
-        fade.toValue = 1
-        let group = CAAnimationGroup()
-        group.animations = [grow, fade]
-        group.duration = 0.22
-        group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        hop.add(group, forKey: "appear")
-    }
-
-    /// Gone from the row: it shrinks to 70 % and fades, then goes.
-    func leave(animated: Bool) {
-        leaving = true
-        guard animated else { slot.removeFromSuperlayer(); return }
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [slot] in slot.removeFromSuperlayer() }
-        let shrink = CABasicAnimation(keyPath: "transform.scale")
-        shrink.toValue = 0.7
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.toValue = 0
-        let group = CAAnimationGroup()
-        group.animations = [shrink, fade]
-        group.duration = 0.22
-        group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        group.fillMode = .forwards
-        group.isRemovedOnCompletion = false
-        hop.add(group, forKey: "leave")
-        CATransaction.commit()
-    }
-
-    // MARK: Moving parts
-
-    /// Icons grow away from the screen's edge: the point they grow from, relative to the slot's centre.
-    private static func anchor(_ position: String, _ size: CGFloat) -> CGPoint {
-        switch position {
-        case "left": CGPoint(x: -size / 2, y: 0)
-        case "right": CGPoint(x: size / 2, y: 0)
-        default: CGPoint(x: 0, y: -size / 2)
-        }
-    }
-
-    private static func scale(_ s: CGFloat, about point: CGPoint) -> CGAffineTransform {
-        CGAffineTransform(translationX: -point.x, y: -point.y).scaledBy(x: 1, y: 1)
-            .concatenating(CGAffineTransform(scaleX: s, y: s))
-            .concatenating(CGAffineTransform(translationX: point.x, y: point.y))
-    }
-
-    func setLift(_ amount: CGFloat, look: AppStripView.Look) {
-        guard amount != liftAmount else { return }
-        liftAmount = amount
-        applyLift(look, duration: 0.14)
-    }
-
-    /// Hover lift (it grows from the edge and rises) and growing while dragged or under a file.
-    private func applyLift(_ look: AppStripView.Look, duration: Double) {
-        let anchor = Self.anchor(look.position, look.slot)
-        var t = CGAffineTransform(scaleX: grown ? 1.18 : 1, y: grown ? 1.18 : 1)
-        t = t.concatenating(Self.scale(1 + liftAmount, about: anchor))
-        t = t.concatenating(AppStripView.inward(look.position, look.icon * liftAmount * 1.2))
-        setTransform(lift, CATransform3DMakeAffineTransform(t), duration: duration)
-    }
-
-    func magnify(scale: CGFloat, shift: CGFloat, look: AppStripView.Look) {
-        guard magnification.scale != scale || magnification.shift != shift else { return }
-        magnification = (scale, shift)
-        let vertical = look.position != "bottom"
-        let t = Self.scale(scale, about: Self.anchor(look.position, look.slot))
-            .concatenating(CGAffineTransform(translationX: vertical ? 0 : shift, y: vertical ? -shift : 0))
-        slot.transform = CATransform3DMakeAffineTransform(t)
-    }
-
-    func press(_ on: Bool) {
-        let scale: CGFloat = on ? 0.92 : 1
-        let duration = on ? 0.06 : 0.14
-        setTransform(holder, CATransform3DMakeScale(scale, scale, 1), duration: duration)
-        setOpacity(shade, on ? 0.22 : 0, duration: duration)
-    }
-
-    /// The bounce: up half an icon, then a spring back.
-    func bounce(_ look: AppStripView.Look) {
-        let height = look.icon * 0.5
-        let key: String
-        let sign: CGFloat
-        switch look.position {
-        case "left": key = "transform.translation.x"; sign = 1
-        case "right": key = "transform.translation.x"; sign = -1
-        default: key = "transform.translation.y"; sign = 1
-        }
-        let up = CABasicAnimation(keyPath: key)
-        up.fromValue = 0
-        up.toValue = height * sign
-        up.duration = 0.22
-        up.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        let back = CASpringAnimation(keyPath: key)
-        back.fromValue = height * sign
-        back.toValue = 0
-        back.mass = 1
-        back.stiffness = 260
-        back.damping = 9
-        back.beginTime = 0.22
-        back.duration = back.settlingDuration
-        up.isAdditive = true
-        back.isAdditive = true
-        let group = CAAnimationGroup()
-        group.animations = [up, back]
-        group.duration = 0.22 + back.settlingDuration
-        hop.add(group, forKey: "bounce")
-    }
-
-    // MARK: Images
-
-    private static var images: [String: CGImage] = [:]
-
-    /// An image as pixels for a layer, `points` across.
-    static func image(_ image: NSImage, points: CGFloat, scale: CGFloat) -> CGImage? {
-        var rect = CGRect(origin: .zero, size: CGSize(width: points * scale, height: points * scale))
-        return image.cgImage(forProposedRect: &rect, context: nil, hints: [.interpolation: NSImageInterpolation.high.rawValue])
-    }
-
-    /// The badge as an image: its count in white on Petal's pink capsule with a white edge.
-    static func badgeImage(_ text: String, icon: CGFloat, scale: CGFloat) -> (image: CGImage, size: CGSize)? {
-        let height = icon * 0.42
-        let label = (Int(text) ?? 0) > 99 ? "99+" : text
-        let font = NSFont.systemFont(ofSize: height * 0.62, weight: .semibold)
-        let words = NSAttributedString(string: label, attributes: [.font: font, .foregroundColor: NSColor.white])
-        let width = max(height, ceil(words.size().width) + 8)
-        let size = CGSize(width: width, height: height)
-        let key = "badge:\(label):\(height):\(scale)"
-        if let cached = images[key] { return (cached, size) }
-        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int((width * scale).rounded(.up)),
-                                         pixelsHigh: Int((height * scale).rounded(.up)), bitsPerSample: 8, samplesPerPixel: 4,
-                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
-        else { return nil }
-        rep.size = size
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        let capsule = NSBezierPath(roundedRect: CGRect(origin: .zero, size: size), xRadius: height / 2, yRadius: height / 2)
-        NSColor(red: 1, green: 0.23, blue: 0.5, alpha: 1).setFill()
-        capsule.fill()
-        let edge = NSBezierPath(roundedRect: CGRect(origin: .zero, size: size).insetBy(dx: 0.75, dy: 0.75),
-                                xRadius: height / 2 - 0.75, yRadius: height / 2 - 0.75)
-        edge.lineWidth = 1.5
-        NSColor.white.withAlphaComponent(0.85).setStroke()
-        edge.stroke()
-        let textSize = words.size()
-        words.draw(at: CGPoint(x: (width - textSize.width) / 2, y: (height - textSize.height) / 2))
-        NSGraphicsContext.restoreGraphicsState()
-        guard let image = rep.cgImage else { return nil }
-        images[key] = image
-        return (image, size)
     }
 }
 
-/// A layer delegate that turns off implicit animations.
-final class NoActions: NSObject, CALayerDelegate {
-    static let shared = NoActions()
-    func action(for layer: CALayer, forKey event: String) -> CAAction? { NSNull() }
+private extension CGRect {
+    func extended(top: CGFloat = 0, left: CGFloat = 0, bottom: CGFloat = 0, right: CGFloat = 0) -> CGRect {
+        CGRect(x: minX - left, y: minY - bottom, width: width + left + right, height: height + top + bottom)
+    }
 }

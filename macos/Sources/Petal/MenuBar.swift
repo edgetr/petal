@@ -86,6 +86,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
             }
         }
         menu.addItem(.separator())
+        if app.chatProvider != nil { menu.addItem(ClosureMenuItem(title: "Petal AI") { [weak self] in self?.app.claude.toggle() }) }
         if config.bool("notes") {
             menu.addItem(ClosureMenuItem(title: "Petal Notes") { [weak self] in self?.app.notesWindow.show() })
         }

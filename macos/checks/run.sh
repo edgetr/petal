@@ -19,16 +19,19 @@ swiftc -parse-as-library -O -o "$out/settings" Sources/Petal/Settings.swift chec
 "$out/settings" Resources/mcp/tools.json Sources/Petal
 swiftc -parse-as-library -O -o "$out/look" Sources/Petal/LookSchedule.swift checks/LookScheduleCheck.swift
 "$out/look"
-# What apps signal to the dock: a badge going up bounces its app once (never every badge when Petal or macOS's Dock
-# starts, and a dot becoming a count is going up), and a player playing shows before one paused (SignalRules).
+# What's playing: a player playing shows before one paused (SignalRules).
 swiftc -parse-as-library -O -o "$out/signals" Sources/Petal/SignalRules.swift checks/SignalRulesCheck.swift
 "$out/signals"
-# Clicking an app in front again brings its next window forward, through every one of them and back, whatever order
-# the app lists them in as they come forward; which running apps the dock lists and their dots; what letting go of a
-# dragged app does (a wobble is a click, out of the dock removes it); what a drop adds or opens; and windows kept
-# clear of the dock, look after look, over 1500 generated runs (DockRules).
+# With windowCycling, clicking the app in front brings its next window forward, through every one of them and back,
+# whatever order the app lists them in as they come forward; which running and lately used apps the dock lists, in which
+# order; where a dragged app, folder or file can go and how that's saved; and windows kept clear of the dock, look after
+# look, over 1500 generated runs (DockRules).
 swiftc -parse-as-library -O -o "$out/dockrules" Sources/Petal/DockRules.swift checks/DockRulesCheck.swift
 "$out/dockrules"
+# The dock laid out as macOS's Dock (DockMetrics, DockLayout: sizes, places, shrinking to fit), and macOS's own Dock,
+# hidden behind it, given the same apps, folders, order and size (DockMirror).
+swiftc -parse-as-library -O -o "$out/dockmirror" Sources/Petal/DockMirror.swift Sources/Petal/DockMetrics.swift checks/DockMirrorCheck.swift
+"$out/dockmirror"
 # macOS's Dock: settings saved after Petal had already hidden it are never put back as the person's own, and a Dock
 # left hidden by Petal with nothing saved is shown again by choosing macOS's Dock, restore-dock and doctor --fix
 # (SystemDockRules).

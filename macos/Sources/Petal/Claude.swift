@@ -1028,17 +1028,15 @@ final class InputPanel: NSPanel {
         layer.add(group, forKey: "popIn")
     }
 
-    /// How far the dock reaches up from the screen's bottom: Petal's (gap, its 2-point margin, the glass's 4-point
-    /// padding around a slot), or macOS's when that one is showing. 0 for a side dock.
+    /// How far the dock reaches up from the screen's bottom: Petal's, or macOS's when that one is showing. 0 for a side
+    /// dock.
     static func dockReach(on screen: NSScreen) -> CGFloat {
         let config = PetalApp.shared.config
         if config.whichDock == "macos" { return max(0, screen.visibleFrame.minY - screen.frame.minY) }
         guard config.position != "left", config.position != "right" else { return 0 }
         if let reach = PetalApp.shared.docks.reach(on: screen) { return reach }
-        let gap = config.number("dockMargin") >= 0 ? config.number("dockMargin") : 4
-        let icon = max(16, config.number("iconSize"))
-        let inset = config.number("iconPadding") >= 0 ? config.number("iconPadding") : 5
-        return gap + 2 + 4 + icon + inset * 2 + 4
+        return (config.number("dockMargin") >= 0 ? config.number("dockMargin") : DockMetrics.gap)
+            + DockMetrics(tile: config.number("iconSize"), padding: config.number("iconPadding")).thickness
     }
 
     /// Grows upward as the conversation does, keeping its bottom edge: always over the dock, in its one place (the
@@ -1102,7 +1100,7 @@ final class ClaudePanel {
         let app = PetalApp.shared
         guard let dock = app.docks.focusedDock else { return }
         let count = incomingQuotes.count
-        app.tooltips.show(count == 1 ? "Added to Petal AI" : "\(count) passages for Petal AI", over: "claude", in: dock)
+        app.tooltips.show(count == 1 ? "Added to Petal AI" : "\(count) passages for Petal AI", over: "claude", in: dock, always: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { app.tooltips.show(nil, over: "claude", in: dock) }
     }
     private(set) var isOpen = false

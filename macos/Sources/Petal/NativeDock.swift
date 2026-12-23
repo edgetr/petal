@@ -1,0 +1,283 @@
+import AppKit
+import ApplicationServices
+
+/// macOS's own Dock, which keeps running hidden behind Petal's with the same things in the same places
+/// (SystemDock.swift, DockMirror.swift, DockMetrics.swift). Petal has it do what only it can: an app's real menu (the
+/// app's own commands, Options, its windows, Force Quit), a folder's real fan, grid or list, and every window of an app
+/// (App Exposé). It answers through Accessibility: without that permission none of this is asked, and Petal's own menu
+/// and stack open instead.
+///
+/// **How a menu opens where Petal's icon is:** a hidden Dock sits below the screen, and its menu would open down there.
+/// Given the keyboard (its list's `AXFocused`), it comes out at once (its hiding takes no time: SystemDock sets that),
+/// under Petal's panel, which sits exactly over it; its icon is asked to show its menu; and it's sent back while the
+/// menu, already open, stays. That takes 35 to 70 ms.
+///
+/// Everything here waits on another process, so it all runs on `queue`, never on the main thread.
+final class NativeDock: @unchecked Sendable {
+    static let shared = NativeDock()
+
+    let queue = DispatchQueue(label: "petal.nativedock", qos: .userInteractive)
+
+    enum Kind: String {
+        case app = "AXApplicationDockItem", folder = "AXFolderDockItem", file = "AXDocumentDockItem", handoff = "AXHandoffDockItem"
+        case window = "AXMinimizedWindowDockItem", divider = "AXSeparatorDockItem", space = "AXSpacerDockItem", trash = "AXTrashDockItem"
+        case other
+    }
+
+    /// One thing in macOS's Dock, as it says itself.
+    struct Item: @unchecked Sendable {
+        let element: AXUIElement
+        let kind: Kind
+        let title: String
+        let path: String?
+        let running: Bool
+        /// Its slot, top-left origin. Across the edge it's where the Dock is now (off the screen while hidden).
+        let frame: CGRect
+        /// How far an app is with being installed or updated, 0 to 1.
+        let progress: Double?
+        /// Screen Time won't let the app open now.
+        let limited: Bool
+    }
+
+    /// Which of Petal's icons is meant.
+    enum Key: Equatable, Sendable {
+        case app(path: String), folder(path: String), file(path: String), window(title: String), handoff, trash
+    }
+
+    // MARK: The Dock's elements
+
+    private var pid: pid_t = 0
+    private var list: AXUIElement?
+
+    static func value<T>(_ element: AXUIElement, _ name: String) -> T? {
+        var result: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, name as CFString, &result) == .success else { return nil }
+        return result as? T
+    }
+
+    /// The Dock's list of icons, found again after it restarts. On `queue`.
+    private func dockList() -> AXUIElement? {
+        guard AXIsProcessTrusted(), let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return nil }
+        if dock.processIdentifier == pid, let list, (Self.value(list, kAXRoleAttribute) as String?) != nil { return list }
+        let app = AXUIElementCreateApplication(dock.processIdentifier)
+        AXUIElementSetMessagingTimeout(app, 0.5)
+        guard let children: [AXUIElement] = Self.value(app, kAXChildrenAttribute),
+              let found = children.first(where: { (Self.value($0, kAXRoleAttribute) as String?) == kAXListRole as String }) else { return nil }
+        pid = dock.processIdentifier
+        list = found
+        return found
+    }
+
+    private static let wanted = [kAXSubroleAttribute, kAXTitleAttribute, kAXURLAttribute, "AXIsApplicationRunning", kAXPositionAttribute,
+                                 kAXSizeAttribute, "AXProgressValue", "AXScreenTimeStatus"] as CFArray
+
+    /// Everything in the Dock, in its order; nil when it can't be read. One question to the Dock for each icon. On `queue`.
+    func items() -> [Item]? {
+        guard let list = dockList(), let children: [AXUIElement] = Self.value(list, kAXChildrenAttribute) else { return nil }
+        return children.compactMap { element in
+            var values: CFArray?
+            guard AXUIElementCopyMultipleAttributeValues(element, Self.wanted, [], &values) == .success,
+                  let found = values as? [Any], found.count == 8 else { return nil }
+            var origin = CGPoint.zero, size = CGSize.zero
+            func ax(_ index: Int) -> AXValue? {
+                let value = found[index] as CFTypeRef
+                return CFGetTypeID(value) == AXValueGetTypeID() ? (value as! AXValue) : nil
+            }
+            if let value = ax(4) { AXValueGetValue(value, .cgPoint, &origin) }
+            if let value = ax(5) { AXValueGetValue(value, .cgSize, &size) }
+            let path = (found[2] as? URL).map { $0.path(percentEncoded: false) }.map { $0.count > 1 && $0.hasSuffix("/") ? String($0.dropLast()) : $0 }
+            // (An attribute an item doesn't have comes back as an error value, never as a number.)
+            return Item(element: element, kind: (found[0] as? String).flatMap(Kind.init(rawValue:)) ?? .other, title: found[1] as? String ?? "",
+                        path: path, running: found[3] as? Bool ?? false, frame: CGRect(origin: origin, size: size),
+                        progress: (found[6] as? NSNumber)?.doubleValue, limited: ((found[7] as? NSNumber)?.intValue ?? 0) != 0)
+        }
+    }
+
+    /// Where an app is, as the Dock says it and as Launch Services does. (Safari's is on a disk of its own, shown in
+    /// /Applications: its name is what's the same.)
+    private static func same(_ path: String?, _ other: String) -> Bool {
+        guard let path else { return false }
+        return path == other || (path.hasPrefix("/System/") || other.hasPrefix("/System/")) && (path as NSString).lastPathComponent == (other as NSString).lastPathComponent
+    }
+
+    private func find(_ key: Key, near frame: CGRect?, vertical: Bool) -> Item? {
+        guard let items = items() else { return nil }
+        let matches = items.filter { item in
+            switch key {
+            case .app(let path): (item.kind == .app || item.kind == .file) && Self.same(item.path, path)
+            case .folder(let path): item.kind == .folder && item.path == path
+            case .file(let path): item.kind == .file && item.path == path
+            case .window(let title): item.kind == .window && item.title == title
+            case .handoff: item.kind == .handoff
+            case .trash: item.kind == .trash
+            }
+        }
+        guard let frame else { return matches.first }
+        // The one Petal's icon is over. Further than a few points off (the dock on another screen, a run's browser of its
+        // own in macOS's Dock only), its menu would point at the wrong icon: Petal's own opens instead.
+        return matches.first { item in
+            vertical ? abs(item.frame.midY - frame.midY) <= 8 : abs(item.frame.midX - frame.midX) <= 8
+        }
+    }
+
+    // MARK: Bringing it out
+
+    /// Petal has the Dock out itself: not Mission Control, nor the person's ⌃F3 (MissionControlWatch).
+    var working: Bool { lock.withLock { until > ProcessInfo.processInfo.systemUptime } }
+    private let lock = NSLock()
+    private var until: Double = 0
+    func work(for seconds: Double) { lock.withLock { until = max(until, ProcessInfo.processInfo.systemUptime + seconds) } }
+    private func doneWorking(after seconds: Double = 0.3) { lock.withLock { until = ProcessInfo.processInfo.systemUptime + seconds } }
+
+    private func focus(_ on: Bool) {
+        guard let list else { return }
+        AXUIElementSetAttributeValue(list, kAXFocusedAttribute as CFString, on ? kCFBooleanTrue : kCFBooleanFalse)
+    }
+
+    private func wait(_ seconds: Double, _ done: () -> Bool) -> Bool {
+        let end = ProcessInfo.processInfo.systemUptime + seconds
+        while ProcessInfo.processInfo.systemUptime < end {
+            if done() { return true }
+            usleep(2_000)
+        }
+        return done()
+    }
+
+    // MARK: Menus
+
+    private static func menu(of element: AXUIElement) -> AXUIElement? {
+        (value(element, kAXChildrenAttribute) as [AXUIElement]?)?.first { (value($0, kAXRoleAttribute) as String?) == kAXMenuRole as String }
+    }
+
+    /// Opens the real menu of the icon at `frame` (top-left origin). `opened` says on the main thread whether it did;
+    /// `closed` comes once it's gone (only after it opened).
+    func openMenu(_ key: Key, at frame: CGRect, vertical: Bool, opened: @escaping @MainActor (Bool) -> Void, closed: @escaping @MainActor () -> Void) {
+        let say = { (ok: Bool) in DispatchQueue.main.async { MainActor.assumeIsolated { opened(ok) } } }
+        guard AXIsProcessTrusted() else { return say(false) }
+        work(for: 2)
+        queue.async { [self] in
+            guard let item = find(key, near: frame, vertical: vertical) else { doneWorking(after: 0); return say(false) }
+            focus(true)
+            let asked = AXUIElementPerformAction(item.element, kAXShowMenuAction as CFString)
+            var menu: AXUIElement?
+            let there = (asked == .success || asked == .cannotComplete) && wait(0.4) { menu = Self.menu(of: item.element); return menu != nil }
+            focus(false)
+            guard there, menu != nil else { doneWorking(); return say(false) }
+            say(true)
+            doneWorking()
+            // The menu runs in the Dock: it's gone when the Dock no longer has it.
+            func watch() {
+                queue.asyncAfter(deadline: .now() + 0.1) {
+                    if Self.menu(of: item.element) != nil { watch() } else { DispatchQueue.main.async { MainActor.assumeIsolated { closed() } } }
+                }
+            }
+            watch()
+        }
+    }
+
+    /// The button came up over the open menu, having gone down on the icon: what's under the pointer is chosen, as when
+    /// the menu had the press from the start. `point` top-left origin.
+    func release(at point: CGPoint) {
+        queue.async { [self] in
+            guard pid != 0 else { return }
+            var found: AXUIElement?
+            guard AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(pid), Float(point.x), Float(point.y), &found) == .success,
+                  let found, (Self.value(found, kAXRoleAttribute) as String?) == kAXMenuItemRole as String else { return }
+            AXUIElementPerformAction(found, kAXPressAction as CFString)
+        }
+    }
+
+    // MARK: Folders
+
+    /// Opens a folder's real fan, grid or list over Petal's icon at `frame`. The Dock stays out while it's open, so
+    /// `opened(true)` is when Petal's dock steps aside for it and `closed` when it comes back.
+    func openFolder(_ path: String, at frame: CGRect, vertical: Bool, opened: @escaping @MainActor (Bool) -> Void, closed: @escaping @MainActor () -> Void) {
+        let say = { (ok: Bool) in DispatchQueue.main.async { MainActor.assumeIsolated { opened(ok) } } }
+        guard AXIsProcessTrusted() else { return say(false) }
+        work(for: 3)
+        queue.async { [self] in
+            guard let item = find(.folder(path: path), near: frame, vertical: vertical) else { doneWorking(after: 0); return say(false) }
+            func open() -> Bool { (Self.value(item.element, "AXShownStack") as CFTypeRef?) != nil }
+            focus(true)
+            AXUIElementPerformAction(item.element, kAXPressAction as CFString)
+            guard wait(0.6, open) else {
+                focus(false)
+                doneWorking()
+                return say(false)
+            }
+            say(true)
+            func watch() {
+                work(for: 1)
+                queue.asyncAfter(deadline: .now() + 0.08) { [self] in
+                    if open() { return watch() }
+                    focus(false)
+                    doneWorking()
+                    DispatchQueue.main.async { MainActor.assumeIsolated { closed() } }
+                }
+            }
+            watch()
+        }
+    }
+
+    // MARK: The rest
+
+    /// Every window of an app (App Exposé), as a force click on its icon. `failed`: the Dock wouldn't.
+    func showWindows(of path: String, failed: @escaping @MainActor () -> Void = {}) {
+        queue.async { [self] in
+            guard let item = find(.app(path: path), near: nil, vertical: false),
+                  AXUIElementPerformAction(item.element, "AXShowExpose" as CFString) == .success else {
+                DispatchQueue.main.async { MainActor.assumeIsolated { failed() } }
+                return
+            }
+        }
+    }
+
+    /// Carries on from the other device: only macOS's Dock knows how.
+    func pressHandoff() {
+        queue.async { [self] in if let item = find(.handoff, near: nil, vertical: false) { AXUIElementPerformAction(item.element, kAXPressAction as CFString) } }
+    }
+
+    // MARK: Room for the dock
+
+    /// Tells macOS where Petal's dock is, the way its own Dock does, so apps opened from now on end their windows above
+    /// it. (An app already open keeps what the Dock told it when it last started: `DockController.keepWindowsClear`
+    /// sees to those.) `rect` top-left origin; nil gives the room back.
+    func reserve(_ rect: CGRect?, position: String) {
+        guard let set = Symbols.setDockRect, let get = Symbols.dockRect, let id = Symbols.connection?() else { return }
+        let side: Int32 = position == "left" ? 3 : position == "right" ? 4 : 2
+        queue.async {
+            var now = CGRect.zero, reason: Int32 = 0
+            _ = get(id, &now, &reason)
+            if let rect {
+                guard !now.equalTo(rect, within: 1) else { return }
+                _ = set(id, rect, 5, side)
+            } else if now.width > 0, now.height > 0 {
+                _ = set(id, CGRect(x: now.minX, y: now.minY, width: position == "bottom" ? now.width : 0, height: position == "bottom" ? 0 : now.height), 5, side)
+            }
+        }
+    }
+
+    // MARK: Its settings, changed without a restart
+
+    /// The hidden Dock follows what doesn't need it to start again: its size, its edge, magnification.
+    func follow(tile: CGFloat, position: String) {
+        queue.async {
+            Symbols.setTileSize?(Float((min(128, max(16, tile)) - 16) / 112))
+            Symbols.setSide?(position == "left" ? 3 : position == "right" ? 4 : 2, 2)
+        }
+    }
+
+    /// The Dock's own functions, looked up by name: gone from a later macOS, each does nothing.
+    enum Symbols {
+        private static let everywhere = UnsafeMutableRawPointer(bitPattern: -2)
+        private static func find<T>(_ name: String, as type: T.Type) -> T? { dlsym(everywhere, name).map { unsafeBitCast($0, to: type) } }
+
+        static let connection = find("SLSMainConnectionID", as: (@convention(c) () -> Int32).self)
+        static let setDockRect = find("SLSSetDockRectWithOrientation", as: (@convention(c) (Int32, CGRect, Int32, Int32) -> Int32).self)
+        static let dockRect = find("SLSGetDockRectWithReason",
+                                                       as: (@convention(c) (Int32, UnsafeMutablePointer<CGRect>, UnsafeMutablePointer<Int32>) -> Int32).self)
+        static let setTileSize = find("CoreDockSetTileSize", as: (@convention(c) (Float) -> Void).self)
+        static let setSide = find("CoreDockSetOrientationAndPinning", as: (@convention(c) (Int32, Int32) -> Void).self)
+        static let setAutoHide = find("CoreDockSetAutoHideEnabled", as: (@convention(c) (Bool) -> Void).self)
+    }
+}

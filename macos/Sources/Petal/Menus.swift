@@ -7,63 +7,90 @@ enum Menus {
     static var app: PetalApp { PetalApp.shared }
     static var config: Config { app.config }
 
-    /// The dock's own menu stays tiny: where it sits and auto-hide; anything else is asking Claude.
+    /// The dock's own menu, on its glass, the line between its parts and Petal's own buttons: macOS's Dock's, in its
+    /// words, and the few things that are Petal's.
     static func settings(for dock: ScreenDock?) {
         let menu = NSMenu()
-        menu.addItem(header("Position"))
-        for (title, value) in [("Left", "left"), ("Bottom", "bottom"), ("Right", "right")] {
-            let item = ClosureMenuItem(title: title) { config.setDock("position", value) }
-            item.state = config.position == value ? .on : .off
-            menu.addItem(item)
-        }
+        menu.addItem(ClosureMenuItem(title: DockWords.hiding(config.autoHide)) { config.setDock("autoHide", !config.autoHide) })
+        let magnifies = config.bool("magnification")
+        menu.addItem(ClosureMenuItem(title: DockWords.magnification(magnifies)) { config.set("magnification", !magnifies) })
+        menu.addItem(choices(DockWords.position, DockWords.positions, now: config.position) { config.setDock("position", $0) })
+        menu.addItem(choices(DockWords.minimizeUsing, DockWords.effects, now: config.string("minimizeEffect")) { config.set("minimizeEffect", $0) })
         menu.addItem(.separator())
-        menu.addItem(toggle("Auto-hide", config.autoHide) { config.setDock("autoHide", !config.autoHide) })
-        menu.addItem(.separator())
-        if app.chatProvider != nil {
-            menu.addItem(ClosureMenuItem(title: "Ask Petal AI…") { app.claude.open(asking: nil) })
-            menu.addItem(.separator())
-        }
         // A dock with no apps of its own yet: macOS's Dock, one click away.
-        if config.apps.isEmpty { menu.addItem(ClosureMenuItem(title: "Import macOS’s Dock") { config.importSystemDock() }) }
-        menu.addItem(ClosureMenuItem(title: "Petal Settings…") { app.settings.show() })
-        menu.addItem(ClosureMenuItem(title: "Use macOS’s Dock") { app.useDock("macos") })
-        menu.addItem(ClosureMenuItem(title: "Quit Petal") { PetalApp.quit() })
+        if config.apps.isEmpty { menu.addItem(ClosureMenuItem(title: DockWords.own("Import macOS’s Dock")) { config.importSystemDock() }) }
+        menu.addItem(ClosureMenuItem(title: DockWords.own("Add to Dock…")) { app.search.open(in: dock) })
+        menu.addItem(ClosureMenuItem(title: DockWords.settings) { app.settings.show(.dock) })
+        if app.chatProvider != nil { menu.addItem(ClosureMenuItem(title: DockWords.own("Ask Petal AI…")) { app.claude.open(asking: nil) }) }
+        menu.addItem(.separator())
+        menu.addItem(ClosureMenuItem(title: DockWords.own("Use macOS’s Dock")) { app.useDock("macos") })
+        menu.addItem(ClosureMenuItem(title: DockWords.own("Quit Petal")) { PetalApp.quit() })
         pop(menu)
     }
 
-    /// An app's menu. Its windows (listed as the pointer reached the icon, or else now, off the main thread) and its
-    /// recent files' icons are gathered first, for 150 ms at most: past that, the menu opens without what isn't in.
-    static func app(_ item: DockItem) {
-        if Sites.isWeb(item.id) { return site(item) }
-        let known = app.previews.knownWindows(item.id)
-        let wantWindows = config.bool("quickActions") && item.running && known == nil
-        // What ⌘N is in it, for "New Window"'s name: looked up now if hovering hadn't.
-        let pid = item.running && Apps.newItem(item.id) == nil ? NSRunningApplication.persons(withBundleIdentifier: item.id).first?.processIdentifier : nil
-        let recent = config.bool("recentFiles") ? Apps.recent(item.id) : []
-        // Not looked for yet (no hover first): looked for now, within the same wait.
-        let wantRecent = config.bool("recentFiles") && !Apps.knowsRecent(item.id)
-        let appURL = wantRecent ? Apps.url(item.id) : nil
-        guard wantWindows || wantRecent || pid != nil || !recent.isEmpty else { return appMenu(item, windows: known ?? [], icons: [:]) }
-        let once = Once()
-        let open = { (windows: [AppWindow], icons: [URL: NSImage]) in
-            guard once.first() else { return }
-            appMenu(item, windows: windows, icons: icons)
+    // MARK: An icon's menu
+
+    /// The menu of something in the dock: macOS's own Dock's, opened over Petal's icon (NativeDock), with everything it
+    /// has: the app's own commands, its windows, Options, Force Quit. Where that can't be (no Accessibility, another
+    /// screen's dock, a website, a notebook of Petal Notes), Petal's, laid out the same. `held`: opened by a long press,
+    /// with the button still down.
+    static func show(_ slot: DockSlot, in dock: ScreenDock, held: Bool = false) {
+        if slot.kind == .divider { return settings(for: dock) }
+        app.tooltips.hide()
+        app.popups.closeAll()
+        app.previews.hold(true)
+        dock.menuOver = slot.id
+        let done = {
+            app.previews.hold(false)
+            if dock.menuOver == slot.id { dock.menuOver = nil }
         }
-        let id = item.id
-        openers.async {
-            let newItem = pid.flatMap { Apps.newItemTitle(pid: $0) }
-            let found = wantRecent ? Apps.recentFiles(appURL: appURL, limit: 6) : recent
-            let windows = wantWindows ? Previews.windows(of: id) : (known ?? [])
-            let icons = Dictionary(found.map { ($0, NSWorkspace.shared.icon(forFile: $0.path)) }, uniquingKeysWith: { a, _ in a })
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    if wantRecent { Apps.found(found, recentFor: id) }
-                    if pid != nil { Apps.found(newItem, newItemFor: id) }
-                    open(windows, icons)
-                }
+        guard SystemDock.isReplaced, Windows.trusted, !app.docks.usingNative, let key = native(slot), let panel = dock.panel, panel === app.docks.mainPanel,
+              let frame = panel.flippedFrame(of: slot.id) else { return own(slot, in: dock, done) }
+        app.docks.usingNative = true
+        NativeDock.shared.openMenu(key, at: frame, vertical: dock.vertical, opened: { ok in
+            guard !ok else { return }
+            app.docks.usingNative = false
+            own(slot, in: dock, done)
+        }, closed: {
+            app.docks.usingNative = false
+            done()
+        })
+    }
+
+    /// The same thing in macOS's Dock.
+    private static func native(_ slot: DockSlot) -> NativeDock.Key? {
+        switch slot.kind {
+        case .app(let item): item.missing || Sites.isWeb(item.id) ? nil : Apps.url(item.id).map { .app(path: $0.path) }
+        case .folder(let path): app.paper.notebook(forStack: path) == nil ? .folder(path: Stacks.url(path).path) : nil
+        case .file(let path): .file(path: Stacks.url(path).path)
+        case .window(let window): .window(title: window.title)
+        case .handoff: .handoff
+        case .trash: .trash
+        case .divider: nil
+        }
+    }
+
+    private static func own(_ slot: DockSlot, in dock: ScreenDock, _ done: @escaping () -> Void) {
+        switch slot.kind {
+        case .app(let item) where item.missing || Sites.isWeb(item.id): pop(site(item), by: slot.id, in: dock, done)
+        case .app(let item):
+            // Its windows (listed as the pointer reached the icon, or else now, off the main thread), for 150 ms at most:
+            // past that, the menu opens without them.
+            let known = app.previews.knownWindows(item.id)
+            guard item.running, known == nil else { return pop(appMenu(item, windows: known ?? []), by: slot.id, in: dock, done) }
+            let once = Once(), id = item.id
+            let open = { (windows: [AppWindow]) in if once.first() { pop(appMenu(item, windows: windows), by: slot.id, in: dock, done) } }
+            openers.async {
+                let windows = Previews.windows(of: id)
+                DispatchQueue.main.async { MainActor.assumeIsolated { open(windows) } }
             }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { open([]) }
+        case .folder(let path): pop(folder(path), by: slot.id, in: dock, done)
+        case .file(let path): pop(kept(path), by: slot.id, in: dock, done)
+        case .window(let window): pop(minimized(window), by: slot.id, in: dock, done)
+        case .trash: pop(trash(), by: slot.id, in: dock, done)
+        case .handoff, .divider: done()
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { open(known ?? [], [:]) }
     }
 
     /// The first of several ways something can finish is the one that counts (on the main thread).
@@ -72,88 +99,122 @@ enum Menus {
         func first() -> Bool { defer { done = true }; return !done }
     }
 
-    private static func appMenu(_ item: DockItem, windows: [AppWindow], icons: [URL: NSImage]) {
-        let menu = NSMenu()
-        let name = Apps.name(item.id)
-        var listed = false
-        if config.bool("quickActions"), item.running {
-            if !windows.isEmpty {
-                menu.addItem(header("Windows"))
-                for window in windows.prefix(10) {
-                    let row = ClosureMenuItem(title: (window.title.isEmpty ? name : window.title) + (window.minimized ? " (minimized)" : "")) {
-                        Windows.focus(window, onScreen: app.docks.isOnScreen(window))
-                    }
-                    menu.addItem(row)
-                }
-                listed = true
-            }
+    private static func appMenu(_ item: DockItem, windows: [AppWindow]) -> NSMenu {
+        let menu = NSMenu(), id = item.id, name = Apps.name(id), finder = id == DockUpgrade.finder
+        for window in windows.prefix(20) {
+            let row = ClosureMenuItem(title: window.title.isEmpty ? name : window.title) { Windows.focus(window, onScreen: app.docks.isOnScreen(window)) }
+            if window.minimized { row.state = .mixed }
+            menu.addItem(row)
         }
-        if config.bool("recentFiles") {
-            let recent = Apps.recent(item.id)
-            if !recent.isEmpty {
-                menu.addItem(header("Recent"))
-                for url in recent {
-                    let row = ClosureMenuItem(title: url.lastPathComponent) { app.docks.launch(item.id, files: [url]) }
-                    row.image = icons[url].map(icon) ?? NSImage(systemSymbolName: "doc", accessibilityDescription: nil)
-                    menu.addItem(row)
-                }
-                listed = true
-            }
-        }
-        if listed { menu.addItem(header(name)) }
-        let finder = item.id == DockController.finder
-        if !item.running { menu.addItem(ClosureMenuItem(title: "Open") { app.docks.launch(item.id) }) }
-        // Named by what ⌘N does in it ("New Message" in Mail), and left out when it has nothing on ⌘N or Petal
-        // can't tell.
-        if item.running, let new = Apps.newItem(item.id), !new.isEmpty {
-            menu.addItem(ClosureMenuItem(title: new) { app.docks.newWindow(item.id) })
-        }
-        // Finder is its own button (finderInDock), not one of the dock's apps.
-        if item.id != DockController.finder || !config.bool("finderInDock") {
-            let kept = config.apps.contains(item.id)
-            menu.addItem(ClosureMenuItem(title: kept ? "Remove from Dock" : "Keep in Dock") {
-                if kept { config.removeApp(item.id) } else { config.addApp(item.id) }
-            })
-        }
-        menu.addItem(.separator())
-        // Finder itself: not shown in Finder, and never quit from here (its Desktop goes with it).
+        if !windows.isEmpty { menu.addItem(.separator()) }
+        // Named by what ⌘N does in it ("New Message" in Mail); left out when it has nothing on ⌘N or Petal can't tell.
+        if item.running, let new = Apps.newItem(id), !new.isEmpty { menu.addItem(ClosureMenuItem(title: new) { app.docks.newWindow(id) }) }
         if !finder {
-            menu.addItem(ClosureMenuItem(title: "Show in Finder") {
-                if let url = Apps.url(item.id) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-            })
+            let options = NSMenu()
+            let kept = config.apps.contains(id)
+            options.addItem(item.running
+                ? toggle(DockWords.keep, kept) { if kept { config.removeApp(id) } else { config.addApp(id) } }
+                : ClosureMenuItem(title: kept ? DockWords.removeFromDock : DockWords.keep) { if kept { config.removeApp(id) } else { config.addApp(id) } })
+            options.addItem(ClosureMenuItem(title: DockWords.showInFinder) { if let url = Apps.url(id) { NSWorkspace.shared.activateFileViewerSelecting([url]) } })
+            menu.addItem(submenu(DockWords.options, options))
+            menu.addItem(.separator())
         }
-        if item.running {
-            if item.windows > 0 { menu.addItem(ClosureMenuItem(title: "Minimize All") { app.docks.minimizeAll(item.id) }) }
-            menu.addItem(ClosureMenuItem(title: "Hide") { app.docks.hide(item.id) })
-            if !finder {
-                // Option held as the menu opens: Force Quit, for an app that doesn't answer.
-                if NSEvent.modifierFlags.contains(.option) {
-                    menu.addItem(ClosureMenuItem(title: "Force Quit") { app.docks.forceQuit(item.id) })
-                } else {
-                    menu.addItem(ClosureMenuItem(title: "Quit") { app.docks.quit(item.id) })
-                }
+        guard item.running else {
+            menu.addItem(ClosureMenuItem(title: DockWords.open) { app.docks.launch(id) })
+            return menu
+        }
+        if Windows.trusted, let path = Apps.url(id)?.path { menu.addItem(ClosureMenuItem(title: DockWords.showAllWindows) { NativeDock.shared.showWindows(of: path) }) }
+        // Option, held any time the menu is open, makes these the other two.
+        let hidden = NSRunningApplication.persons(withBundleIdentifier: id).first?.isHidden ?? false
+        menu.addItem(ClosureMenuItem(title: hidden ? DockWords.show : DockWords.hide) { if hidden { app.docks.activate(item) } else { app.docks.hide(id) } })
+        menu.addItem(alternate(DockWords.hideOthers) { app.docks.hideOthers(item) })
+        if !finder {
+            menu.addItem(ClosureMenuItem(title: DockWords.quit) { app.docks.quit(id) })
+            menu.addItem(alternate(DockWords.forceQuit) { app.docks.forceQuit(id) })
+        }
+        return menu
+    }
+
+    /// A website shortcut, or an app that isn't on this Mac any more: open it, or take it out of the dock.
+    private static func site(_ item: DockItem) -> NSMenu {
+        let menu = NSMenu()
+        if !item.missing { menu.addItem(ClosureMenuItem(title: DockWords.open) { Sites.open(item.id) }) }
+        menu.addItem(ClosureMenuItem(title: DockWords.removeFromDock) { config.removeApp(item.id) })
+        return menu
+    }
+
+    /// An app that isn't on this Mac any more, clicked.
+    static func missing(_ item: DockItem) {
+        let alert = NSAlert()
+        alert.messageText = DockWords.own("“%@” isn’t on this Mac", Apps.name(item.id))
+        alert.addButton(withTitle: DockWords.removeFromDock)
+        alert.addButton(withTitle: DockWords.own("Cancel"))
+        NSApp.activate()
+        if alert.runModal() == .alertFirstButtonReturn { config.removeApp(item.id) }
+    }
+
+    private static func minimized(_ window: AppWindow) -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(ClosureMenuItem(title: DockWords.open) { Windows.focus(window) })
+        menu.addItem(ClosureMenuItem(title: DockWords.own("Close Window")) { Windows.close(window) })
+        return menu
+    }
+
+    private static func folder(_ path: String) -> NSMenu {
+        let menu = NSMenu()
+        if app.paper.notebook(forStack: path) == nil {
+            let view = config.folderViews[path] ?? DockMirror.FolderView()
+            func change(_ body: (inout DockMirror.FolderView) -> Void) {
+                var new = view
+                body(&new)
+                config.setFolderViews([path: new])
+                LiveIcons.shared.look(path)
             }
+            menu.addItem(choices(DockWords.sortBy, DockWords.sorts, now: view.sort) { value in change { $0.sort = value } })
+            menu.addItem(choices(DockWords.displayAs, DockWords.displays, now: view.display) { value in change { $0.display = value } })
+            menu.addItem(choices(DockWords.showAs, DockWords.views, now: view.view) { value in change { $0.view = value } })
+            menu.addItem(.separator())
         }
-        pop(menu)
+        menu.addItem(options(path))
+        menu.addItem(.separator())
+        menu.addItem(ClosureMenuItem(title: DockWords.open(Stacks.name(path))) { NSWorkspace.shared.open(Stacks.url(path)) })
+        return menu
     }
 
-    /// A website shortcut: open it, or take it out of the dock.
-    static func site(_ item: DockItem) {
+    /// A file kept in the dock.
+    private static func kept(_ path: String) -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(header(Apps.name(item.id)))
-        menu.addItem(ClosureMenuItem(title: "Open in Browser") { Sites.open(item.id) })
-        menu.addItem(ClosureMenuItem(title: "Remove from Dock") { config.removeApp(item.id) })
-        pop(menu)
+        menu.addItem(options(path))
+        menu.addItem(ClosureMenuItem(title: DockWords.open) { NSWorkspace.shared.open(Stacks.url(path)) })
+        return menu
     }
 
-    /// A minimized window: bring it back, or close it.
-    static func minimized(_ window: AppWindow, app id: String) {
+    private static func options(_ path: String) -> NSMenuItem {
         let menu = NSMenu()
-        menu.addItem(header(window.title.isEmpty ? Apps.name(id) : window.title))
-        menu.addItem(ClosureMenuItem(title: "Show Window") { Windows.focus(window) })
-        menu.addItem(ClosureMenuItem(title: "Close Window") { Windows.close(window) })
-        pop(menu)
+        menu.addItem(ClosureMenuItem(title: DockWords.removeFromDock) { Removal.take(DockSlot.folder(path)) })
+        menu.addItem(ClosureMenuItem(title: DockWords.showInFinder) { NSWorkspace.shared.activateFileViewerSelecting([Stacks.url(path)]) })
+        return submenu(DockWords.options, menu)
     }
+
+    private static func trash() -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(ClosureMenuItem(title: DockWords.open) { Stacks.openTrash() })
+        let empty = ClosureMenuItem(title: DockWords.emptyTrash) {
+            let alert = NSAlert()
+            alert.messageText = DockWords.own("Empty the Trash?")
+            alert.informativeText = DockWords.own("Everything in it is deleted for good.")
+            alert.addButton(withTitle: DockWords.emptyTrash).hasDestructiveAction = true
+            alert.addButton(withTitle: DockWords.own("Cancel"))
+            NSApp.activate()
+            if alert.runModal() == .alertFirstButtonReturn { Stacks.emptyTrash() }
+        }
+        empty.isEnabled = !app.signals.trashEmpty
+        menu.autoenablesItems = false
+        menu.addItem(empty)
+        return menu
+    }
+
+    // MARK: Petal's own buttons
 
     static func media(_ playing: NowPlaying) {
         let menu = NSMenu()
@@ -161,15 +222,6 @@ enum Menus {
         menu.addItem(ClosureMenuItem(title: "Previous Track") { app.signals.control("previous track") })
         menu.addItem(ClosureMenuItem(title: "Next Track") { app.signals.control("next track") })
         menu.addItem(ClosureMenuItem(title: "Show Player") { app.docks.launch(playing.player) })
-        pop(menu)
-    }
-
-    static func stack(_ folder: String) {
-        let menu = NSMenu()
-        menu.addItem(ClosureMenuItem(title: "Open in Finder") { NSWorkspace.shared.open(Stacks.url(folder)) })
-        menu.addItem(ClosureMenuItem(title: "Remove from Dock") {
-            config.set("stackFolders", config.strings("stackFolders").filter { $0 != folder && Stacks.resolve([$0]).first != folder })
-        })
         pop(menu)
     }
 
@@ -228,23 +280,6 @@ enum Menus {
         pop(menu)
     }
 
-    static func trash() {
-        let menu = NSMenu()
-        menu.addItem(ClosureMenuItem(title: "Open Trash") { Stacks.openTrash() })
-        let empty = ClosureMenuItem(title: "Empty Trash…") {
-            let alert = NSAlert()
-            alert.messageText = "Empty the Trash?"
-            alert.informativeText = "Everything in it is deleted for good."
-            alert.addButton(withTitle: "Empty Trash")
-            alert.addButton(withTitle: "Cancel")
-            alert.buttons.first?.hasDestructiveAction = true
-            NSApp.activate()
-            if alert.runModal() == .alertFirstButtonReturn { Stacks.emptyTrash() }
-        }
-        menu.addItem(empty)
-        pop(menu)
-    }
-
     // MARK: Pieces
 
     static func header(_ title: String) -> NSMenuItem { NSMenuItem.sectionHeader(title: title) }
@@ -255,13 +290,48 @@ enum Menus {
         return item
     }
 
+    /// Shown in the place of the item before it while Option is held.
+    private static func alternate(_ title: String, _ action: @escaping () -> Void) -> NSMenuItem {
+        let item = ClosureMenuItem(title: title, handler: action)
+        item.isAlternate = true
+        item.keyEquivalentModifierMask = .option
+        return item
+    }
+
+    private static func submenu(_ title: String, _ menu: NSMenu) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.submenu = menu
+        return item
+    }
+
+    /// One of several, the current one ticked.
+    private static func choices<Value: Equatable>(_ title: String, _ values: [(Value, String)], now: Value, _ choose: @escaping (Value) -> Void) -> NSMenuItem {
+        let menu = NSMenu()
+        for (value, name) in values { menu.addItem(toggle(name, value == now) { choose(value) }) }
+        return submenu(title, menu)
+    }
+
     static func icon(_ image: NSImage) -> NSImage {
         let small = image.copy() as! NSImage
         small.size = NSSize(width: 16, height: 16)
         return small
     }
 
-    /// At the pointer, as the dock's own menus open.
+    /// By its icon, past the glass: where macOS's Dock's menus open, wherever on the icon the pointer is.
+    private static func pop(_ menu: NSMenu, by id: String, in dock: ScreenDock, _ done: () -> Void) {
+        defer { done() }
+        guard let panel = dock.panel, let slot = panel.screenFrame(of: id) else { return pop(menu) }
+        let size = menu.size, edge = panel.popupEdge, gap: CGFloat = 6
+        // (A menu is placed by its top left corner.)
+        let corner = switch dock.layout.position {
+        case "left": CGPoint(x: edge.maxX + gap, y: slot.midY + size.height / 2)
+        case "right": CGPoint(x: edge.minX - gap - size.width, y: slot.midY + size.height / 2)
+        default: CGPoint(x: slot.midX - size.width / 2, y: edge.maxY + gap + size.height)
+        }
+        menu.popUp(positioning: nil, at: corner, in: nil)
+    }
+
+    /// At the pointer.
     private static func pop(_ menu: NSMenu) {
         app.tooltips.hide()
         app.previews.hold(true)   // none behind the menu, nor one that was about to open
