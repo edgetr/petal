@@ -90,7 +90,7 @@ struct ViewerFileCheck {
         expect(!inPreview.samePlace(inPreviewAgain), "a sentence in a file too")
         let instead = [recorded, otherPage].filter { !$0.samePlace(samePage) } + [samePage]
         expect(instead == [otherPage, samePage], "the same file and page again: replaced, never doubled")
-        expect(slide.label() == "Deck.pptx · slide 5" && passage.spot == "page 3", "the letterhead says where in the file", slide.label())
+        expect(slide.label() == "Deck.pptx, slide 5" && passage.spot == "page 3", "the letterhead says where in the file", slide.label())
         expect(passage.words.hasPrefix("“Growth held steady” on Report.pdf, page 3"), "in words", passage.words)
         expect(passage.scrubbed.page == nil && passage.scrubbed.quote.isEmpty, "a private app's spot isn't told")
 

@@ -139,8 +139,8 @@ struct PaperView: View {
     @ViewBuilder private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Folded, a page is its site alone, as the sketch's folded notes say it.
-            // Petal's own note (a morning note) says so, with the time it was left: "from Petal · 08:00".
-            Letterhead(place: paper.file.fromPetal ? "from Petal · " + paper.file.created.formatted(date: .omitted, time: .shortened)
+            // Petal's own note (a morning note) says so, with the time it was left: "From Petal, 08:00".
+            Letterhead(place: paper.file.fromPetal ? "From Petal, " + paper.file.created.formatted(date: .omitted, time: .shortened)
                        : face == .folded ? NoteText.site(place) : place, notebook: notebook, others: face == .folded ? "" : others, tint: tint, glass: glass,
                        menus: face == .open && (desk != nil || snapshotting), tapPlace: { desk?.placeMenu(paper.key) }, tapNotebook: { desk?.notebookMenu(paper.key) })
                 .padding(.bottom, 9)
@@ -177,20 +177,16 @@ struct PaperView: View {
                     .font(.system(size: TextSize.small, weight: .semibold)).foregroundStyle(PaperLook.color(NoteInk.letterhead(tint)))
                     .padding(.bottom, 4)
             }
-            HStack(spacing: paper.file.watch != nil ? 4 : 6) {
-                // Something coming (back at a time, a helper at work): the sketch's dot before the line.
-                if !unsaved, paper.file.back != nil || paper.file.helper.map({ $0.state == .working || $0.state == .waiting }) == true {
-                    PulseDot(color: Color(nsColor: color), pulsing: paper.file.helper?.state == .working)
-                }
+            HStack(spacing: 6) {
+                if !unsaved, paper.file.helper?.state == .working { ProgressView().controlSize(.mini) }
                 Text(unsaved ? "Not saved yet: trying again" : footer).font(.system(size: TextSize.small))
                     .foregroundStyle(unsaved ? Color(red: 0.7, green: 0.15, blue: 0.12) : glass ? .secondary : PaperLook.footer).lineLimit(1)
                     .minimumScaleFactor(0.85)
                     .allowsHitTesting(grab == nil)
                 // A watcher's Pause (or Go on), on the folded note.
                 if !unsaved, let watch = paper.file.watch {
-                    Text("·").font(.system(size: TextSize.small)).foregroundStyle(glass ? .secondary : PaperLook.footer).padding(.horizontal, -2)
                     Button(watch.paused ? "Go on" : "Pause") { desk?.helpers.pause(paper.noteID) }.buttonStyle(.plain)
-                        .font(.system(size: TextSize.small)).foregroundStyle(glass ? .secondary : PaperLook.footer).underline(watch.paused)
+                        .font(.system(size: TextSize.small)).foregroundStyle(glass ? .secondary : PaperLook.footer).underline()
                 }
             }
             .padding(.trailing, paper.file.watch != nil ? 0 : 44)
@@ -300,10 +296,10 @@ struct PaperView: View {
             // (On the desk, the back's own words are part of what's picked up, as the folded paper's are.)
             .allowsHitTesting(grab == nil)
             Text("In \(notebook)").font(.system(size: TextSize.callout)).foregroundStyle(words).allowsHitTesting(grab == nil)
-            Text("Made \(NoteDesk.when(paper.file.created)) · changed \(NoteDesk.when(paper.file.modified))")
+            Text("Made \(NoteDesk.when(paper.file.created)), changed \(NoteDesk.when(paper.file.modified))")
                 .font(.system(size: TextSize.small)).foregroundStyle(glass ? .secondary : Color(white: 0.53)).allowsHitTesting(grab == nil)
             if let desk {
-                Button("Show the file") { desk.reveal(paper.key) }.buttonStyle(.plain)
+                Button("Show in Finder") { desk.reveal(paper.key) }.buttonStyle(.plain)
                     .font(.system(size: TextSize.small, weight: .medium)).foregroundStyle(PaperLook.color(NoteInk.letterhead(tint)))
             }
             Spacer(minLength: 18)
@@ -326,7 +322,7 @@ struct Letterhead: View {
 
     var body: some View {
         let ink = glass ? Color.primary.opacity(0.75) : PaperLook.color(NoteInk.letterhead(tint))
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             Button(action: tapPlace) {
                 HStack(spacing: 3) {
                     Text(place).fontWeight(.semibold)
@@ -337,7 +333,7 @@ struct Letterhead: View {
             .help("Change where it's stuck")
             Button(action: tapNotebook) {
                 HStack(spacing: 3) {
-                    Text("· " + notebook + (others.isEmpty ? "" : " · also on " + others)).fontWeight(.medium)
+                    Text(notebook + (others.isEmpty ? "" : ", also on " + others)).fontWeight(.medium)
                     if menus { chevron }
                 }
             }
@@ -423,8 +419,6 @@ struct NoteBodyView: View {
                     PictureView(link: path, folder: paper.url.deletingLastPathComponent(), caption: caption).padding(.top, above).padding(.bottom, 8)
                 case .ink(let text):
                     Text(NoteText.plain(text)).font(.system(size: TextSize.body)).foregroundStyle(glass ? .primary : PaperLook.color(NoteInk.ink(tint)))
-                        .padding(.leading, 9)
-                        .overlay(alignment: .leading) { Rectangle().fill(Color(nsColor: accent).opacity(0.4)).frame(width: 2) }
                         .padding(.vertical, 4)
                 case .bullet(let text):
                     Text("- " + NoteText.plain(text)).font(.system(size: TextSize.body)).foregroundStyle(words).lineSpacing(PaperLook.openSpacing)

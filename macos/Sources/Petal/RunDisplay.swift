@@ -161,7 +161,7 @@ final class VirtualDisplay {
 ///
 /// A run is a helper in a note (with everything that note starts), a chat's reply, or an AI session outside Petal
 /// (`RunDisplayRules.group`). It gets a display the first time it puts a window on the screen, never before; past
-/// the limit (`RunDisplayRules.limit`) it waits its turn ("Waiting for a display"). Its display goes when it ends,
+/// the limit (`RunDisplayRules.limit`) it waits its turn ("Waiting for a hidden screen"). Its display goes when it ends,
 /// however it ends. What it leaves is put away first: an app the run itself started, which the person hasn't used
 /// since and which holds nothing unsaved, is asked to quit (`RunDisplayRules.leftover(app:)`); of what's left, a
 /// window still on the display is closed if it's the run's own and holds nothing, else brought back to the person's
@@ -712,7 +712,7 @@ final class RunDisplays {
         if settled.count > 20 { settled.removeFirst(settled.count - 20) }
         guard alone == nil, PetalApp.started else { return }
         for started in leaving.apps where result.quit.contains(started.pid) {
-            app.assist.did("Quit \(named: started.name, else: "an app"), which it had opened on a display of its own")
+            app.assist.did("Quit \(named: started.name, else: "an app"), which it had opened on a hidden screen")
         }
     }
 
@@ -750,13 +750,13 @@ final class RunDisplays {
         }
     }
 
-    /// "Waiting for a display", where the run's state shows (its chat's step: the AI button's preview and the note).
+    /// "Waiting for a hidden screen", where the run's state shows (its chat's step: the AI button's preview and the note).
     private func say(_ group: String, waiting on: Bool) {
         guard alone == nil else { return }
         for (run, member) in members where member.group == group {
             guard let agent = app.claude.note(withID: run)?.agent else { continue }
             if on {
-                agent.activity = "Waiting for a display"
+                agent.activity = "Waiting for a hidden screen"
             } else if agent.activity.text == NoteStatus.waitingForDisplay {
                 agent.activity = ""
             }

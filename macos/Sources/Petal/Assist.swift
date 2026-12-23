@@ -29,7 +29,9 @@ final class Assist {
         var warn = false
         /// The word on the button that says yes ("Allow", "Buy").
         var allow = "Allow"
-        /// An Always of its own, even where Don't is the default: "Always for this project" for an agent outside
+        /// The word on the button that says no: "Don't allow" beside an Allow, "Cancel" beside anything else (Buy).
+        var refuse: String { allow.hasPrefix("Allow") ? "Don't allow" : "Cancel" }
+        /// An Always of its own, even where Don't is the default: "Always allow in this project" for an agent outside
         /// Petal (AgentCallers.swift), kept as a grant rather than in aiAllowed.
         var keep: String?
         /// The agent asking, when it's one outside Petal: its mark on the card.
@@ -1094,7 +1096,7 @@ final class Assist {
                                             ? "\(appName) wouldn't let Petal move its window, so it's on the person's screen, not your display."
                                             : "\(appName) showed no new window for it (it may have opened in a window the person already had), so nothing is on your display."])
                         }
-                        self.did("Opened \(named: appName, else: "an app") on a display of its own")
+                        self.did("Opened \(named: appName, else: "an app") on a hidden screen")
                         var reply: [String: Any] = ["opened": what, "app": appName, "on": "your own display",
                               "next": "petal_ui with app: \"\(appName)\" reads it there, and petal_act works in it without a pointer and without bringing anything forward. The person doesn't see it; petal_look with a screenshot shows you."]
                         if opened.launched != nil {

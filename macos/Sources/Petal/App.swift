@@ -196,7 +196,7 @@ final class PetalApp {
             if ProcessInfo.processInfo.environment["PETAL_KEEP_DOCK"] != "1" && !SystemDock.replace() {
                 let alert = NSAlert()
                 alert.messageText = "Petal couldn't save your Dock's settings"
-                alert.informativeText = "So it left macOS's Dock as it is. Check that ~/.config/petal can be written to."
+                alert.informativeText = "macOS's Dock stays as it is. Check that ~/.config/petal can be written to."
                 NSApp.activate()
                 alert.runModal()
             }
@@ -290,11 +290,10 @@ final class PetalApp {
 
     // MARK: Claude
 
-    /// The AI button's tooltip: Petal AI, then whose usage the ring shows (the engine's own name: it's its plan).
+    /// The AI button's tooltip: Petal AI, then what's left of each limit, or what was spent.
     var usageTooltip: String {
-        let used = !usage.limits.isEmpty || usage.spentText != nil
-        return "Petal AI" + (used ? (chatProvider.map { " · " + $0.name } ?? "") : "") + usage.limits.map { " · \($0.label.replacingOccurrences(of: " (7-day)", with: "")) \(Int(((1 - $0.percent) * 100).rounded()))% left" }.joined()
-            + (usage.spentText.map { " · " + $0 } ?? "")
+        let limits = usage.limits.map { "\($0.label.replacingOccurrences(of: " (7-day)", with: "")) \(Int(((1 - $0.percent) * 100).rounded()))% left" }
+        return (["Petal AI"] + limits + [usage.spentText].compactMap { $0 }).joined(separator: ", ")
     }
 
     static func until(_ date: Date) -> String {

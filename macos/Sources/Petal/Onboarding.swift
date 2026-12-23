@@ -54,11 +54,11 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 14) {
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 48, height: 48)
-                    Text("Meet Petal").font(.system(size: TextSize.large, weight: .bold))
+                    Text("Set up Petal").font(.system(size: TextSize.large, weight: .bold))
                 }
                 FourParts().padding(.top, 20)
                 VStack(spacing: 0) {
-                    WelcomeRow(title: "Bring your Dock along") {
+                    WelcomeRow(title: "Import macOS’s Dock") {
                         Image(systemName: "dock.rectangle")
                     } trailing: {
                         DockIcons()
@@ -69,8 +69,7 @@ struct WelcomeView: View {
                         Image(systemName: "macwindow.on.rectangle")
                     } trailing: {
                         if trusted {
-                            Label("Allowed", systemImage: "checkmark.circle.fill")
-                                .font(.system(size: TextSize.callout, weight: .medium)).foregroundStyle(.green)
+                            AllowedMark()
                         } else {
                             Button("Allow…") { Windows.askForPermission() }.buttonStyle(.glass).controlSize(.small)
                         }
@@ -131,7 +130,7 @@ enum WelcomeLook {
     static let mark: CGFloat = 20
 }
 
-/// The Dock's own apps, small, in its order: what "Bring your Dock along" brings.
+/// The Dock's own apps, small, in its order: what "Import macOS’s Dock" brings.
 struct DockIcons: View {
     @Environment(PetalApp.self) private var app
     @Environment(\.snapshotting) private var snapshotting
@@ -166,8 +165,8 @@ struct FourParts: View {
     static let parts: [(part: Part, name: String, words: String)] = [
         (.notes, "Notes", "Stick to anything"),
         (.ai, "Petal AI", "Asks before acting"),
-        (.vault, "A vault", "Logins, cards, keys"),
-        (.dock, "A dock", "Replaces your Dock"),
+        (.vault, "Vault", "Logins, cards, keys"),
+        (.dock, "Dock", "Replaces macOS’s"),
     ]
 
     var body: some View {
@@ -294,7 +293,7 @@ struct ProviderRow: View {
         }
         HStack(spacing: 12) {
             ProviderMark(provider: provider).frame(width: WelcomeLook.mark, height: WelcomeLook.mark)
-            Text(welcome ? (provider == .claude ? "Petal AI, with Claude" : "Petal AI, with ChatGPT (Codex)") : provider.name)
+            Text(welcome ? (provider == .claude ? "Petal AI with Claude" : "Petal AI with ChatGPT (Codex)") : provider.name)
                 .font(.system(size: TextSize.body, weight: .medium))
             Spacer(minLength: 12)
             // Before installing or signing in: whose plan it uses.
@@ -320,7 +319,6 @@ struct ProviderStatus: View {
         let setup = app.aiSetup
         if let keyed {
             said(keyed ? "\(provider.keyMaker) API key" : "Needs your \(provider.keyMaker) API key")
-            Image(systemName: keyed ? "checkmark.circle.fill" : "key").foregroundStyle(keyed ? .green : .secondary)
         } else {
             switch state {
             case .checking:
@@ -332,15 +330,14 @@ struct ProviderStatus: View {
                 said("Finish signing in in your browser")
                 ProgressView().controlSize(.small)
             case .missing:
-                Button("Install") { setup.install(provider) }.buttonStyle(.glassProminent).tint(Part.ai.color).controlSize(.small)
+                Button("Install") { setup.install(provider) }.buttonStyle(.glass).controlSize(.small)
             case .signedOut:
-                Button("Sign in…") { setup.signIn(provider) }.buttonStyle(.glassProminent).tint(Part.ai.color).controlSize(.small)
+                Button("Sign in…") { setup.signIn(provider) }.buttonStyle(.glass).controlSize(.small)
             case .failed(let text):
                 said(text)
                 Button("Try again") { setup.refresh(provider) }.buttonStyle(.glass).controlSize(.small)
             case .ready(let email):
-                if !email.isEmpty { said(email) }
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                said(email.isEmpty ? "Signed in" : email)
             }
         }
     }

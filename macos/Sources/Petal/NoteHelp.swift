@@ -242,9 +242,14 @@ enum NoteHelp {
     static let settingsInk: Shielded = "petal:settings/ai"
     static let historyKept = 5
 
-    /// What the person's helper is called in a note, and its mark.
+    /// What the person's helper is called in a note, and its mark there (in the file only: `shown` leaves it out).
     static let petal = "Petal"
     static let mark = "✦"
+
+    /// Who wrote something, as the person reads it: without the file's mark, its parts joined with commas.
+    static func shown(_ who: String) -> String {
+        who.replacingOccurrences(of: mark + " ", with: "").replacingOccurrences(of: " · ", with: ", ")
+    }
 
     // MARK: What a helper keeps
 
@@ -341,7 +346,7 @@ enum NoteHelp {
 
             /// What a run's ink says (ink is made only from `Shielded`), as its request's ending.
             init(id: String, end: End, ink: Ink, settings: Bool = false) {
-                self.init(stored: id, end: end, said: ink.text, who: ink.heading, settings: settings || ink.link == NoteHelp.settingsLink)
+                self.init(stored: id, end: end, said: ink.text, who: ink.who, settings: settings || ink.link == NoteHelp.settingsLink)
             }
 
             fileprivate init(stored id: String, end: End?, said: String, who: String, settings: Bool) {
@@ -471,15 +476,15 @@ enum NoteHelp {
         /// without a "Proof:" line, "No proof given" (plain, never a badge).
         var missingProof: Bool { code && proof.isEmpty }
 
-        /// "Codex · 1 objection" for a second opinion; the writer otherwise.
+        /// "Codex, 1 objection" for a second opinion; the writer otherwise.
         var heading: String {
-            guard let objections else { return who }
-            return who + " · " + (objections == 0 ? "no objections" : objections == 1 ? "1 objection" : "\(objections) objections")
+            guard let objections else { return NoteHelp.shown(who) }
+            return NoteHelp.shown(who) + ", " + (objections == 0 ? "no objections" : objections == 1 ? "1 objection" : "\(objections) objections")
         }
 
         /// The heading among a note's ink: a second opinion of another answer than the one there now says so.
         func heading(among inks: [Ink]) -> String {
-            NoteHelp.reviewedEarlier(self, among: inks) ? heading + " · " + NoteHelp.earlierWords : heading
+            NoteHelp.reviewedEarlier(self, among: inks) ? heading + ", " + NoteHelp.earlierWords : heading
         }
     }
 
@@ -541,14 +546,14 @@ enum NoteHelp {
         }
     }
 
-    /// What the chips on a task's note say: "2 tabs", a file's name, "Mail · …".
+    /// What the chips on a task's note say: "2 tabs", a file's name, "Mail: …".
     static func taskChips(_ items: [TaskItem]) -> [String] {
         let tabs = items.filter { $0.kind == .tab }.count
         var chips: [String] = []
         if tabs > 0 { chips.append(tabs == 1 ? "1 tab" : "\(tabs) tabs") }
         for item in items where item.kind == .file { chips.append((item.target as NSString).lastPathComponent) }
         for item in items where item.kind == .window { chips.append(item.title.isEmpty ? "A window" : item.title) }
-        for item in items where item.kind == .mail { chips.append("Mail · " + (item.title.isEmpty ? "a message" : item.title)) }
+        for item in items where item.kind == .mail { chips.append("Mail: " + (item.title.isEmpty ? "a message" : item.title)) }
         return chips
     }
 
@@ -631,11 +636,11 @@ enum NoteHelp {
             last = shown
         }
 
-        /// The folded note's line: "Mornings · this Mac · Pause" (or the Mac it runs on, or Paused).
+        /// The folded note's line: "Mornings" ("Mornings, paused"; "Mornings, another Mac" where it runs on another).
         func foot(thisMac: Bool) -> String {
             let when = NoteHelp.cadence(every: every, at: at)
-            if paused { return when + " · Paused" }
-            return when + " · " + (thisMac ? "this Mac" : "another Mac")
+            if paused { return when + ", paused" }
+            return thisMac ? when : when + ", another Mac"
         }
     }
 
@@ -2199,11 +2204,11 @@ extension NoteHelp {
     static func delivered(_ watch: Watch, amount: Double, cornerShowing: Bool) -> Bool { cornerShowing && watch.amount == amount }
 
     /// What a watcher's corner shows: its last accepted value (big), and a crossing that couldn't be confirmed (faint,
-    /// "· couldn't confirm"). Drawn, and its room kept, when either has a value: a first reading that couldn't be
+    /// "Couldn't confirm $95"). Drawn, and its room kept, when either has a value: a first reading that couldn't be
     /// confirmed shows too.
     static func corner(_ watch: Watch?) -> (number: String?, faint: String?)? {
         guard let watch, !(watch.last.isEmpty && watch.unconfirmed.isEmpty) else { return nil }
-        return (watch.last.isEmpty ? nil : watch.last, watch.unconfirmed.isEmpty ? nil : watch.unconfirmed + " · couldn't confirm")
+        return (watch.last.isEmpty ? nil : watch.last, watch.unconfirmed.isEmpty ? nil : "Couldn't confirm " + watch.unconfirmed)
     }
 
     /// The person was shown a crossing (its note on the screen, the number in its corner): `hit` is kept, while the

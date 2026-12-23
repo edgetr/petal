@@ -55,12 +55,12 @@ enum Snapshot {
         // Stacks with something new, a full Trash, and a song playing.
         let stackFolders = Stacks.resolve(app.config.strings("stackFolders"))
         app.signals.preview(trashEmpty: false, fresh: Set(stackFolders.prefix(1)),
-                            nowPlaying: NowPlaying(player: "com.spotify.client", title: "Pyramid Song", artist: "Radiohead", playing: true, artwork: nil))
+                            nowPlaying: NowPlaying(player: "com.spotify.client", title: "Slow morning", artist: "Paper Boats", playing: true, artwork: nil))
         write(render(AnyView(DockView(dock: dock)), app: app, size: nil), name: "dock-extras", folder: folder)
         // Over the now-playing tile: the song and its controls. Over Spotify's icon: the controls above its windows.
         write(render(AnyView(PreviewView(id: Previews.media) {}), app: app, size: nil), name: "preview-media", folder: folder)
         let me = AXUIElementCreateApplication(getpid())
-        let sampleWindows = ["Liked Songs", "Radiohead – OK Computer", ""].enumerated().map { index, title in
+        let sampleWindows = ["Liked Songs", "Paper Boats – Low tide", ""].enumerated().map { index, title in
             AppWindow(id: "sample-\(index)", pid: getpid(), title: title, minimized: index == 2, frame: .zero, element: me)
         }
         let picture = NSImage(size: NSSize(width: 240, height: 150), flipped: false) { rect in
@@ -122,7 +122,7 @@ enum Snapshot {
                             working: true, needsYou: false, hidden: false, pid: 0, window: nil, attached: false, display: shown[0]),
             NotePreviewItem(id: shown[1], app: "", appName: "", title: "Book the dentist", line: NoteStatus.waitingForDisplay,
                             working: true, needsYou: false, hidden: false, pid: 0, window: nil, attached: false),
-            NotePreviewItem(id: shown[2], app: "", appName: "", title: "Claude Code in T3 Code", line: "Working on a display of its own",
+            NotePreviewItem(id: shown[2], app: "", appName: "", title: "Claude Code in T3 Code", line: "Working on a hidden screen",
                             working: true, needsYou: false, hidden: false, pid: 0, window: nil, attached: false, display: shown[2], outside: true),
         ]
         app.previews.preview(notes: onDisplays, displays: [shown[0]: display, shown[2]: editor])
@@ -195,10 +195,10 @@ enum Snapshot {
                                               detail: "Petal AI says: “Sony WH-1000XM5 headphones, $279”. Pays with Visa •••• 4242.", every: true, warn: true, allow: "Buy")),
             ("card-agent-key", Assist.Request(kind: "agent-key", title: "Codex in T3 Code wants your OpenAI key for “npm test” in ~/petal",
                                               detail: "It never sees it: Petal gives it to the command and takes it out of what the command prints.",
-                                              every: true, warn: true, allow: "Allow once", keep: "Always for this project", mark: .codex)),
+                                              every: true, warn: true, allow: "Allow once", keep: "Always allow in this project", mark: .codex)),
             ("card-agent-fill", Assist.Request(kind: "agent-vault", title: "Claude Code in T3 Code wants to fill your GitHub login on github.com in ~/petal",
                                                detail: "It says: “Sign in to test the new settings page”. It never sees the secret: Petal fills it in itself.",
-                                               every: true, warn: true, allow: "Allow once", keep: "Always for this project", mark: .claude)),
+                                               every: true, warn: true, allow: "Allow once", keep: "Always allow in this project", mark: .claude)),
             ("card-agent-unknown", Assist.Request(kind: "agent-key", title: "An unknown program (claude) wants your OpenAI key for “node app.js” in ~/petal",
                                                   detail: "Petal can't tell what this program is: it isn't an agent Petal knows, signed by its maker. It never sees it: Petal gives it to the command and takes it out of what the command prints.",
                                                   every: true, warn: true, allow: "Allow once", mark: .unknown)),
@@ -305,12 +305,15 @@ enum Snapshot {
         return [github, bank, me, deniz, home, card, key] + old
     }
 
+    /// The website's pictures (`PETAL_SNAPSHOT_SITE=1`, brand/site-views.py): 3 pixels a point, nothing behind a view.
+    static let site = ProcessInfo.processInfo.environment["PETAL_SNAPSHOT_SITE"] != nil
+
     static func render(_ view: AnyView, app: PetalApp, size: CGSize?) -> NSImage? {
         let content = view.environment(app).environment(\.colorScheme, .dark).environment(\.snapshotting, true)
             .frame(width: size?.width, height: size?.height)
-            .background(Color(white: 0.16))
+            .background(site ? Color.clear : Color(white: 0.16))
         let renderer = ImageRenderer(content: content)
-        renderer.scale = 1
+        renderer.scale = site ? 3 : 1
         return renderer.nsImage
     }
 

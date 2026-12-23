@@ -251,10 +251,10 @@ enum Vault {
         switch item.kind {
         case .login: return item.username.isEmpty ? item.sites.first ?? "" : item.username
         case .card: return cardName(item)
-        case .contact: return [item.isMe ? "Me" : item[.relationship].capitalized, item[.email], item[.phone]].filter { !$0.isEmpty }.joined(separator: " · ")
+        case .contact: return [item.isMe ? "Me" : item[.relationship].capitalized, item[.email], item[.phone]].filter { !$0.isEmpty }.joined(separator: ", ")
         case .address: return [item[.name], item[.street], item[.city]].filter { !$0.isEmpty }.joined(separator: ", ")
         case .apiKey: return item.sites.first ?? "Any app"
-        case .unsorted: return "Not sorted yet"
+        case .unsorted: return ""
         }
     }
 

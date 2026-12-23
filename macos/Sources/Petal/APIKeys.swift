@@ -287,7 +287,6 @@ struct APIKeyRows: View {
         if api {
             if let key, !replacing {
                 HStack(spacing: 8) {
-                    Image(systemName: "key.fill").foregroundStyle(.secondary)
                     Text(key).font(.system(size: TextSize.callout, design: .monospaced))
                     status(check)
                     Spacer(minLength: 8)
@@ -306,7 +305,7 @@ struct APIKeyRows: View {
                         if replacing { Button("Cancel") { replacing = false; draft = "" }.buttonStyle(.glass) }
                     }
                     if refused {
-                        Text("The Keychain didn't save it. Try again.").font(.system(size: TextSize.callout)).foregroundStyle(Self.trouble)
+                        Text("The key couldn't be saved. Try again.").font(.system(size: TextSize.callout)).foregroundStyle(Self.trouble)
                     }
                     Link("Get a key from \(provider.keyMaker)", destination: provider.keysPage).font(.system(size: TextSize.callout))
                 }

@@ -19,7 +19,7 @@ struct WithApp<Content: View>: View {
 
 extension SettingsList {
     static let dock: [SettingsBlock] = [
-        SettingsBlock(footer: "Quitting or removing Petal brings your Dock back as it was.", [
+        SettingsBlock([
             SettingsEntry("dock", "Which dock", words: "petal macos apple own switch") { _ in DockChoices() },
         ]),
         SettingsBlock("Where it sits", [
@@ -36,7 +36,7 @@ extension SettingsList {
             },
             SettingsEntry("keepWindowsClear", "Keep windows clear of the dock", words: "under overlap", when: { !$0.config.autoHide }) { title in
                 WithApp { app in
-                    SwitchRow(title: title, help: "Windows end above the dock instead of running under it.",
+                    SwitchRow(title: title, tip: "Windows end above the dock instead of running under it.",
                               isOn: Binding(get: { app.config.keepWindowsClear }, set: { app.config.setDock("keepWindowsClear", $0) }))
                 }
             },
@@ -52,6 +52,13 @@ extension SettingsList {
             SettingsEntry(SettingToggle(key: "badges", title: "Badges"), words: "unread counts notifications"),
             SettingsEntry(SettingToggle(key: "bounce", title: "Bounce"), words: "attention"),
             SettingsEntry(SettingToggle(key: "dropToOpen", title: "Drop files on an app to open them")),
+            SettingsEntry("importDock", "Import macOS’s Dock", words: "apps folders stacks") { title in
+                WithApp { app in
+                    SettingRow(title: title, tip: "Adds the apps and folders this dock doesn’t have yet.") {
+                        Button("Import") { app.config.importSystemDock() }.buttonStyle(.glass).accessibilityLabel(title)
+                    }
+                }
+            },
         ]),
         SettingsBlock("Right-click menu", [
             SettingsEntry(SettingToggle(key: "quickActions", title: "Its windows"), words: "quick actions list"),
@@ -67,9 +74,6 @@ extension SettingsList {
         ]),
         windows,
         shortcuts,
-        SettingsBlock("Bring your Dock along", [
-            SettingsEntry("importDock", "Import macOS’s Dock", words: "apps folders stacks") { _ in ImportDock() },
-        ]),
     ]
 }
 
@@ -86,6 +90,7 @@ struct DockChoices: View {
             DockChoice(title: "macOS’s Dock", selected: app.config.whichDock == "macos") {
                 MacDockSketch()
             } choose: { app.useDock("macos") }
+            .help("Quitting or removing Petal also brings your Dock back as it was.")
         }
     }
 }
@@ -194,23 +199,6 @@ struct StackFolders: View {
                 app.config.set("stackFolders", stacks + [path])
             }
             .buttonStyle(.glass)
-        }
-    }
-}
-
-/// macOS's Dock's apps, and the button that adds those Petal's dock doesn't have yet.
-struct ImportDock: View {
-    @Environment(PetalApp.self) private var app
-
-    var body: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: -6) {
-                ForEach(app.systemDockApps.prefix(9), id: \.self) { id in
-                    Image(nsImage: Apps.icon(id)).resizable().frame(width: 30, height: 30)
-                }
-            }
-            Spacer(minLength: 12)
-            AccentButton(title: "Import macOS’s Dock") { app.config.importSystemDock() }
         }
     }
 }
@@ -406,7 +394,7 @@ extension SettingsList {
         ]),
         SettingsBlock("Notebooks", when: notesOn, [
             SettingsEntry("notesNotebook", "New notes go to", words: "default notebook inbox color") { DefaultNotebookRow(title: $0) },
-            SettingsEntry("notesFolder", "Kept in", words: "folder icloud drive files markdown finder") { NotesFolderRow(title: $0) },
+            SettingsEntry("notesFolder", "Notes folder", words: "kept icloud drive files markdown finder") { NotesFolderRow(title: $0) },
         ]),
     ]
 }
@@ -474,7 +462,7 @@ struct NotesFolderRow: View {
 
     var body: some View {
         let store = app.paper.store
-        SettingRow(title: title, help: store.inICloud ? "iCloud Drive › Petal Notes" : (store.root.path as NSString).abbreviatingWithTildeInPath) {
+        SettingRow(title: title, tip: store.inICloud ? "iCloud Drive › Petal Notes" : (store.root.path as NSString).abbreviatingWithTildeInPath) {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.root]) }.buttonStyle(.glass)
         }
     }
@@ -487,10 +475,10 @@ extension SettingsList {
 
     /// Using the person's apps, and where a run's windows open: on their screen, or on a hidden display of its own.
     static let usingApps = SettingsBlock("Using your apps", when: hasAI, [
-        SettingsEntry(SettingToggle(key: "computerUse", title: "Let Petal AI use your apps", detail: "It asks before each app, and Stop or Esc ends it."),
+        SettingsEntry(SettingToggle(key: "computerUse", title: "Let Petal AI use your apps", help: "It asks before each app. Stop or Esc ends it."),
                       words: "computer use press type click pointer"),
         SettingsEntry(SettingToggle(key: "aiSignIn", title: "Let Petal AI sign in for you",
-                                    detail: "Fills your saved logins and types one-time codes without asking each time."),
+                                    help: "Fills your saved logins and types one-time codes without asking each time."),
                       words: "login log in password 2fa two-factor code verification", when: { $0.config.bool("computerUse") }),
         SettingsEntry(SettingToggle(key: "selectionAsk", title: "“Ask Petal AI” by selected text"), words: "selection select highlight note popup button"),
         SettingsEntry("runDisplays", "Let Petal AI work on a hidden screen", words: "hidden display background screen run own") { RunDisplaysRow(title: $0) },
@@ -548,13 +536,13 @@ extension SettingsList {
         ]),
         usingApps,
         SettingsBlock("In the background", when: hasAI, [
-            SettingsEntry(SettingToggle(key: "ai", title: "Quick answers", detail: "Sorting files for routines, and notes that explain what you select."), words: "quick small jobs model"),
+            SettingsEntry(SettingToggle(key: "ai", title: "Quick answers", tip: "Sorts files for routines and explains what you select in notes."), words: "quick small jobs model"),
             SettingsEntry(SettingToggle(key: "claudeUsage", title: "Usage ring around the AI button"), words: "ai button limits"),
         ]),
         SettingsBlock("What Petal AI should always know", when: hasAI, [
             SettingsEntry("instructions", "What Petal AI should always know", words: "instructions prompt remember always notes") { _ in InstructionsEditor() },
         ]),
-        SettingsBlock("Other AI agents", when: hasAI, [
+        SettingsBlock(when: hasAI, [
             SettingsEntry(SettingToggle(key: "otherAgents", title: "Let other AI agents change Petal"),
                           words: "agents sessions claude code codex opencode t3 terminal mcp skill command"),
         ]),
@@ -574,40 +562,34 @@ struct RunDisplaysRow: View {
     }
 }
 
-/// How much of the plan is used (the ring, each limit and when it resets), or, on an API key, what Petal's own runs
-/// spent this month.
+/// How much of the plan is used (each limit and when it resets), or, on an API key, what Petal's own runs spent this
+/// month.
 struct UsageRow: View {
     @Environment(PetalApp.self) private var app
 
     var body: some View {
         if let spent = app.usage.spentText {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(spent).font(.system(size: TextSize.subtitle, weight: .semibold).monospacedDigit())
-                Text(app.chatProvider == .codex ? "Estimated at list prices. OpenAI’s usage page has the bill."
-                     : "What Petal AI spent on your key. Anthropic’s site has the bill.")
-                    .font(.system(size: TextSize.small)).foregroundStyle(.secondary)
-            }
+            Text(spent).font(.system(size: TextSize.subtitle, weight: .semibold).monospacedDigit())
+                .help(app.chatProvider == .codex ? "Estimated at list prices. OpenAI’s usage page has the bill."
+                      : "What Petal AI spent on your key. Anthropic’s site has the bill.")
         } else {
-            HStack(spacing: 18) {
-                UsageRing(usage: app.usage, size: 56)
-                VStack(alignment: .leading, spacing: 6) {
-                    if app.usage.limits.isEmpty {
-                        Text(app.usage.help.isEmpty ? "Checking your usage…" : app.usage.help)
-                            .font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
-                    }
-                    ForEach(app.usage.limits, id: \.label) { limit in
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack {
-                                Text(limit.label).font(.system(size: TextSize.callout, weight: .medium))
-                                Spacer()
-                                if let reset = limit.resetsAt {
-                                    Text("resets \(reset, style: .relative)").font(.system(size: TextSize.small)).foregroundStyle(.secondary)
-                                }
-                                Text("\(Int(limit.percent * 100))%").font(.system(size: TextSize.callout).monospacedDigit())
-                                    .frame(width: SettingsLook.value, alignment: .trailing)
+            VStack(alignment: .leading, spacing: 10) {
+                if app.usage.limits.isEmpty {
+                    Text(app.usage.help.isEmpty ? "Checking your usage…" : app.usage.help)
+                        .font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
+                }
+                ForEach(app.usage.limits, id: \.label) { limit in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(limit.label).font(.system(size: TextSize.body))
+                            Spacer()
+                            if let reset = limit.resetsAt {
+                                Text("Resets in \(reset, style: .relative)").font(.system(size: TextSize.small)).foregroundStyle(.secondary)
                             }
-                            ProgressView(value: limit.percent).tint(UsageRing.color(limit.percent))
+                            Text("\(Int(limit.percent * 100))%").font(.system(size: TextSize.callout).monospacedDigit())
+                                .frame(width: SettingsLook.value, alignment: .trailing)
                         }
+                        ProgressView(value: limit.percent).tint(UsageRing.color(limit.percent))
                     }
                 }
             }
@@ -619,20 +601,20 @@ struct UsageRow: View {
 
 extension SettingsList {
     static let privacy: [SettingsBlock] = [
-        SettingsBlock("Kept private", footer: "Petal AI sees only these apps’ names.", [
+        SettingsBlock("Private apps", footer: "Petal AI sees only these apps’ names.", [
             SettingsEntry("aiNeverLook", "Add an app", words: "private apps never look hidden passwords") { PrivateApps(title: $0) },
         ]),
-        SettingsBlock("What Petal AI did", [
+        SettingsBlock("What Petal AI did", when: { !$0.assist.history.isEmpty }, [
             SettingsEntry("aiHistory", "What Petal AI did", words: "history undo log") { _ in AIHistory() },
         ]),
         SettingsBlock("Memory", [
             SettingsEntry(SettingToggle(key: "aiMemory", title: "Remember what helps"), words: "memory memories forget"),
-            SettingsEntry("memories", "What it remembers", words: "memory memories forget", when: { $0.config.bool("aiMemory") }) { _ in Memories() },
+            SettingsEntry("memories", "What it remembers", words: "memory memories forget", when: { $0.config.bool("aiMemory") && !$0.assist.memories.isEmpty }) { _ in Memories() },
         ]),
         SettingsBlock("Allowed without asking", when: { !$0.config.strings("aiAllowed").isEmpty }, [
             SettingsEntry("aiAllowed", "Allowed without asking", words: "always ask quit close trash") { _ in AllowedList() },
         ]),
-        SettingsBlock("What macOS lets Petal see", [
+        SettingsBlock("Permissions", [
             SettingsEntry("permissions", "Permissions", words: "accessibility screen recording browsers music spotify automation allow") { _ in Permissions() },
         ]),
     ]
@@ -693,15 +675,11 @@ struct AIHistory: View {
 
     var body: some View {
         let history = app.assist.history.prefix(30)
-        if history.isEmpty {
-            Text("Nothing yet.").font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
-        }
         ForEach(all ? history : history.prefix(Self.few)) { done in
             HStack(spacing: 8) {
                 Text(done.text).font(.system(size: TextSize.body)).strikethrough(done.undone).foregroundStyle(done.undone ? .secondary : .primary)
                     .lineLimit(2)
                 Spacer(minLength: 8)
-                Text(done.at, style: .relative).font(.system(size: TextSize.small)).foregroundStyle(.secondary)
                 if let undo = done.undo, !done.undone {
                     if case .open = undo {
                         Button("Open") { app.assist.undo(done) }.buttonStyle(.glass).controlSize(.small)
@@ -710,11 +688,13 @@ struct AIHistory: View {
                     }
                 }
             }
+            .contentShape(.rect)
+            .help(done.at.formatted(date: .abbreviated, time: .shortened))
         }
         if history.count > Self.few {
             HStack {
                 Spacer()
-                Button(all ? "Show fewer" : "Show all \(history.count)") { all.toggle() }.buttonStyle(.glass).controlSize(.small)
+                Button(all ? "Show less" : "Show more") { all.toggle() }.buttonStyle(.glass).controlSize(.small)
             }
         }
     }
@@ -725,9 +705,6 @@ struct Memories: View {
     @Environment(PetalApp.self) private var app
 
     var body: some View {
-        if app.assist.memories.isEmpty {
-            Text("Nothing yet.").font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
-        }
         ForEach(app.assist.memories) { memory in
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(memory.text).font(.system(size: TextSize.body)).fixedSize(horizontal: false, vertical: true)
@@ -784,7 +761,7 @@ struct AllowedKindName: View {
     }
 }
 
-/// What macOS lets Petal see: each permission, what it's for in a few words, and where it stands (Allowed, or the
+/// What macOS lets Petal do: each permission, what it's for in a few words, and where it stands (Allowed, or the
 /// button that asks). Checked every 1.5 s; a row draws again only when its own answer changes.
 struct Permissions: View {
     @Environment(PetalApp.self) private var app
@@ -800,13 +777,13 @@ struct Permissions: View {
         let _ = BodyCount.hit("PermissionsSettings")
         PermissionRow(symbol: "accessibility", title: Windows.list,
                       help: trusted ? "Windows, badges, notes on windows, using your apps" : "For your windows, badges and apps. " + Windows.howToAllow) {
-            if trusted { Allowed() } else { AccentButton(title: "Allow…") { Windows.askForPermission() } }
+            if trusted { AllowedMark() } else { Button("Allow…") { Windows.askForPermission() }.buttonStyle(.glass) }
         }
         .onReceive(timer) { _ in check() }
         .onAppear { check() }
         PermissionRow(symbol: "rectangle.dashed.badge.record", title: "Screen Recording",
-                      help: !capture && askedCapture ? "Once it’s allowed, restart Petal to finish. " + Windows.giveAgain : "A still of each window in previews, never a recording") {
-            if capture { Allowed() } else { AccentButton(title: "Allow…") { Capture.askForPermission(); askedCapture = true } }
+                      help: !capture && askedCapture ? "Once it’s allowed, restart Petal to finish. " + Windows.giveAgain : "Still pictures for window previews. Nothing is recorded.") {
+            if capture { AllowedMark() } else { Button("Allow…") { Capture.askForPermission(); askedCapture = true }.buttonStyle(.glass) }
         }
         PermissionRow(symbol: "safari", title: "Browsers", help: "Which site a tab is on") {
             BrowserAccessButton(asking: $asking)
@@ -818,9 +795,9 @@ struct Permissions: View {
                 }
                 .buttonStyle(.glass)
             } else if players.contains(.notAsked) {
-                AccentButton(title: "Allow…") { askPlayers() }
+                Button("Allow…") { askPlayers() }.buttonStyle(.glass)
             } else if players.contains(.allowed) {
-                Allowed()
+                AllowedMark()
             } else {
                 Text("Asks when Music or Spotify is open").font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
             }
@@ -848,11 +825,12 @@ struct Permissions: View {
         }
     }
 
-    private struct Allowed: View {
-        var body: some View {
-            Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                .font(.system(size: TextSize.callout, weight: .medium))
-        }
+}
+
+/// A permission already given: said quietly, as nothing is left to do.
+struct AllowedMark: View {
+    var body: some View {
+        Text("Allowed").font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
     }
 }
 
@@ -872,13 +850,13 @@ struct BrowserAccessButton: View {
             }
             .buttonStyle(.glass)
         } else if browsers.allAllowed || Browsers.installed().isEmpty {
-            Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                .font(.system(size: TextSize.callout, weight: .medium))
+            AllowedMark()
         } else {
-            AccentButton(title: "Allow…") {
+            Button("Allow…") {
                 asking = true
                 browsers.askAll { asking = false }
             }
+            .buttonStyle(.glass)
         }
     }
 }
@@ -909,7 +887,7 @@ extension SettingsList {
         SettingsBlock([
             SettingsEntry("petal", "Petal", words: "version website github open source edgetr") { AboutRow(title: $0) },
         ]),
-        SettingsBlock("Help", footer: "You see a report before it’s sent. Posting it needs a GitHub account.", [
+        SettingsBlock("Help", [
             SettingsEntry("doctor", "Check Petal", words: "doctor fix problem report bug broken") { _ in DoctorRows() },
         ]),
         SettingsBlock("Updates", [
@@ -966,7 +944,8 @@ struct UpdateRow: View {
     }
 }
 
-/// "Check Petal": the doctor's findings, a button to fix what it can, and a way to report what it can't.
+/// "Check Petal": the problems the doctor found (what's fine isn't listed), a button to fix what it can, and a way to
+/// report what it can't.
 struct DoctorRows: View {
     @Environment(PetalApp.self) private var app
     @State private var findings: [Doctor.Finding] = []
@@ -974,10 +953,14 @@ struct DoctorRows: View {
     @State private var reporting = false
 
     var body: some View {
-        ForEach(permissionFindings + findings) { finding in
+        let shown = (permissionFindings + findings).filter { $0.level != "ok" || $0.fixed != nil }
+        if !findings.isEmpty, shown.isEmpty {
+            Text("No problems found.").font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
+        }
+        ForEach(shown) { finding in
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: finding.level == "ok" ? "checkmark.circle.fill" : finding.level == "warn" ? "exclamationmark.circle.fill" : "xmark.circle.fill")
-                    .foregroundStyle(finding.level == "ok" ? .green : finding.level == "warn" ? .orange : .red)
+                Image(systemName: finding.fixed != nil ? "checkmark.circle.fill" : finding.level == "warn" ? "exclamationmark.circle.fill" : "xmark.circle.fill")
+                    .foregroundStyle(finding.fixed != nil ? .green : finding.level == "warn" ? .orange : .red)
                 Text(finding.text + (finding.fixed.map { " Fixed: \($0)." } ?? "")).font(.system(size: TextSize.callout))
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -985,7 +968,7 @@ struct DoctorRows: View {
         HStack(spacing: 8) {
             Button(findings.isEmpty ? "Check Petal" : "Check again") { run(fix: false) }.buttonStyle(.glass)
             if findings.contains(where: { $0.fixable == true && $0.fixed == nil }) {
-                AccentButton(title: "Fix these") { run(fix: true) }
+                AccentButton(title: "Fix problems") { run(fix: true) }
             }
             if working { ProgressView().controlSize(.small) }
             Spacer(minLength: 8)
@@ -998,9 +981,9 @@ struct DoctorRows: View {
     private var permissionFindings: [Doctor.Finding] {
         guard !findings.isEmpty else { return [] }
         return [Doctor.Finding(level: Windows.trusted ? "ok" : "warn", area: "permissions",
-                               text: Windows.trusted ? "Petal can see your windows." : "Petal can't see your windows yet: allow it under Privacy. " + Windows.howToAllow),
+                               text: "Petal can't see your windows yet: allow it under Privacy. " + Windows.howToAllow),
                 Doctor.Finding(level: Capture.allowed ? "ok" : "warn", area: "permissions",
-                               text: Capture.allowed ? "Window previews are allowed." : "Window previews need Screen Recording (optional).")]
+                               text: "Window previews need Screen Recording (optional).")]
     }
 
     private func run(fix: Bool) {
@@ -1035,7 +1018,7 @@ struct ReportSheet: View {
                 .frame(height: 220)
                 .padding(8)
                 .glassEffect(.clear, in: .rect(cornerRadius: Radius.tile))
-                Text("This is posted on Petal’s GitHub page, where anyone can read it, and needs a GitHub account. It leaves out your name, window titles and files.")
+                Text("Anyone can read it on Petal’s GitHub page. Posting needs a GitHub account. Your name, window titles and files are left out.")
                     .font(.system(size: TextSize.small)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if !status.isEmpty { Text(status).font(.system(size: TextSize.callout)).foregroundStyle(.secondary).textSelection(.enabled) }
@@ -1044,10 +1027,10 @@ struct ReportSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 if preview.isEmpty {
-                    Button("Show the report") { run(["--preview"]) { preview = $0 } }
+                    Button("Preview report") { run(["--preview"]) { preview = $0 } }
                         .buttonStyle(.glassProminent).disabled(what.trimmingCharacters(in: .whitespaces).isEmpty || working)
                 } else {
-                    Button("Post it") { run(["--yes"]) { status = $0.split(separator: "\n").last.map(String.init) ?? "" } }
+                    Button("Post on GitHub") { run(["--yes"]) { status = $0.split(separator: "\n").last.map(String.init) ?? "" } }
                         .buttonStyle(.glassProminent).disabled(working || !status.isEmpty)
                 }
             }

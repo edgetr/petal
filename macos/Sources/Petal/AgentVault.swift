@@ -143,7 +143,7 @@ extension Assist {
     /// Before an agent outside Petal uses a vault item (`grant`: the item's id, or new logins): what it's allowed.
     /// `who` is the identity read off the socket when the request came in, carried with it: with none, nothing
     /// goes on. Petal's own chats keep their rules (no grant). A verified agent with a grant for this item in this
-    /// project goes on; any other asks the person with a card: Always for this project (only for Claude Code or
+    /// project goes on; any other asks the person with a card: Always allow in this project (only for Claude Code or
     /// Codex signed by its maker, never the home folder), Allow once, or Don't (the default). Every use is kept in
     /// What Petal AI did.
     /// `go` gets the operation's pass (nil for Petal's own chats): the fill checks it again right before each field
@@ -174,7 +174,7 @@ extension Assist {
             let card = UUID().uuidString
             var kept: String?
             ask("agent-vault", AgentAccess.fillQuestion(who, what: what, home: home), detail: agentDetail(who, said: said, how: "It never sees the secret: Petal fills it in itself."), always: true, warn: true,
-                allow: "Allow once", owner: caller, keep: keep ? "Always for this project" : nil, mark: who.agent,
+                allow: "Allow once", owner: caller, keep: keep ? "Always allow in this project" : nil, mark: who.agent,
                 kept: { kept = grants.add(AgentAccess.Grant(item: item, title: title, project: who.project, agent: who.agent)) }) { allowed in
                 guard allowed else { return fail("The person didn't let \(who.label) use “\(title)”. Don't find another way; ask them.") }
                 self.did(record)
@@ -310,7 +310,7 @@ extension Assist {
                 let how = "It never sees \(it): Petal gives \(it) to the command and takes \(it) out of what the command prints."
                 let detail = [AgentAccess.keyCommand(fullCommand), self.agentDetail(who, said: "", how: how)].compactMap { $0 }.joined(separator: " ")
                 self.ask("agent-key", AgentAccess.keyQuestion(who, titles: missing.map(\.item.title), command: command, home: self.home), detail: detail,
-                         always: true, warn: true, allow: "Allow once", owner: owner, keep: keep ? "Always for this project" : nil, mark: who.agent,
+                         always: true, warn: true, allow: "Allow once", owner: owner, keep: keep ? "Always allow in this project" : nil, mark: who.agent,
                          kept: {
                              for pair in missing {
                                  kept[pair.item.id] = grants.add(AgentAccess.Grant(item: pair.item.id, title: pair.item.title, project: who.project, agent: who.agent))
@@ -379,15 +379,12 @@ struct AgentsCard: View {
 
     private var card: some View {
         SettingsGroup(title: "Other AI agents", footer: "They ask first unless allowed here. They never see a password or key, though a command made to show one still can.") {
-            if grants.grants.isEmpty {
-                Text("Nothing allowed yet.").font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
-            }
             ForEach(grants.grants.sorted { ($0.project, $0.title) < ($1.project, $1.title) }) { grant in
                 HStack(spacing: 10) {
                     AgentMark(agent: grant.agent).frame(width: 16, height: 16).frame(width: 24, height: 24)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(itemName(grant)).font(.system(size: TextSize.body))
-                        Text("\(grant.agent.name) · \(AgentAccess.shown(grant.project, home: NSHomeDirectory()))")
+                        Text("\(grant.agent.name) in \(AgentAccess.shown(grant.project, home: NSHomeDirectory()))")
                             .font(.system(size: TextSize.small)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     }
                     Spacer(minLength: 8)
@@ -488,7 +485,6 @@ struct AgentMark: View {
         case .claude: ProviderMark(provider: .claude)
         case .codex: ProviderMark(provider: .codex)
         case .unknown: Image(systemName: "questionmark.circle").resizable().scaledToFit().foregroundStyle(.secondary)
-        case .any: Image(systemName: "sparkles").resizable().scaledToFit().foregroundStyle(.secondary)
         default: Image(systemName: "terminal").resizable().scaledToFit().foregroundStyle(.secondary)
         }
     }

@@ -1733,7 +1733,7 @@ final class ViewerModel: Identifiable {
         return (fileID, stamp)
     }
 
-    nonisolated static let originalChangedText = "The original changed — make versions again."
+    nonisolated static let originalChangedText = "The original changed. Make versions again."
 
     /// The document's state changed: a set whose original isn't the loaded document any more holds its picks back,
     /// and whoever waits for one is told (with why, `pickState`).

@@ -20,13 +20,10 @@ enum Menus {
         menu.addItem(toggle("Auto-hide", config.autoHide) { config.setDock("autoHide", !config.autoHide) })
         menu.addItem(.separator())
         if app.chatProvider != nil {
-            menu.addItem(ClosureMenuItem(title: "Anything else? Ask Petal AI…") { app.claude.open(asking: nil) })
-            let hint = NSMenuItem(title: "Like “stop the icons bouncing” or “turn off the app glow”.", action: nil, keyEquivalent: "")
-            hint.isEnabled = false
-            menu.addItem(hint)
+            menu.addItem(ClosureMenuItem(title: "Ask Petal AI…") { app.claude.open(asking: nil) })
             menu.addItem(.separator())
         }
-        // A dock with no apps of its own yet (a new one, or modes that couldn't be read): macOS's Dock, one click away.
+        // A dock with no apps of its own yet: macOS's Dock, one click away.
         if config.apps.isEmpty { menu.addItem(ClosureMenuItem(title: "Import macOS’s Dock") { config.importSystemDock() }) }
         menu.addItem(ClosureMenuItem(title: "Petal Settings…") { app.settings.show() })
         menu.addItem(ClosureMenuItem(title: "Use macOS’s Dock") { app.useDock("macos") })
@@ -153,7 +150,7 @@ enum Menus {
     static func minimized(_ window: AppWindow, app id: String) {
         let menu = NSMenu()
         menu.addItem(header(window.title.isEmpty ? Apps.name(id) : window.title))
-        menu.addItem(ClosureMenuItem(title: "Show") { Windows.focus(window) })
+        menu.addItem(ClosureMenuItem(title: "Show Window") { Windows.focus(window) })
         menu.addItem(ClosureMenuItem(title: "Close Window") { Windows.close(window) })
         pop(menu)
     }
@@ -161,8 +158,8 @@ enum Menus {
     static func media(_ playing: NowPlaying) {
         let menu = NSMenu()
         menu.addItem(header(Apps.name(playing.player)))
-        menu.addItem(ClosureMenuItem(title: "Previous") { app.signals.control("previous track") })
-        menu.addItem(ClosureMenuItem(title: "Next") { app.signals.control("next track") })
+        menu.addItem(ClosureMenuItem(title: "Previous Track") { app.signals.control("previous track") })
+        menu.addItem(ClosureMenuItem(title: "Next Track") { app.signals.control("next track") })
         menu.addItem(ClosureMenuItem(title: "Show Player") { app.docks.launch(playing.player) })
         pop(menu)
     }

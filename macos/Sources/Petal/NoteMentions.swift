@@ -222,10 +222,10 @@ struct MentionMenuView: View {
                 }
                 Button { pick(index) } label: {
                     HStack(spacing: 8) {
-                        Text(symbol(choice.kind)).frame(width: 14)
+                        Image(systemName: symbol(choice.kind)).frame(width: 14)
                         Text(choice.name).lineLimit(1)
                         Spacer(minLength: 6)
-                        Text(hint(choice.kind)).opacity(0.6)
+                        if choice.kind == .petal { Text("Ask, then press Return").opacity(0.6) }
                     }
                     .font(.system(size: TextSize.callout))
                     .foregroundStyle(index == selected ? Color.white : Color(white: 0.11))
@@ -245,11 +245,7 @@ struct MentionMenuView: View {
     }
 
     private func symbol(_ kind: MentionChoice.Kind) -> String {
-        switch kind { case .petal: "✦"; case .note: "▢"; case .notebook: "▤" }
-    }
-
-    private func hint(_ kind: MentionChoice.Kind) -> String {
-        switch kind { case .petal: "ask, then Return"; case .note: ""; case .notebook: "notebook" }
+        switch kind { case .petal: "bubble.left.fill"; case .note: "note.text"; case .notebook: "book.closed" }
     }
 }
 

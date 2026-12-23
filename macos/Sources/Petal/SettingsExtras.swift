@@ -36,8 +36,9 @@ extension SettingsList {
     private static let tilingOn: (PetalApp) -> Bool = { $0.config.bool("tiling") }
 
     /// Tiling: its switch, and while it's on its gaps and its keys.
-    static let windows = SettingsBlock("Windows", footer: "Turning it off leaves every window where it is.", [
-        SettingsEntry(SettingToggle(key: "tiling", title: "Tile windows", detail: "Windows sit side by side and fill the screen."),
+    static let windows = SettingsBlock("Windows", [
+        SettingsEntry(SettingToggle(key: "tiling", title: "Tile windows",
+                                    tip: "Windows sit side by side and fill the screen. Turning it off leaves every window where it is."),
                       words: "tiling window manager layout"),
         SettingsEntry(SettingSlider(key: "tilingGaps", title: "Gaps", range: 0...32), words: "space between tiling", when: tilingOn),
         SettingsEntry("tilingKeys", "Tiling keys", words: "keyboard shortcuts swap float even", when: tilingOn) { _ in TilingKeys() },

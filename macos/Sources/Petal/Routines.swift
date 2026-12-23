@@ -1753,11 +1753,12 @@ enum Shortcuts {
 
 extension SettingsList {
     static let routines: [SettingsBlock] = [
-        SettingsBlock(footer: "Files are only moved, never deleted, and can be put back.", [
-            SettingsEntry(SettingToggle(key: "routines", title: "Run my routines"), words: "automation rules"),
+        SettingsBlock([
+            SettingsEntry(SettingToggle(key: "routines", title: "Run my routines", tip: "Files are only moved, never deleted, and can be put back."),
+                          words: "automation rules"),
             SettingsEntry("newRoutine", "Make a routine", words: "new add create tidy downloads") { title in
                 WithApp { app in
-                    SettingRow(title: title, help: "“Keep my Downloads tidy”") {
+                    SettingRow(title: title, tip: "For example: Keep my Downloads tidy") {
                         if app.chatProvider == nil {
                             // Routines are made by Petal AI: with none chosen, the way to one.
                             Button("Choose an AI") { SettingsBench.commands.send(.select(.ai)) }.buttonStyle(.glass)
@@ -1771,13 +1772,13 @@ extension SettingsList {
         SettingsBlock("Your routines", when: { !$0.routines.list.isEmpty }, [
             SettingsEntry("routineList", "Your routines", words: "routines list") { _ in RoutineList() },
         ]),
-        SettingsBlock("What they did", [
+        SettingsBlock("What they did", when: { !$0.routines.log.isEmpty }, [
             SettingsEntry("routineLog", "What your routines did", words: "routines log history put back undo") { _ in RoutineLog() },
         ]),
     ]
 }
 
-/// The person's routines: each in their own words, what it does, when it last ran, its switch and a way to remove it.
+/// The person's routines: each in their own words, what it does, its switch and a way to remove it.
 struct RoutineList: View {
     @Environment(PetalApp.self) private var app
     @Environment(\.settingsTint) private var tint
@@ -1794,13 +1795,10 @@ struct RoutineList: View {
                     Text(routines.summary(routine)).font(.system(size: TextSize.small)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if let why = Routines.skipped(routine) {
                         Text(why).font(.system(size: TextSize.small)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-                    } else if let last = routine.lastRun {
-                        Text("Last ran \(last, format: .relative(presentation: .named))\(routine.lastResult.isEmpty ? "" : ": " + routine.lastResult.prefix(1).lowercased() + routine.lastResult.dropFirst())")
-                            .font(.system(size: TextSize.small)).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
                 Spacer(minLength: 8)
-                RoundButton(symbol: "xmark") { deleting = routine }
+                RoundButton(symbol: "trash") { deleting = routine }.help("Delete this routine")
                 // The switch last, in the column every page's switches are in; none for a routine that can't run.
                 Toggle(routine.words, isOn: Binding(get: { routine.on }, set: { routines.setOn(routine.id, $0) }))
                     .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(tint)
@@ -1814,28 +1812,34 @@ struct RoutineList: View {
     }
 }
 
-/// What routines did, newest first, each with Put back where its files can go back.
+/// What routines did, newest first, each with Put back where its files can go back: the latest few, and the rest on asking.
 struct RoutineLog: View {
     @Environment(PetalApp.self) private var app
+    @State private var all = false
 
     var body: some View {
         let routines = app.routines
-        if routines.log.isEmpty {
-            Text("Nothing yet.").font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
-        }
-        ForEach(routines.log.prefix(40)) { entry in
+        let log = routines.log.prefix(40)
+        ForEach(all ? log : log.prefix(AIHistory.few)) { entry in
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.text).font(.system(size: TextSize.body)).lineLimit(2)
-                    Text("\(entry.name.isEmpty ? "" : entry.name + " · ")\(entry.at, format: .relative(presentation: .named))")
-                        .font(.system(size: TextSize.small)).foregroundStyle(.secondary).lineLimit(1)
+                    if !entry.name.isEmpty { Text(entry.name).font(.system(size: TextSize.small)).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: 8)
                 if entry.canUndo {
                     Button("Put back") { routines.undo(entry.id) }.buttonStyle(.glass).controlSize(.small)
                 } else if entry.undone {
-                    Text("Was put back").font(.system(size: TextSize.small)).foregroundStyle(.tertiary)
+                    Text("Put back").font(.system(size: TextSize.small)).foregroundStyle(.secondary)
                 }
+            }
+            .contentShape(.rect)
+            .help(entry.at.formatted(date: .abbreviated, time: .shortened))
+        }
+        if log.count > AIHistory.few {
+            HStack {
+                Spacer()
+                Button(all ? "Show less" : "Show more") { all.toggle() }.buttonStyle(.glass).controlSize(.small)
             }
         }
     }

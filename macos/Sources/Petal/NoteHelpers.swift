@@ -1792,7 +1792,7 @@ final class NoteHelpers {
                 let always = self.app.config.strings("aiAllowed").contains(kind)
                 // A real Always is shared; Allow once is this note's and this run's alone.
                 let grant = always ? "always:" + kind : NoteHelp.onceGrant(kind: kind, note: run.noteID, run: run.token.id)
-                if !already { self.stamp(run.noteID, label: "ALLOWED · \(provider.name.uppercased()) · \(short.uppercased())", grant: grant) }
+                if !already { self.stamp(run.noteID, label: "Allowed: \(provider.name) in \(short)", grant: grant) }
                 // The authorization this run works under: taking it back stops it.
                 run.token.hold(grant)
                 if always { run.token.hold("always:" + kind) }
@@ -2054,7 +2054,7 @@ final class NoteHelpers {
         let ending = run.token.ending(outcome: agent.outcome, asking: !agent.pendingAsk.isEmpty)
         switch ending {
         case .waitingOnPerson:
-            write(noteID) { $0.helper?.state = .waiting; $0.helper?.step = "Waiting for you: Allow or Don't" }
+            write(noteID) { $0.helper?.state = .waiting; $0.helper?.step = "Waiting for you" }
             return
         case .paused:
             // Parked by a tool, its note already says what it waits for.
@@ -2205,7 +2205,7 @@ final class NoteHelpers {
         // The coding helper's own Allow is stamped by its run; a removal's confirmation is no permission to keep.
         guard !request.kind.hasPrefix("code:"), !request.kind.hasPrefix("remove:") else { return }
         let always = choice == .always && !request.every
-        let label = (always ? "ALWAYS · " : "ALLOWED · ") + request.title.uppercased()
+        let label = (always ? "Always allowed: " : "Allowed: ") + request.title
         // Allow once and Buy: this note's and this run's alone; only a real Always is shared.
         let grant = always ? "always:" + request.kind : NoteHelp.onceGrant(kind: request.kind, note: noteID, run: runs[noteID]?.token.id ?? "none")
         stamp(noteID, label: label, grant: grant)
@@ -2221,7 +2221,7 @@ final class NoteHelpers {
         let label = agent.pendingAsk.map(\.label).first ?? "a command"
         let grant = NoteHelp.rulesGrant(rules, note: noteID, run: run.token.id)
         grantedRules[grant] = rules
-        stamp(noteID, label: "ALLOWED · " + label.uppercased(), grant: grant)
+        stamp(noteID, label: "Allowed: " + label, grant: grant)
         write(noteID) { file in file.helper?.state = .working; file.helper?.step = "Allowed" }
         // Its continuation is the same run's next turn: a call like any other (`start`), kept with the run while it
         // waits (its gate, a pause), in the place among those working that the run kept while it asked.
@@ -2241,7 +2241,7 @@ final class NoteHelpers {
         runs[noteID]?.token.hold(grant)
         let mac = self.mac
         Self.shield([label]) { shown in
-            let stamp = NoteHelp.Stamp(label: shown?.first?.text ?? "ALLOWED", grant: grant, mac: mac)
+            let stamp = NoteHelp.Stamp(label: shown?.first?.text ?? "Allowed", grant: grant, mac: mac)
             self.write(noteID) { file in if !file.stamps.contains(stamp) { file.stamps.append(stamp) } }
         }
     }

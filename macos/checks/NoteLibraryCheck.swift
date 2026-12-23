@@ -53,7 +53,7 @@ struct NoteLibraryCheck {
         task.extra = [(key: "task", lines: [#"task: [ { kind: tab, title: "Quote A", url_or_path: "https://insure.example/a" }, { kind: file, title: Quote, url_or_path: "/Users/someone/Quote B.pdf" }, { kind: mail, title: Agent, url_or_path: "<abc@mail.example>" }, { kind: window, title: Notes } ]"#])]
         let taskParts = NoteContract.taskItems(task)
         expect(taskParts.map(\.kind) == ["tab", "file", "mail", "window"] && taskParts[1].target == "/Users/someone/Quote B.pdf", "task items on one line", "\(taskParts)")
-        expect(taskParts.map(NoteTasks.chip) == ["insure.example", "Quote B.pdf", "Mail · Agent", "Notes"], "its chips", "\(taskParts.map(NoteTasks.chip))")
+        expect(taskParts.map(NoteTasks.chip) == ["insure.example", "Quote B.pdf", "Mail: Agent", "Notes"], "its chips", "\(taskParts.map(NoteTasks.chip))")
         let opens = taskParts.compactMap(NoteTasks.url)
         expect(opens.map(\.absoluteString) == ["https://insure.example/a", "file:///Users/someone/Quote%20B.pdf", "message://%3Cabc@mail.example%3E"],
                "Open all: the tab, the file and the mail by its message address; a window has nothing to open", "\(opens)")
@@ -141,7 +141,7 @@ struct NoteLibraryCheck {
         expect(parts.about == "The beds and the balcony." && parts.remembers == ["The south bed gets sun", "Seeds in the blue box"], "a cover's two parts", "\(parts)")
 
         let footerBack = NoteLibrary.footer(items[4].file, place: "example.com", now: now)
-        expect(footerBack.dot && footerBack.text.hasPrefix("Back "), "the line under a note: what's coming first", footerBack.text)
+        expect(footerBack.text.hasPrefix("Back "), "the line under a note: what's coming first", footerBack.text)
         expect(NoteLibrary.footer(items[1].file, place: "example.com", now: now).text == "example.com", "else where it's stuck")
         expect(NoteLibrary.footer(items[1].file, place: nil, now: now).text == "Not stuck anywhere", "else that it's on no place")
         expect(NoteLibrary.footer(items[7].file, place: nil, now: now).text == "Petal needs you", "a helper waiting for the person")

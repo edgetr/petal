@@ -545,7 +545,7 @@ struct BackgroundCheck {
         // MARK: Waiting for a display
 
         let waitingDisplay = NoteStatus.Facts(running: true, activity: "Opening Safari", waitingForDisplay: true)
-        expect(NoteStatus.line(waitingDisplay) == "Waiting for a display", "its turn for a display hasn't come", NoteStatus.line(waitingDisplay))
+        expect(NoteStatus.line(waitingDisplay) == "Waiting for a hidden screen", "its turn for a display hasn't come", NoteStatus.line(waitingDisplay))
         expect(NoteStatus.shows(waitingDisplay) && !NoteStatus.needsYou(waitingDisplay), "it shows, and isn't waiting for the person")
         expect(NoteStatus.line(NoteStatus.Facts(running: true, asking: "Let Petal AI use Safari?", waitingForDisplay: true)) == "Waiting for you: Let Petal AI use Safari?",
                "a question for the person comes first")
@@ -556,7 +556,7 @@ struct BackgroundCheck {
         let waitingApp = NoteStatus.Facts(running: true, activity: "Opening a file", waitingForApp: "TextEdit")
         expect(NoteStatus.line(waitingApp) == "Waiting for TextEdit", "its turn for an app hasn't come", NoteStatus.line(waitingApp))
         expect(NoteStatus.waiting(for: "") == "Waiting for an app", "an app with no name")
-        expect(NoteStatus.line(NoteStatus.Facts(running: true, waitingForDisplay: true, waitingForApp: "TextEdit")) == "Waiting for a display",
+        expect(NoteStatus.line(NoteStatus.Facts(running: true, waitingForDisplay: true, waitingForApp: "TextEdit")) == "Waiting for a hidden screen",
                "waiting for a display comes first: without one it can't use the app either")
         expect(NoteStatus.line(NoteStatus.Facts(running: true, asking: "Let Petal AI use TextEdit?", waitingForApp: "TextEdit")) == "Waiting for you: Let Petal AI use TextEdit?",
                "a question for the person still comes before it")

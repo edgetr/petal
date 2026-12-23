@@ -120,7 +120,7 @@ extension NoteDesk {
         let when = event.allDay ? event.start.formatted(date: .complete, time: .omitted) : event.start.formatted(date: .complete, time: .shortened)
         alert.informativeText = event.guessed ? "The note names no time, so Petal picked \(when). You can change it in Calendar." : when
         alert.addButton(withTitle: "Add")
-        alert.addButton(withTitle: "Don't")
+        alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         nonisolated(unsafe) let store = EKEventStore()
         store.requestWriteOnlyAccessToEvents { granted, _ in
@@ -250,11 +250,7 @@ struct NotebookFanView: View {
                 done()
                 app.notesWindow.show(.notebook(book.name))
             } label: {
-                HStack(spacing: 6) {
-                    Text(book.name).fontWeight(.semibold)
-                    Image(systemName: "arrow.up.right")
-                }
-                .font(.system(size: TextSize.callout)).padding(.horizontal, 10).padding(.vertical, 5)
+                Text(book.name).font(.system(size: TextSize.callout, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 5)
                 .glassEffect(.regular.interactive(), in: .capsule)
             }
             .buttonStyle(.plain)

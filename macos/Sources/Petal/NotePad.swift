@@ -20,7 +20,7 @@ struct NotePadButton: View {
     let size: CGFloat
     @State private var pressed = false
 
-    static let tip = "New note · drag it anywhere"
+    static let tip = "New note. Click, or drag it anywhere."
 
     var body: some View {
         NotePadMark(color: app.paper.store.color(of: app.paper.defaultNotebook))

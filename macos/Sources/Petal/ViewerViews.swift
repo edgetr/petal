@@ -133,21 +133,21 @@ enum ViewerDrop {
     }
 }
 
-/// The bar: the file's name and where in it ("Roadmap.pptx · Slide 3 of 9"), "Updated just now" after it changed
+/// The bar: the file's name and where in it ("Roadmap.pptx", "Slide 3 of 9"), "Updated just now" after it changed
 /// on disk, a new note, and Open in <app>, one click away.
 struct ViewerBar: View {
     let model: ViewerModel
 
     var body: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 0) {
+            HStack(spacing: 10) {
                 Text(model.name).font(.system(size: TextSize.body, weight: .semibold)).foregroundStyle(Color(white: 0.114))
                 if model.pageCount > 0 {
-                    Text(" · \(model.unit.title) \(model.current + 1) of \(model.pageCount)").font(.system(size: TextSize.body)).foregroundStyle(ViewerLook.gray)
+                    Text("\(model.unit.title) \(model.current + 1) of \(model.pageCount)").font(.system(size: TextSize.body)).foregroundStyle(ViewerLook.gray)
                 }
                 TimelineView(.periodic(from: .now, by: 20)) { time in
                     if let updated = ViewerUpdated.label(model.updated, now: time.date) {
-                        Text(" · " + updated).font(.system(size: TextSize.body)).foregroundStyle(ViewerLook.gray)
+                        Text(updated).font(.system(size: TextSize.body)).foregroundStyle(ViewerLook.gray)
                     }
                 }
             }
@@ -649,7 +649,7 @@ struct ViewerMarginView: View {
         let others = paper.file.places.count - 1
         let shortWhere = spot.moved ? "passage moved" : !place.quote.isEmpty ? (spot.page.map { "\(model.unit.word) \($0 + 1)" } ?? "this file")
             : place.spot.isEmpty ? "this file" : place.spot
-        let longWhere = spot.moved ? place.label() + " · passage moved" : place.label()
+        let longWhere = spot.moved ? place.label() + ", passage moved" : place.label()
         PaperView(paper: paper, color: color, glass: desk.glass, face: face, place: open ? longWhere : shortWhere, notebook: paper.notebook,
                   others: others == 1 ? paper.file.places.first { !$0.samePlace(place) }?.label() ?? "" : others > 1 ? "\(others) places" : "",
                   footer: model.lensKey == paper.key ? "Follows what you select" : desk.footer(paper),
@@ -697,14 +697,12 @@ struct ViewerLensSlot: View {
     var body: some View {
         let tint = PaperLook.rgb(color)
         VStack(alignment: .leading, spacing: 1) {
-            Text("✦ Petal").font(.system(size: TextSize.small, weight: .semibold)).opacity(0.85)
+            Text(NoteHelp.petal).font(.system(size: TextSize.small, weight: .semibold)).opacity(0.85)
             // Asked and not answered yet: a faint mark where the answer will be. No answer: why, faintly.
             Text(answer.text.isEmpty ? "…" : answer.text).font(.system(size: TextSize.callout)).fixedSize(horizontal: false, vertical: true)
                 .opacity(answer.text.isEmpty || answer.faint ? 0.55 : 1)
         }
         .foregroundStyle(PaperLook.color(NoteInk.ink(tint)))
-        .padding(.leading, 9)
-        .overlay(alignment: .leading) { Rectangle().fill(Color(nsColor: color).opacity(0.4)).frame(width: 2) }
         .padding(10)
         .frame(width: ViewerLook.openWidth, alignment: .leading)
         .background(PaperLook.color(NoteInk.paper(tint)), in: .rect(cornerRadius: Radius.tile))
@@ -796,14 +794,14 @@ struct ViewerVersionsStrip: View {
                             Rectangle().stroke(Color(nsColor: .controlAccentColor), lineWidth: 3).padding(-3)
                         }
                     }
-                    HStack(spacing: 0) {
-                        Text(version.label + " · ").foregroundStyle(ViewerLook.caption)
+                    HStack(spacing: 8) {
+                        Text(version.label).foregroundStyle(ViewerLook.caption)
                         if set.picked == version.id {
                             Text("Picked").foregroundStyle(ViewerLook.caption).fontWeight(.semibold)
                         } else if set.picked == nil, !version.refused, !held {
                             Button { model.use(version) } label: { Text("Use this").underline().foregroundStyle(ViewerLook.caption) }
                                 .buttonStyle(.plain)
-                                .help("Tell whoever made these that this is the one (the file itself isn't changed here)")
+                                .help("The original file isn't changed")
                         }
                     }
                     .font(.system(size: TextSize.small))

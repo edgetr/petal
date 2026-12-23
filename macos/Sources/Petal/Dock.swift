@@ -1377,7 +1377,7 @@ struct ClaudeButton: View {
                 .scaleEffect(fileOver ? 1.22 : hovering ? 1.08 : 1)
                 .rotationEffect(.degrees(fileOver ? -10 : 0))
                 .phaseAnimator(app.claude.looseWorking ? [1.0, 0.4] : [1.0]) { mark, phase in mark.opacity(phase) } animation: { _ in .easeInOut(duration: 0.8) }
-            if app.config.bool("claudeUsage") { UsageRing(usage: app.usage, size: size, line: 2.5, track: false) }
+            if app.config.bool("claudeUsage") { UsageRing(usage: app.usage, size: size) }
             if let dropped {
                 Image(nsImage: dropped).resizable().frame(width: size * 0.5, height: size * 0.5)
                     .keyframeAnimator(initialValue: DropFall(), trigger: swallowed) { content, value in
@@ -1399,7 +1399,7 @@ struct ClaudeButton: View {
         .clearGlass(in: .circle, pressed: pressed)
         // A sticky note waits for the person (its window in front, its tab showing, an answer): hovering shows which.
         .overlay(alignment: .topTrailing) {
-            if app.claude.needsYou { Badge(text: "✦", icon: size * 0.8).offset(x: size * 0.08, y: -size * 0.08) }
+            if app.claude.needsYou { Badge(text: "!", icon: size * 0.8).offset(x: size * 0.08, y: -size * 0.08) }
         }
         .animation(.easeOut(duration: 0.12), value: hovering)
         .animation(.spring(response: 0.32, dampingFraction: 0.6), value: fileOver)
@@ -1537,7 +1537,7 @@ struct ClaudeMark: View {
         if let image = Self.image {
             Image(nsImage: image).resizable().scaledToFit()
         } else {
-            Image(systemName: "sparkle").resizable().scaledToFit().foregroundStyle(Color(red: 0.85, green: 0.47, blue: 0.34))
+            Image(systemName: "bubble.left.fill").resizable().scaledToFit().foregroundStyle(Color(red: 0.85, green: 0.47, blue: 0.34))
         }
     }
 }
@@ -1545,9 +1545,8 @@ struct ClaudeMark: View {
 /// How much of the fullest Claude limit is used: the accent, then amber, then red as it fills.
 struct UsageRing: View {
     let usage: Usage
-    var size: CGFloat = 64
-    var line: CGFloat = 6
-    var track = true
+    let size: CGFloat
+    var line: CGFloat = 2.5
 
     static func color(_ used: Double) -> Color {
         used >= 0.9 ? Color(red: 1, green: 0.30, blue: 0.43) : used >= 0.7 ? Color(red: 1, green: 0.70, blue: 0.28)
@@ -1557,15 +1556,10 @@ struct UsageRing: View {
     var body: some View {
         let used = usage.worst?.percent
         ZStack {
-            if track { Circle().stroke(.white.opacity(0.15), lineWidth: line) }
             if let used {
                 Circle().trim(from: 0, to: max(0.02, used))
                     .stroke(Self.color(used), style: StrokeStyle(lineWidth: line, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-            }
-            if track {
-                Text(used.map { "\(Int(((1 - $0) * 100).rounded()))%" } ?? "–")
-                    .font(.system(size: size * 0.24, weight: .semibold).monospacedDigit())
             }
         }
         .frame(width: size, height: size)
@@ -1877,7 +1871,7 @@ struct NowPlayingSlot: View {
             if let artwork = app.signals.artwork {
                 Image(nsImage: artwork).resizable().scaledToFill()
             } else {
-                Image(systemName: "music.note").font(.system(size: icon * 0.5)).foregroundStyle(Color(nsColor: app.accent))
+                Image(systemName: "music.note").font(.system(size: icon * 0.5)).foregroundStyle(.white.opacity(0.7))
             }
             if hovering || !playing.playing {
                 Color.black.opacity(0.38)
