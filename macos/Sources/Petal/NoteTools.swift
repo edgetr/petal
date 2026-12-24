@@ -446,7 +446,7 @@ extension NoteDesk {
             }
             guard !quiet, wanted == .passage || wanted == nil else { return finish(nil) }
             // The same selection read as a note's own (petal_look's rule, the scene's window and tab still in front).
-            self.passage(in: scene, privacy: privacy) { selected in
+            self.passage(in: scene, privacy: privacy) { selected, _ in
                 switch selected {
                 case .text(let quote, let before, let after): finish((quote, before, after))
                 case .refused where wanted == .passage, .changed: done(nil)

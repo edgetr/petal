@@ -14,10 +14,19 @@ struct TileLook: Equatable {
     var dark: Bool
     var glow: Bool
     var accent: NSColor
-    /// How large an icon can get, of its size (its picture is made for that).
+    /// How large magnification can make an icon, of its size (it has a second picture made for that).
     var largest: CGFloat
+    /// How much an icon grows under the pointer (`hoverLift`), 0 when it doesn't.
+    var lift: CGFloat = 0
 
     var vertical: Bool { position != "bottom" }
+
+    /// To a whole pixel: a picture drawn between two is blurred, which shows on a display that isn't Retina.
+    func snapped(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
+    /// An icon's side as it's drawn.
+    var side: CGFloat { max(1, snapped(metrics.tile)) }
+    /// What an icon under the pointer grows by: a whole pixel or more on each side.
+    var grown: CGFloat { lift > 0 ? 1 + 2 * max(1 / scale, snapped(side * lift / 2)) / side : 1 }
 }
 
 /// What every tile reads, read once each time the row is brought up to date.
@@ -122,6 +131,8 @@ final class Tile {
     private let picture = CALayer(), shade = CALayer(), shadeMask = CALayer()
     private let badge = CALayer(), dot = CALayer(), line = CALayer()
     private let bar = CALayer(), filled = CALayer()
+    /// Its picture, pixel for pixel as it's shown at rest, and a larger one for when it has grown.
+    private var plain: CGImage?, large: CGImage?
 
     private var drawn: (key: String, look: TileLook)?
     private var sized: TileLook?
@@ -145,7 +156,6 @@ final class Tile {
         glow.locations = [0, 0.5, 1]
         glow.opacity = 0
         picture.contentsGravity = .resizeAspect
-        picture.minificationFilter = .trilinear
         shade.backgroundColor = NSColor.black.cgColor
         shade.opacity = 0
         shade.mask = shadeMask
@@ -190,7 +200,7 @@ final class Tile {
 
     func set(_ new: DockSlot, state: TileState, live: Bool) {
         slot = new
-        let look = state.look, metrics = look.metrics, size = metrics.tile
+        let look = state.look
         if sized != look {
             sized = look
             lay(look)
@@ -205,11 +215,10 @@ final class Tile {
         let art = DockArt.picture(for: new, state: state)
         if drawn?.key != art.key || drawn?.look != look {
             drawn = (art.key, look)
-            let image = DockArt.pixels(art.image(), points: size * look.largest, scale: look.scale)
-            still {
-                picture.contents = image
-                shadeMask.contents = image
-            }
+            let image = art.image(), most = max(look.largest, look.grown)
+            plain = DockArt.pixels(image, points: look.side, scale: look.scale)
+            large = most > 1 ? DockArt.pixels(image, points: look.side * most, scale: look.scale) : nil
+            still { showPicture() }
         }
         let item = new.item
         // The glow (`appGlow`): only the app in front, softly, in its own color.
@@ -239,7 +248,7 @@ final class Tile {
 
     /// Everything's size and place in its slot.
     private func lay(_ look: TileLook) {
-        let metrics = look.metrics, size = metrics.tile
+        let metrics = look.metrics, size = look.side
         let bounds = look.vertical ? CGRect(x: 0, y: 0, width: metrics.thickness, height: metrics.pitch) : CGRect(x: 0, y: 0, width: metrics.pitch, height: metrics.thickness)
         let middle = CGPoint(x: bounds.midX, y: bounds.midY)
         still {
@@ -262,7 +271,10 @@ final class Tile {
             for layer in [picture, shade] {
                 layer.bounds = CGRect(x: 0, y: 0, width: size, height: size)
                 layer.position = middle
+                // (Shrinking a picture made for a magnified icon; at rest it's shown as it is.)
+                layer.minificationFilter = look.largest > 1 ? .trilinear : .linear
             }
+            shadeMask.minificationFilter = picture.minificationFilter
             shadeMask.frame = shade.bounds
             dot.bounds = CGRect(x: 0, y: 0, width: DockMetrics.dot, height: DockMetrics.dot)
             dot.cornerRadius = DockMetrics.dot / 2
@@ -271,7 +283,7 @@ final class Tile {
             case "right": dot.position = CGPoint(x: bounds.maxX - DockMetrics.dotInset, y: middle.y)
             default: dot.position = CGPoint(x: middle.x, y: DockMetrics.dotInset)
             }
-            let long = metrics.thickness * 0.71
+            let long = look.snapped(metrics.thickness * 0.71)
             line.bounds = look.vertical ? CGRect(x: 0, y: 0, width: long, height: 1) : CGRect(x: 0, y: 0, width: 1, height: long)
             // (A line's slot is narrower than an icon's: its layer is centred on the place, whose bounds follow in `place`.)
             line.position = middle
@@ -304,7 +316,8 @@ final class Tile {
             badge.anchorPoint = CGPoint(x: 1, y: 1)
             // Over the corner of what's drawn of an icon, which keeps a margin inside its square.
             let corner = look.metrics.tile * 0.53
-            badge.position = CGPoint(x: holder.bounds.midX + corner, y: holder.bounds.midY + corner)
+            let edge = look.side / 2 + look.snapped(corner - look.side / 2)   // whole pixels from the picture's, which is on them
+            badge.position = CGPoint(x: holder.bounds.midX + edge, y: holder.bounds.midY + edge)
             badge.isHidden = false
         }
     }
@@ -319,13 +332,27 @@ final class Tile {
     }
 
     /// Its picture as it's drawn, for the one that follows the pointer.
-    var image: CGImage? { picture.contents.map { $0 as! CGImage } }
+    var image: CGImage? { plain }
+
+    /// The picture made for the size it's shown at. (The caller turns implicit animations off.)
+    private func showPicture() {
+        let image = amount > 0 || magnified.scale > 1 ? large ?? plain : plain
+        guard picture.contents == nil || (picture.contents as! CGImage) !== image else { return }
+        picture.contents = image
+        shadeMask.contents = image
+    }
 
     // MARK: Where it is
 
     func place(_ rect: CGRect, animated: Bool) {
         frame = rect
-        let target = CGPoint(x: rect.midX, y: rect.midY)
+        // What's drawn starts on a whole pixel: the slots after a line don't.
+        var target = CGPoint(x: rect.midX, y: rect.midY)
+        if let look = sized {
+            let long = look.snapped(look.metrics.thickness * 0.71)
+            let drawn = slot.kind != .divider ? CGSize(width: look.side, height: look.side) : look.vertical ? CGSize(width: long, height: 1) : CGSize(width: 1, height: long)
+            target = CGPoint(x: look.snapped(target.x - drawn.width / 2) + drawn.width / 2, y: look.snapped(target.y - drawn.height / 2) + drawn.height / 2)
+        }
         guard place.position != target else { return }
         let from = place.presentation()?.position ?? place.position
         still { place.position = target }
@@ -399,12 +426,16 @@ final class Tile {
     func setLift(_ amount: CGFloat) {
         guard amount != self.amount, let look = sized else { return }
         self.amount = amount
-        let rise = Self.inward(look.position, look.metrics.tile * amount * 1.7)
-        var transform = CATransform3DMakeScale(1 + amount, 1 + amount, 1)
+        // By whole pixels, so it's as sharp there as at rest.
+        let rise = Self.inward(look.position, look.snapped(look.metrics.tile * amount * 1.7)), size = amount > 0 ? look.grown : 1
+        var transform = CATransform3DMakeScale(size, size, 1)
         transform.m41 = rise.key.hasSuffix("x") ? rise.value : 0
         transform.m42 = rise.key.hasSuffix("y") ? rise.value : 0
         let from = lift.presentation()?.transform ?? lift.transform
-        still { lift.transform = transform }
+        still {
+            lift.transform = transform
+            showPicture()
+        }
         ease(lift, "transform", to: NSValue(caTransform3D: transform), from: NSValue(caTransform3D: from), duration: 0.14)
     }
 
@@ -413,6 +444,7 @@ final class Tile {
         guard magnified.scale != scale || magnified.shift != shift, let look = sized else { return }
         magnified = (scale, shift)
         grow.transform = CATransform3DMakeScale(scale, scale, 1)
+        showPicture()
         place.transform = look.vertical ? CATransform3DMakeTranslation(0, -shift, 0) : CATransform3DMakeTranslation(shift, 0, 0)
     }
 
@@ -477,7 +509,10 @@ enum DockArt {
     static func picture(for slot: DockSlot, state: TileState) -> Art {
         switch slot.kind {
         case .app(let item):
-            if item.missing { return Art(key: "missing", image: { question }) }
+            if item.missing {
+                guard let picture = KeptApps.picture(item.id) else { return Art(key: "missing", image: { question }) }
+                return Art(key: "gone:\(item.id)", image: { picture })
+            }
             if Sites.isWeb(item.id) { return Art(key: "\(item.id)#\(Sites.shared.icon(item.id) != nil)", image: { Apps.icon(item.id) }) }
             let limited = state.limited.contains(item.id)
             let version = Apps.iconVersion(item.id)
@@ -511,17 +546,28 @@ enum DockArt {
         }
     }
 
-    /// An image as pixels for a layer, `points` across.
+    /// An image as pixels for a layer `points` across, exactly as many as it's shown with. An app's icon is drawn from the
+    /// art made for 128 points or more: what it has nearest a small dock's size is made for 16 or 18, with less in it.
     static func pixels(_ image: NSImage, points: CGFloat, scale: CGFloat) -> CGImage? {
-        var rect = CGRect(origin: .zero, size: CGSize(width: points * scale, height: points * scale))
-        return image.cgImage(forProposedRect: &rect, context: nil, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+        let side = max(1, (points * scale).rounded()), from = max(128, side)
+        let shape = image.size.width > 0 && image.size.height > 0 ? image.size : CGSize(width: 1, height: 1)
+        let fit = from / max(shape.width, shape.height)
+        var rect = CGRect(x: 0, y: 0, width: shape.width * fit, height: shape.height * fit)
+        guard let art = image.cgImage(forProposedRect: &rect, context: nil, hints: [.interpolation: NSImageInterpolation.high.rawValue]) else { return nil }
+        let space = art.colorSpace.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let context = CGContext(data: nil, width: Int(side), height: Int(side), bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return art }
+        context.interpolationQuality = .high
+        let shrink = side / CGFloat(max(art.width, art.height)), size = CGSize(width: CGFloat(art.width) * shrink, height: CGFloat(art.height) * shrink)
+        context.draw(art, in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
+        return context.makeImage()
     }
 
     private static func draw(_ side: CGFloat = 128, _ body: @escaping (CGRect) -> Void) -> NSImage {
         NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in body(rect); return true }
     }
 
-    /// A kept app that isn't on this Mac any more: "?", as macOS's Dock shows one.
+    /// An app that isn't on this Mac, and that Petal never had a picture of: "?", as macOS's Dock shows one.
     static let question = draw { rect in
         let tile = rect.insetBy(dx: rect.width * 0.1, dy: rect.height * 0.1)
         NSColor(white: 0.55, alpha: 0.55).setFill()

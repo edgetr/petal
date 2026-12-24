@@ -99,12 +99,15 @@ final class AppStripView: NSView {
         accessibility()
     }
 
+    /// How much an icon grows under the pointer (`hoverLift`), 0 when it doesn't.
+    private var liftAmount: CGFloat { app.config.bool("hoverLift") && !Magnifier.enabled ? min(0.3, max(0, app.config.number("hoverLiftAmount"))) : 0 }
+
     private func sync(scale: CGFloat? = nil, dark: Bool? = nil) {
         guard let dock else { return }
         let config = app.config
         let now = TileLook(metrics: dock.layout.metrics, position: dock.layout.position, scale: scale ?? window?.backingScaleFactor ?? 2,
                            dark: dark ?? (effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua), glow: config.bool("appGlow"),
-                           accent: app.accent, largest: Magnifier.enabled ? 1 + Magnifier.amount : 1)
+                           accent: app.accent, largest: Magnifier.enabled ? 1 + Magnifier.amount : 1, lift: liftAmount)
         // (Another size while the line is dragged keeps the row: it's only laid out larger or smaller.)
         if let look, look.position != now.position || look.scale != now.scale {
             row?.container.removeFromSuperlayer()
@@ -218,6 +221,7 @@ final class AppStripView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
+        if let panel = window as? DockPanel { DockCover.shared.warm(panel) }
         dock?.magnifier.wake()
         updateHover()
     }
@@ -271,7 +275,7 @@ final class AppStripView: NSView {
 
     private func lift() {
         guard let row, let dock else { return }
-        let amount = app.config.bool("hoverLift") && !Magnifier.enabled ? min(0.3, max(0, app.config.number("hoverLiftAmount"))) : 0
+        let amount = liftAmount
         for tile in row.all { tile.setLift(tile.id == hovered && dock.dragging == nil && dock.slot(tile.id)?.kind != .divider ? amount : 0) }
     }
 

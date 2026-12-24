@@ -160,11 +160,12 @@ struct DockLayout: Equatable {
     }
 
     /// The size of icons that fits: the one asked for, or smaller as macOS's Dock makes them (`DockMetrics.fitted`,
-    /// counting what only macOS's Dock has too, so both come to the same size) and so that Petal's own buttons fit as well.
+    /// counting what only macOS's Dock has too, so both come to the same size) and so that Petal's own buttons fit as well:
+    /// they sit ahead of a row centred as macOS's Dock is, so as much is left free past its other end.
     static func tile(_ wanted: CGFloat, padding: CGFloat, own: Int, cells: Int, missing: Int, length: CGFloat) -> CGFloat {
         let size = DockMetrics.fitted(wanted, count: cells + missing, length: length, padding: padding)
         guard own > 0 else { return size }
-        return min(size, DockMetrics.fitted(wanted, count: cells + own + 1, length: length, padding: padding))
+        return min(size, DockMetrics.fitted(wanted, count: cells + missing + (own + 1) * 2, length: length, padding: padding))
     }
 
     /// The size macOS's Dock is asked for, for its icons to be `tile` too: `wanted` itself where it shrinks them to that

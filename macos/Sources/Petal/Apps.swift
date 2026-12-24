@@ -31,16 +31,18 @@ enum Apps {
         return found
     }
 
-    /// Asks Launch Services, or looks. Any thread. An app in the Trash is gone.
+    /// Asks Launch Services, or looks. Any thread. An app in the Trash is gone, and so is one that isn't where Launch
+    /// Services says (it goes on naming an app for a while after its disk is ejected).
     nonisolated static func locate(_ id: String) -> URL? {
         guard !Sites.isWeb(id) else { return nil }
         if AppKey.isPath(id) { return FileManager.default.fileExists(atPath: id) ? URL(fileURLWithPath: id) : nil }
         let trash = Stacks.trash.path + "/"
+        func here(_ url: URL) -> Bool { !url.path.hasPrefix(trash) && FileManager.default.fileExists(atPath: url.path) }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
-        return url.path.hasPrefix(trash) ? NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id).first { !$0.path.hasPrefix(trash) } : url
+        return here(url) ? url : NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id).first(where: here)
     }
 
-    nonisolated private static func stamp(_ url: URL) -> Date? {
+    nonisolated static func stamp(_ url: URL) -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: url.appending(path: "Contents/Info.plist").path))?[.modificationDate] as? Date
     }
 
@@ -76,11 +78,13 @@ enum Apps {
     private static func renew(_ id: String) {
         icons[id] = nil
         names[id] = nil
+        KeptApps.changed(id)
         LiveIcons.shared.changed(id)
     }
 
-    /// The icons' look changed: every one is read again.
-    static func forgetIcons() { icons = [:] }
+    /// The icons' look changed: every one is read again. `drawn`: those that draw their own (Calendar, Clock) keep the
+    /// picture they have until the new one is in, never their plain icon in between.
+    static func forgetIcons(except drawn: [String]) { icons = icons.filter { drawn.contains($0.key) } }
 
     /// An app's own live icon (Calendar's date, Clock's hands: LiveIcons).
     static func setIcon(_ image: NSImage, for id: String) {
@@ -168,7 +172,7 @@ enum Apps {
     static func name(_ id: String) -> String {
         if Sites.isWeb(id) { return Sites.domain(id) ?? id }   // a website shortcut is called by its site
         if let name = names[id] { return name }
-        guard let url = url(id) else { return AppKey.isPath(id) ? title(of: URL(fileURLWithPath: id)) : id }
+        guard let url = url(id) else { return KeptApps.name(id) ?? (AppKey.isPath(id) ? title(of: URL(fileURLWithPath: id)) : id) }
         let name = title(of: url)
         names[id] = name
         return name
@@ -177,7 +181,7 @@ enum Apps {
     static func icon(_ id: String) -> NSImage {
         if Sites.isWeb(id) { return Sites.shared.tile(id) }
         if let icon = icons[id] { return icon }
-        let icon = url(id).map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSImage(systemSymbolName: "app", accessibilityDescription: nil)!
+        let icon = url(id).map { NSWorkspace.shared.icon(forFile: $0.path) } ?? KeptApps.picture(id) ?? NSImage(systemSymbolName: "app", accessibilityDescription: nil)!
         icons[id] = icon
         return icon
     }

@@ -2527,8 +2527,10 @@ final class NoteDesk {
     /// `window`: the frame (Accessibility's coordinates) of the window it's made on, when that isn't the one in
     /// front (a drop on a window behind): its spot is recorded against that window.
     /// `open` false: made without opening it on the desk (Petal's viewer opens it in its margin).
+    /// `words`: where the sentence it's on is on the screen (Accessibility's coordinates), so it opens at its line
+    /// without waiting for the window to be searched for it.
     func make(on stick: NoteStick, in chosen: String? = nil, body: String = "", quote: String? = nil, chat: String = "", at point: CGPoint? = nil,
-              window: CGRect? = nil, expecting: NoteShelf.KeyboardRequests.Target? = nil, open opening: Bool = true) -> PaperNote? {
+              window: CGRect? = nil, expecting: NoteShelf.KeyboardRequests.Target? = nil, open opening: Bool = true, words: CGRect? = nil) -> PaperNote? {
         var file = NoteFile(body: body)
         file.places = [stick]
         file.chat = chat
@@ -2547,6 +2549,11 @@ final class NoteDesk {
         }
         guard opening else { return paper }
         if let scene, stick.kind != .desktop, stick.kind != .screen, let index = NoteMatch.best([stick], scene) { here[paper.key] = index }
+        if let words, let frame, frame.contains(CGPoint(x: words.midX, y: words.minY)), here[paper.key] != nil {
+            let placed = NoteShelf.passagePlacement(.at(words: words, visible: nil), window: frame)
+            lines[paper.key] = placed.line
+            passageRects[paper.key] = placed.pin
+        }
         open(paper.key, expecting: expecting)
         if stick.kind == .desktop || stick.kind == .screen { refreshSpaces() }
         return paper
@@ -2623,7 +2630,7 @@ final class NoteDesk {
         Self.read(running, mac: local.mac, anchors: fileAnchors) { scene, read in
             // A read refused (stale, or its app no longer in front): no note.
             guard self.activate(scene, read: read, ticket: ticket) else { return none(Self.frontChanged, mayRetry: true) }
-            self.passage(in: scene, privacy: privacy) { selected in
+            self.passage(in: scene, privacy: privacy) { selected, words in
                 // Checked again after the selection read: still the active scene, its app still in front.
                 guard NoteShelf.mayCreate(activated: true, activePID: self.scene?.pid, activeWindow: self.scene?.window, readPID: scene.pid,
                                           readWindow: scene.window, frontPID: NSWorkspace.shared.frontmostApplication?.processIdentifier) else {
@@ -2642,7 +2649,7 @@ final class NoteDesk {
                 // Where the sentence itself can't be the place (an app with no page or file to find it in again), the
                 // note goes on the window and starts with the words that were selected, so they aren't lost.
                 let body = first.kind == .passage ? "" : NoteShelf.quoted(passage?.quote)
-                self.make(on: first, body: body, quote: body.isEmpty ? nil : body)
+                self.make(on: first, body: body, quote: body.isEmpty ? nil : body, words: first.kind == .passage ? words : nil)
                 self.sayNear = nil
             }
         }
@@ -2655,7 +2662,7 @@ final class NoteDesk {
     static let unknownFront = "Petal couldn't tell where you are, so no note was made."
     static let frontChanged = "What's in front changed while Petal looked, so no note was made."
 
-    func passage(in scene: NoteScene, privacy: Int, _ done: @escaping @MainActor (Selected) -> Void) {
+    func passage(in scene: NoteScene, privacy: Int, _ done: @escaping @MainActor (Selected, CGRect?) -> Void) {
         let pid = scene.pid, bundle = scene.app
         Self.queue.async {
             let read = Self.selection(pid: pid)
@@ -2669,10 +2676,10 @@ final class NoteDesk {
                 MainActor.assumeIsolated {
                     // Whatever was or wasn't selected: a window or tab that changed, or private apps that changed,
                     // since the scene was read makes the read stale. An app kept private all along gives no text.
-                    guard same, ClaudePanel.privacy.current(privacy) else { return done(.changed) }
+                    guard same, ClaudePanel.privacy.current(privacy) else { return done(.changed, nil) }
                     switch read.result {
-                    case .text where self.app.assist.neverLook(bundle): done(.refused)
-                    default: done(read.result)
+                    case .text where self.app.assist.neverLook(bundle): done(.refused, nil)
+                    default: done(read.result, read.words)
                     }
                 }
             }
@@ -2892,19 +2899,20 @@ final class NoteDesk {
     enum Selected { case none, refused, changed, text(String, String, String) }
 
     /// The selected text in the app `pid` and a little of the text around it, when the app says, with the window it
-    /// was read in: refused when petal_look's rule says no (Assist.selectionInSecret). Off the main thread.
-    nonisolated static func selection(pid: pid_t) -> (result: Selected, window: CGWindowID?) {
-        guard Windows.trusted else { return (.none, nil) }
+    /// was read in and where its words are on the screen: refused when petal_look's rule says no
+    /// (Assist.selectionInSecret). Off the main thread.
+    nonisolated static func selection(pid: pid_t) -> (result: Selected, window: CGWindowID?, words: CGRect?) {
+        guard Windows.trusted else { return (.none, nil, nil) }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
         let window: CGWindowID? = (Windows.value(app, kAXFocusedWindowAttribute) as AXUIElement?).flatMap { Windows.id(of: $0) }
-        guard let focused: AXUIElement = Windows.value(app, kAXFocusedUIElementAttribute) else { return (.none, window) }
+        guard let focused: AXUIElement = Windows.value(app, kAXFocusedUIElementAttribute) else { return (.none, window, nil) }
         // petal_look's rule exactly: nothing from a field holding, named for, or filled with a secret, nor any text
         // holding a vault secret.
-        if Assist.selectionInSecret(focused, pid: pid, window: window) { return (.refused, window) }
-        guard let text: String = Windows.value(focused, kAXSelectedTextAttribute) else { return (.none, window) }
+        if Assist.selectionInSecret(focused, pid: pid, window: window) { return (.refused, window, nil) }
+        guard let text: String = Windows.value(focused, kAXSelectedTextAttribute) else { return (.none, window, nil) }
         let quote = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard quote.count >= 2 else { return (.none, window) }
+        guard quote.count >= 2 else { return (.none, window, nil) }
         var before = "", after = ""
         if let rangeValue: AXValue = Windows.value(focused, kAXSelectedTextRangeAttribute) {
             var range = CFRange()
@@ -2919,7 +2927,23 @@ final class NoteDesk {
             before = string(range.location - 80, min(80, range.location))
             after = string(range.location + range.length, 80)
         }
-        return (.text(quote, before, after), window)
+        let words = selectionBounds(focused)
+        return (.text(quote, before, after), window, words)
+    }
+
+    /// Where the selected text in `element` is on the screen: a browser says it for its page's own kind of range (text
+    /// markers), other apps for a range of characters. Off the main thread.
+    nonisolated private static func selectionBounds(_ element: AXUIElement) -> CGRect? {
+        for (selected, bounds) in [("AXSelectedTextMarkerRange", "AXBoundsForTextMarkerRange"), (kAXSelectedTextRangeAttribute, kAXBoundsForRangeParameterizedAttribute)] {
+            var range: CFTypeRef?, raw: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(element, selected as CFString, &range) == .success, let range,
+                  AXUIElementCopyParameterizedAttributeValue(element, bounds as CFString, range, &raw) == .success,
+                  let raw, CFGetTypeID(raw) == AXValueGetTypeID() else { continue }
+            var rect = CGRect.zero
+            AXValueGetValue(raw as! AXValue, .cgRect, &rect)
+            if rect.width > 1, rect.height > 1 { return rect }
+        }
+        return nil
     }
 
     // MARK: The quick question

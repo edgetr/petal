@@ -782,7 +782,7 @@ struct Permissions: View {
         .onReceive(timer) { _ in check() }
         .onAppear { check() }
         PermissionRow(symbol: "rectangle.dashed.badge.record", title: "Screen Recording",
-                      help: !capture && askedCapture ? "Once it’s allowed, restart Petal to finish. " + Windows.giveAgain : "Still pictures for window previews. Nothing is recorded.") {
+                      help: !capture && askedCapture ? "Once it’s allowed, restart Petal to finish. " + Windows.giveAgain : "Still pictures for window previews, and for keeping the dock in place under an open menu. Nothing is recorded.") {
             if capture { AllowedMark() } else { Button("Allow…") { Capture.askForPermission(); askedCapture = true }.buttonStyle(.glass) }
         }
         PermissionRow(symbol: "safari", title: "Browsers", help: "Which site a tab is on") {
@@ -834,7 +834,7 @@ struct AllowedMark: View {
     }
 }
 
-/// The browsers' answer in Privacy: Allow… asks every installed browser that hasn't been asked (macOS asks once for
+/// The browsers' answer in Privacy, for those that are open: Allow… asks each that hasn't been asked (macOS asks once for
 /// each), Open Settings… when one said no, Allowed when all said yes.
 struct BrowserAccessButton: View {
     @Environment(PetalApp.self) private var app
@@ -849,14 +849,16 @@ struct BrowserAccessButton: View {
                 if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") { NSWorkspace.shared.open(url) }
             }
             .buttonStyle(.glass)
-        } else if browsers.allAllowed || Browsers.installed().isEmpty {
-            AllowedMark()
-        } else {
+        } else if browsers.anyWaiting {
             Button("Allow…") {
                 asking = true
                 browsers.askAll { asking = false }
             }
             .buttonStyle(.glass)
+        } else if browsers.anyAllowed {
+            AllowedMark()
+        } else {
+            Text("Asks when a browser is open").font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
         }
     }
 }

@@ -143,6 +143,8 @@ private final class DeskChecker {
         }
         typedThenLeft()
         roomMade()
+        openedToWrite()
+        atItsSentence()
         return failures
     }
 
@@ -208,6 +210,56 @@ private final class DeskChecker {
             desk.hide(key)
             front(91, frame: wide)
             return "beside the window at \(Int(after.minX)), as before it narrowed"
+        }
+    }
+
+    /// 3. A folded note clicked: it opens with the cursor in it, so what's typed next goes into it with no second click.
+    func openedToWrite() {
+        step("3", "a folded note clicked opens ready to write in") {
+            let frame = CGRect(x: screen.minX + 60, y: screen.minY + 40, width: 700, height: 500)
+            front(101, frame: frame)
+            guard let paper = desk.make(on: stick(101), body: "Milk") else { expect(false, "no note was made"); return "" }
+            // (Its file is named by its words once it's saved: its key changes with it.)
+            var key: String { desk.store.notes.first { $0.noteID == paper.noteID }?.key ?? paper.key }
+            wait(1)
+            wait(5) { self.editor(key) != nil }
+            desk.fold(key)
+            wait(5) { self.editor(key) == nil }
+            expect(editor(key) == nil, "folded, it still has its editor")
+            for time in 1...5 {
+                desk.open(key)
+                wait(2) { self.editor(key).map { $0.window?.firstResponder === $0 } ?? false }
+                expect(editor(key).map { $0.window?.firstResponder === $0 } == true, "opened (time \(time)), its editor hasn't the cursor")
+                desk.fold(key)
+                wait(5) { self.editor(key) == nil }
+            }
+            desk.hide(key)
+            return "the cursor is in it each time"
+        }
+    }
+
+    /// 4. A note on a selected sentence: at the sentence's line from its first layout, before the window is searched.
+    func atItsSentence() {
+        step("4", "a note on a sentence opens at its line") {
+            let frame = CGRect(x: screen.minX + 60, y: screen.minY + 40, width: 700, height: 600)
+            let file = root.appending(path: "page.txt").path
+            var scene = NoteScene(mac: desk.local.mac, app: "com.example.editor", pid: 4242, window: 111, title: "page.txt")
+            scene.file = file
+            var read = ClaudePanel.FrontRead()
+            read.window = 111
+            read.title = scene.title
+            read.frame = frame
+            desk.previewScene(scene, read: read)
+            desk.refresh()
+            var on = stick(111)
+            on.kind = .passage
+            on.path = file
+            on.quote = "the third line"
+            guard let paper = desk.make(on: on, words: CGRect(x: frame.minX + 40, y: frame.minY + 300, width: 200, height: 18)) else { expect(false, "no note was made"); return "" }
+            guard let now = paperFrame(paper.key) else { expect(false, "it was never placed"); return "" }
+            expect(abs(now.minY - (frame.minY + 300)) < 60, "its sentence is \(300) down the window, the paper \(Int(now.minY - frame.minY))")
+            desk.hide(paper.key)
+            return "\(Int(now.minY - frame.minY)) points down, its sentence 300"
         }
     }
 

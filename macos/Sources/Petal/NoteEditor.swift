@@ -1239,13 +1239,21 @@ final class NoteTextView: NSTextView {
     var remeasure: () -> Void = {}
     private var pictureObserver: NSObjectProtocol?
 
+    /// The keyboard is this editor's once it's in a window (SwiftUI updates a new one before it is).
+    var focusWhenIn = false
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if let pictureObserver { NotificationCenter.default.removeObserver(pictureObserver) }
         if let redrawObserver { NotificationCenter.default.removeObserver(redrawObserver) }
         pictureObserver = nil
         redrawObserver = nil
-        guard window != nil else { return }
+        guard let window else { return }
+        // Made for a paper being opened: it takes the keyboard as soon as it's in the paper.
+        if focusWhenIn {
+            focusWhenIn = false
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { if let self, self.window === window { window.makeFirstResponder(self) } } }
+        }
         pictureObserver = NotificationCenter.default.addObserver(forName: NotePictures.arrived, object: nil, queue: .main) { [weak self] note in
             guard let targets = note.userInfo?["targets"] as? [String] else { return }
             MainActor.assumeIsolated { _ = self?.pictureArrived(Set(targets)) }
@@ -1993,6 +2001,7 @@ struct NoteEditorView: NSViewRepresentable {
         if focus, let window = text.window, window.firstResponder !== text {
             DispatchQueue.main.async { window.makeFirstResponder(text) }
         }
+        text.focusWhenIn = focus && text.window == nil
         if !focus, coordinator.marker.dirty { coordinator.flush(text) }
     }
 
