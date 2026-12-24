@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-// Checks DockRules.swift: which window a click on an app's icon brings forward. Run with macos/checks/run.sh.
+// Checks DockRules.swift: the dock's own decisions about clicks, drags and drops. Run with macos/checks/run.sh.
 @main
 struct DockRulesCheck {
     nonisolated(unsafe) static var failures = 0
@@ -13,13 +13,13 @@ struct DockRulesCheck {
 
     static func main() {
         typealias W = DockRules.Window
-        // Not in front: its frontmost window here, then minimized, then elsewhere.
+        // The window in front isn't one of its own (a panel): its frontmost window here, then minimized, then elsewhere.
         let here = [W(rank: 2, number: 5, title: "far"), W(rank: 0, number: 30, title: "A"), W(rank: 1, number: 7, title: "min", minimized: true),
                     W(rank: 0, number: 10, title: "B")]
-        expect(DockRules.pick(here, active: false, focused: nil, focusedTitle: "") == 1, "a click on an app not in front brings its frontmost window here")
-        expect(DockRules.pick([W(rank: 1, number: 7, title: "m", minimized: true), W(rank: 2, number: 3, title: "x")], active: false, focused: nil, focusedTitle: "") == 0,
+        expect(DockRules.pick(here, focused: nil, focusedTitle: "") == 1, "with none of its windows in front, its frontmost here")
+        expect(DockRules.pick([W(rank: 1, number: 7, title: "m", minimized: true), W(rank: 2, number: 3, title: "x")], focused: nil, focusedTitle: "") == 0,
                "with none here, a minimized one comes before one elsewhere")
-        expect(DockRules.pick([], active: true, focused: nil, focusedTitle: "") == nil, "no windows, nothing to pick")
+        expect(DockRules.pick([], focused: nil, focusedTitle: "") == nil, "no windows, nothing to pick")
 
         // In front: clicking again goes through every window, whatever order the app lists them in as they come forward.
         var windows = [W(rank: 0, number: 30, title: "A"), W(rank: 0, number: 10, title: "B"), W(rank: 0, number: 20, title: "C")]
@@ -27,7 +27,7 @@ struct DockRulesCheck {
         var seen: [UInt32] = [focused]
         for _ in 0..<3 {
             let title = windows.first { $0.number == focused }?.title ?? ""
-            guard let index = DockRules.pick(windows, active: true, focused: focused, focusedTitle: title) else { break }
+            guard let index = DockRules.pick(windows, focused: focused, focusedTitle: title) else { break }
             focused = windows[index].number!
             seen.append(focused)
             // The app lists the window that just came forward first (front to back).
@@ -39,16 +39,16 @@ struct DockRulesCheck {
         // Two windows with the same title: the one in front is known by its number.
         let twins = [W(rank: 0, number: 8, title: "Untitled"), W(rank: 0, number: 4, title: "Untitled"), W(rank: 0, number: 6, title: "Notes")]
         // (By number: 4, 6, 8; after 8 comes 4 again.)
-        let twin = DockRules.pick(twins, active: true, focused: 8, focusedTitle: "Untitled")
+        let twin = DockRules.pick(twins, focused: 8, focusedTitle: "Untitled")
         expect(twin == 1, "after the window in front comes the next by number, even with the same title", "\(String(describing: twin))")
         // No number known: by title, as before.
         let untitled = [W(rank: 0, number: nil, title: "One"), W(rank: 0, number: nil, title: "Two")]
-        expect(DockRules.pick(untitled, active: true, focused: nil, focusedTitle: "One") == 1, "without numbers, the window in front is known by its title")
+        expect(DockRules.pick(untitled, focused: nil, focusedTitle: "One") == 1, "without numbers, the window in front is known by its title")
         // The window in front isn't one of its windows (a panel): its frontmost, as when it isn't in front.
-        expect(DockRules.pick(here, active: true, focused: 99, focusedTitle: "panel") == 1, "an unknown window in front picks the frontmost")
+        expect(DockRules.pick(here, focused: 99, focusedTitle: "panel") == 1, "an unknown window in front picks the frontmost")
         // Minimized windows come into the round after the ones here.
         let mixed = [W(rank: 0, number: 2, title: "a"), W(rank: 1, number: 1, title: "m", minimized: true)]
-        expect(DockRules.pick(mixed, active: true, focused: 2, focusedTitle: "a") == 1, "after the last window here comes a minimized one")
+        expect(DockRules.pick(mixed, focused: 2, focusedTitle: "a") == 1, "after the last window here comes a minimized one")
 
         // Which running apps that aren't the dock's own it lists: every one, but (only from this Desktop) one whose
         // windows are all on another Desktop. Hidden, only minimized, or with no window, it stays.
@@ -61,49 +61,44 @@ struct DockRulesCheck {
         expect(DockRules.others(running, kept: ["none", "gone", "here"], thisDesktopOnly: true) == ["none", "here", "hidden", "minimized", "split"],
                "each keeps its slot for the session, new ones after, gone ones out")
 
-        // A dot for every running app: full with a window here or in front, fainter otherwise; none when not running.
-        expect(DockRules.dot(running: true, here: false, active: false) == 0.4, "a running app with no window here has a faint dot")
-        expect(DockRules.dot(running: true, here: true, active: false) == 1 && DockRules.dot(running: true, here: false, active: true) == 1,
-               "a window here or the app in front: a full dot")
-        expect(DockRules.dot(running: false, here: false, active: false) == 0, "no dot for an app that isn't running")
+        // Those used lately come after the running ones, each only once, and one that opens keeps its place.
+        let two = [R(id: "a", windows: 1, here: true), R(id: "b", windows: 1, here: true)]
+        expect(DockRules.others(two, kept: [], recent: ["b", "c", "d"], thisDesktopOnly: false) == ["a", "b", "c", "d"], "used lately after the running ones, once each")
+        expect(DockRules.others(two, kept: ["b", "c"], recent: ["c"], thisDesktopOnly: false) == ["b", "a", "c"], "a new one before those only used lately")
+        expect(DockRules.others(two, kept: ["c", "a", "b"], recent: ["d"], thisDesktopOnly: false) == ["a", "b", "d"], "one neither running nor used lately any more goes")
 
-        // Letting go of a dragged app, from what the callers have: how far along it moved, how far past the glass
-        // the pointer is (inward), and whether it's one of the dock's own.
+        // Minimized windows, in macOS's Dock's order by their titles, twins and unknown ones included.
+        expect(DockRules.ordered(["x", "y", "z", "y"], by: ["y", "gone", "x"], title: { $0 }) == ["y", "x", "z", "y"], "minimized windows in the order said, the rest after")
+
+        // Dragging in the dock: Finder stays first, an app goes among the dock's own, a folder or a file by the Trash.
+        typealias P = DockRules.Place
+        let row: [P] = [.finder, .own, .own, .line, .extra, .line, .kept, .kept, .other]
+        expect(DockRules.room(row, folder: false) == 1...3 && DockRules.room(row, folder: true) == 6...8, "where an app and a folder can go")
+        expect(DockRules.room([.finder, .extra, .line, .other], folder: false) == 1...1, "an app into a dock with none of its own: after Finder")
+        expect(DockRules.room([.finder, .own, .line, .other, .other], folder: true) == 3...3, "the first folder: before the windows and the Trash")
+        expect(DockRules.room([.finder, .own], folder: true) == 2...2, "with nothing by the Trash, and no Trash: at the end")
         let slot = 44.0
-        let inDock = 10.0, outside = slot + 20
-        expect(DockRules.dragEnd(began: false, from: 3, offset: 3, slot: slot, count: 8, kept: true, inward: inDock) == .click,
-               "a press that slipped before it became a drag is a click")
-        expect(DockRules.dragEnd(began: true, from: 3, offset: 10, slot: slot, count: 8, kept: false, inward: inDock) == .click,
-               "a wobble in its own slot is a click, and never keeps a running app in the dock")
-        expect(DockRules.dragEnd(began: true, from: 3, offset: 2 * slot + 5, slot: slot, count: 8, kept: true, inward: inDock) == .move(to: 5),
-               "dragged two slots on: moved there")
-        expect(DockRules.dragEnd(began: true, from: 1, offset: -10 * slot, slot: slot, count: 8, kept: true, inward: inDock) == .move(to: 0),
-               "dragged past the start: first")
-        expect(DockRules.dragEnd(began: true, from: 3, offset: 0, slot: slot, count: 8, kept: true, inward: outside) == .remove,
-               "one of the dock's own let go out of the dock: removed")
-        // A running app that isn't kept: out of the dock, letting go does nothing, whichever way it went; it never
-        // looks as if it's being removed.
-        for offset in [0, -2 * slot, 3 * slot] {
-            expect(DockRules.dragEnd(began: true, from: 3, offset: offset, slot: slot, count: 8, kept: false, inward: outside) == .nothing,
-                   "a running app that isn't kept, let go out of the dock (\(offset) along): nothing, not pinned or opened")
-        }
-        expect(!DockRules.fades(inward: outside, slot: slot, kept: false) && DockRules.fades(inward: outside, slot: slot, kept: true)
-               && !DockRules.fades(inward: inDock, slot: slot, kept: true), "only one of the dock's own fades out of the dock")
         expect(DockRules.isOut(inward: slot + 1, slot: slot) && !DockRules.isOut(inward: slot - 1, slot: slot), "out means past the glass by more than a slot")
+        expect(DockRules.placed(["c"], before: "a", after: nil, in: ["a", "b", "c"]) == ["c", "a", "b"], "put before another")
+        expect(DockRules.placed(["a"], before: nil, after: "c", in: ["a", "b", "c", "gone"]) == ["b", "c", "a", "gone"], "put last of what shows, before what doesn't")
+        expect(DockRules.placed(["new"], before: nil, after: nil, in: []) == ["new"], "the first of all")
+        expect(DockRules.placed(["x", "y"], before: "b", after: "a", in: ["a", "b"]) == ["a", "x", "y", "b"], "several dropped at once stay together, in order")
+        expect(DockRules.placed(["b"], before: "d", after: "c", in: ["a", "b", "c", "d"]) == ["a", "c", "b", "d"], "one it had already moves there")
+        // Put back: beside what it was beside, in the dock as it is by then.
+        expect(DockRules.putBack(["b"], as: ["a", "b", "c"], into: ["a", "c"]) == ["a", "b", "c"], "put back where it was")
+        expect(DockRules.putBack(["b"], as: ["a", "b", "c"], into: ["c", "new", "a"]) == ["b", "c", "new", "a"], "what was changed meanwhile stays")
+        expect(DockRules.putBack(["c"], as: ["a", "c"], into: ["a", "new"]) == ["a", "c", "new"], "the last one, after the one before it")
+        expect(DockRules.putBack(["b"], as: ["a", "b"], into: ["b", "a"]) == ["b", "a"], "back already")
+        expect(DockRules.putBack(["b"], as: ["b"], into: []) == ["b"], "into an empty dock")
+        expect(DockRules.onto(0.5) && !DockRules.onto(0.1) && !DockRules.onto(0.95), "over the middle of an icon is into it, by its edges beside it")
 
-        // Dropped on the dock: apps, folders and addresses are added; documents open with the app; an app is never
-        // opened with another app.
+        // Dropped on the dock: what each thing is.
         let app = DockRules.dropped(path: "/Applications/Slack.app", web: nil, isDirectory: true)!
         let folder = DockRules.dropped(path: "/Users/x/Projects", web: nil, isDirectory: true)!
         let site = DockRules.dropped(path: nil, web: "https://example.com", isDirectory: false)!
         let document = DockRules.dropped(path: "/Users/x/a.pdf", web: nil, isDirectory: false)!
         expect(app == .app("/Applications/Slack.app") && folder == .folder("/Users/x/Projects") && site == .site("https://example.com")
                && document == .document("/Users/x/a.pdf"), "what each dropped thing is")
-        expect(DockRules.drop([app], onApp: true) == .add([app]), "an app dropped on another app is added, not opened with it")
-        expect(DockRules.drop([app, folder, site], onApp: false) == .add([app, folder, site]), "apps, folders and addresses dropped on the glass are added")
-        expect(DockRules.drop([document], onApp: true) == .open(["/Users/x/a.pdf"]), "a document dropped on an app opens with it")
-        expect(DockRules.drop([document], onApp: false) == nil, "a document on the glass, \"+\" or a website shortcut isn't taken")
-        expect(DockRules.drop([document, app], onApp: true) == .open(["/Users/x/a.pdf"]), "documents and an app on an app: only the documents open")
 
         // Windows kept clear of a dock at the bottom of a 1000-point screen, reaching 80 in.
         let screen = CGRect(x: 0, y: 0, width: 1600, height: 1000)
@@ -150,11 +145,9 @@ struct DockRulesCheck {
 
     // MARK: Generated sets
 
-    /// The rules for which apps show, letting go of a drag and drops, over generated inputs: a running app is listed
-    /// once and only while it's running, every one with only every Desktop asked for, each keeps its slot for the
-    /// session; letting go never removes an app that isn't the dock's own or one let go in the dock, never moves one
-    /// off the dock's ends, and a press that never became a drag is a click; a drop never adds a document or opens
-    /// an app with another.
+    /// The rules for which apps show and where a dragged one can go, over generated inputs: a running app is listed once
+    /// and only while it's running, every one with only every Desktop asked for, each keeps its slot for the session; what's
+    /// dragged can go only among its own kind, and is saved exactly between what it was let go between.
     static func ruleSweeps() {
         var dice = Dice(state: 7)
         var problems: [String] = []
@@ -181,36 +174,28 @@ struct DockRulesCheck {
                 let stayed = kept.filter(shown.contains)
                 if Array(shown.prefix(stayed.count)) != stayed { problems.append("slots not kept: \(kept) → \(shown)") }
             }
-            let count = dice.int(1...20), from = dice.int(0...(count - 1)), slot = dice.real(16, 128)
-            let offset = dice.real(-30, 30) * slot / 10, inward = dice.real(-20, 3) * slot / 2, began = dice.chance(0.8), isKept = dice.chance(0.5)
-            let end = DockRules.dragEnd(began: began, from: from, offset: offset, slot: slot, count: count, kept: isKept, inward: inward)
-            switch end {
-            case .click: break
-            case .remove: if !isKept || inward <= slot || !began { problems.append("removed: kept \(isKept), inward \(inward), slot \(slot)") }
-            case .nothing: if isKept || inward <= slot { problems.append("left alone: kept \(isKept), inward \(inward)") }
-            case .move(let to): if to == from || to < 0 || to >= count || !began || inward > slot { problems.append("moved \(from) → \(to) of \(count)") }
-            }
-            if !began && end != .click { problems.append("a press that never became a drag: \(end)") }
-            if DockRules.fades(inward: inward, slot: slot, kept: isKept) != (began && end == .remove) && began {
-                problems.append("looks out (\(DockRules.fades(inward: inward, slot: slot, kept: isKept))) but lets go as \(end)")
-            }
-            let items: [DockRules.Dropped] = (0..<dice.int(0...4)).map { index in
-                switch dice.int(0...3) {
-                case 0: .app("/A\(index).app")
-                case 1: .folder("/F\(index)")
-                case 2: .site("https://s\(index).example")
-                default: .document("/d\(index).pdf")
-                }
-            }
-            let onApp = dice.chance(0.5)
-            switch DockRules.drop(items, onApp: onApp) {
-            case .add(let added): if added.contains(where: { if case .document = $0 { true } else { false } }) || added.isEmpty { problems.append("added \(added)") }
-                if onApp && items.contains(where: { if case .document = $0 { true } else { false } }) { problems.append("added on an app with documents: \(items)") }
-            case .open(let paths): if !onApp || paths.isEmpty { problems.append("opened \(paths) on the glass") }
-            case nil: if !items.isEmpty && !(items.allSatisfy { if case .document = $0 { true } else { false } } && !onApp) { problems.append("nothing for \(items)") }
-            }
+            // A row as the dock has it, something of it dragged to a place it can go: the saved list then shows it there.
+            let own = (0..<dice.int(0...8)).map { "o\($0)" }, extras = dice.int(0...3), folders = (0..<dice.int(0...4)).map { "f\($0)" }, trash = dice.chance(0.8)
+            // (Some of what's saved doesn't show: an app that's gone with its disk.)
+            let hidden = Set(own.filter { _ in dice.chance(0.2) })
+            let shownOwn = own.filter { !hidden.contains($0) }
+            var row: [(DockRules.Place, String?)] = [(.finder, nil)] + shownOwn.map { (.own, $0) }
+            row += extras > 0 ? [(.line, nil)] + (0..<extras).map { _ in (.extra, nil) } : []
+            if !folders.isEmpty || trash { row += [(.line, nil)] + folders.map { (.kept, $0) } + (trash ? [(.other, nil)] : []) }
+            let isFolder = dice.chance(0.5), list = isFolder ? folders : own
+            let moving = (isFolder ? folders : shownOwn).isEmpty || dice.chance(0.2) ? "new" : (isFolder ? folders : shownOwn)[dice.int(0...((isFolder ? folders : shownOwn).count - 1))]
+            let rest = row.filter { $0.1 != moving || $0.1 == nil }
+            let range = DockRules.room(rest.map(\.0), folder: isFolder)
+            let at = dice.int(range)
+            func beside(_ index: Int) -> String? { rest.indices.contains(index) && rest[index].0 == (isFolder ? .kept : .own) ? rest[index].1 : nil }
+            let saved = DockRules.placed([moving], before: beside(at), after: beside(at - 1), in: list)
+            if Set(saved) != Set(list + [moving]) || saved.count != Set(saved).count { problems.append("lost or doubled: \(list) → \(saved)") }
+            let now = saved.filter { !hidden.contains($0) }
+            var wanted = rest.map(\.1)
+            wanted.insert(moving, at: at)
+            if now != wanted.compactMap({ $0 }).filter({ isFolder ? !own.contains($0) : !folders.contains($0) }) { problems.append("\(moving) let go at \(at) of \(rest.map { $0.1 ?? "-" }): saved \(now)") }
         }
-        expect(problems.isEmpty, "which apps show, letting go of a drag and drops hold over 5000 generated sets", problems.prefix(5).joined(separator: "\n  "))
+        expect(problems.isEmpty, "which apps show and where a dragged one goes hold over 5000 generated sets", problems.prefix(5).joined(separator: "\n  "))
     }
 
     // MARK: Windows kept clear of the dock, look after look

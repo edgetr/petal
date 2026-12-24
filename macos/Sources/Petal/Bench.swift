@@ -70,7 +70,7 @@ enum Bench {
 }
 
 /// `petal bench` (IPC "bench"): the same code a click runs, timed inside the running Petal: bringing the dock's apps
-/// forward, the dock's update as one does (with the apps drawn by SwiftUI and by layers), typing in the "+" search,
+/// forward, the dock's update as one does, typing in the "+" search,
 /// and the dock's refresh. Each time includes drawing the result. It ends where it started (the same app in front)
 /// and writes ~/Library/Logs/Petal/bench.json.
 @MainActor
@@ -134,26 +134,15 @@ enum LiveBench {
         }
         results["bring app forward"] = summary(activate)
 
-        // 2. An app coming forward, as the dock sees it (its icon turns active), until the dock has drawn it: with
-        // the apps drawn by SwiftUI, then by layers (DockStrip), each after a moment to settle.
-        let strip = DockStrip.shared.layers
-        for layers in [false, true] {
-            DockStrip.shared.layers = layers
+        // 2. An app coming forward, as the dock sees it (its icon turns active), until the dock has drawn it.
+        var quick: [Double] = []
+        for _ in 0..<10 {
+            let start = now()
             app.docks.refresh(quick: true)
             draw(panel)
-            try? await Task.sleep(for: .milliseconds(400))
-            let name = layers ? "layers" : "SwiftUI"
-            var quick: [Double] = []
-            for _ in 0..<10 {
-                let start = now()
-                app.docks.refresh(quick: true)
-                draw(panel)
-                quick.append(ms(start))
-            }
-            results["dock update when an app comes forward (\(name))"] = summary(quick)
+            quick.append(ms(start))
         }
-        DockStrip.shared.layers = strip
-        app.docks.refresh(quick: true)
+        results["dock update when an app comes forward"] = summary(quick)
 
         // 3. The "+" search: opening it, then each keystroke until its results are drawn.
         var opening: [Double] = []
@@ -263,51 +252,42 @@ enum DockBench {
         let apps = own.isEmpty ? Array(installed.prefix(12)) : own
         let loose = Array(installed.filter { !apps.contains($0) }.prefix(2))
         print("Petal dock bench: \(apps.count) apps, \(loose.count) more running")
-        let was = DockStrip.shared.layers
-        for layers in [false, true] {
-            DockStrip.shared.layers = layers
-            measure(app: app, apps: apps, loose: loose)
+        guard let screen = Screens.main else {
+            print("no screen to lay the dock out for")
+            exit(1)
         }
-        DockStrip.shared.layers = was
-        // Magnification, driven with a made-up pointer (DockMagnifyCheck): a failure makes the bench fail.
+        // (A dock at the bottom, whatever this one's own place: the checks after this put each edge to the test.)
+        app.config.setDock("position", "bottom")
+        // `--bench-dock <folder>`: the icons as a PNG.
         let arguments = CommandLine.arguments
         let folder = arguments.firstIndex(of: "--bench-dock").flatMap { arguments.count > $0 + 1 ? arguments[$0 + 1] : nil }
-        let failures = DockMagnifyCheck.run(app: app, apps: apps + loose, installed: installed, folder: folder) + DockDropsCheck.run()
+        let late = measure(apps: apps, loose: loose, screen: screen, folder: folder)
+        // Magnification, driven with a made-up pointer (DockMagnifyCheck): a failure makes the bench fail.
+        let failures = late + DockMagnifyCheck.run(app: app, apps: apps + loose, installed: installed, folder: folder) + DockDropsCheck.run()
         SettingsBench.cleanUp()
         exit(failures == 0 ? 0 : 1)
     }
 
-    private static func measure(app: PetalApp, apps: [String], loose: [String]) {
-        let dock = ScreenDock()
+    /// Times the dock's own panel, never shown; returns how many changes weren't in the pass that draws them.
+    private static func measure(apps: [String], loose: [String], screen: NSScreen, folder: String?) -> Int {
+        let panel = DockPanel()
+        defer { panel.close() }
+        let dock = panel.dock
         dock.desktop = 1
-        // As DockPanel: as wide as the screen, the dock centered in it.
-        let width = Screens.main?.frame.width ?? 1512
-        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: width, height: 120), styleMask: [.borderless],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        let hosting = DockHostingView(rootView: AnyView(DockView(dock: dock).environment(app)))
-        window.contentView = DockHostingView.container(hosting)
-        var sizes: Set<String> = []
 
         /// As DockController.refresh does: the dock's apps (the first `count` of them), then the running ones.
         func show(_ count: Int, front: Int = 0) {
-            let pinned = apps.prefix(count).enumerated().map { index, id in
+            let kept = apps.prefix(count).enumerated().map { index, id in
                 DockItem(id: id, pinned: true, running: index % 2 == 0, windows: index % 2 == 0 ? (index % 4 == 0 ? 2 : 1) : 0,
                          here: index % 4 == 0, active: index == front)
             }
-            let now = pinned + loose.map { DockItem(id: $0, pinned: false, running: true, windows: 1, here: true, active: false) }
-            if now != dock.items { dock.items = now }
-            if dock.stageSlots != now.count + 1 { dock.stageSlots = now.count + 1 }
+            dock.picture(kept, extras: loose.map { DockItem(id: $0, pinned: false, running: true, windows: 1, here: true, active: false) },
+                         length: dock.place.length)
+            panel.place(on: screen)
         }
-
         func draw() {
-            let size = hosting.measure()
-            sizes.insert("\(Int(size.width))×\(Int(size.height))")
-            if window.frame.height != size.height { window.setContentSize(CGSize(width: width, height: size.height)) }
-            window.contentView?.layoutSubtreeIfNeeded()
-            window.displayIfNeeded()
+            panel.contentView?.layoutSubtreeIfNeeded()
+            panel.displayIfNeeded()
             CATransaction.flush()
         }
         func time(_ name: String, runs: Int, _ change: (Int) -> Void) {
@@ -325,47 +305,27 @@ enum DockBench {
                          samples[samples.count / 2], samples.last ?? 0, runs))
         }
 
-        print("strip: \(DockStrip.label)")
         show(apps.count)
         draw()
-        // An app taken out of the dock and put back, as "+" and Remove from Dock do.
+        // An app taken out of the dock and put back.
         time("an app added or removed", runs: 24) { run in show(apps.count - (run % 2 == 0 ? 1 : 0)) }
-        // The layer strip must show the apps in the same pass that draws the change.
-        if DockStrip.shared.layers {
-            var late = 0
-            for count in [apps.count - 1, apps.count] {
-                show(count)
-                draw()
-                if dock.strip?.shownOrder != dock.items.map(\.id) { late += 1 }
-            }
-            print("  changes not shown in the same pass: \(late) of 2")
+        // The icons must show a change in the same pass that draws it.
+        var late = 0
+        for count in [apps.count - 1, apps.count] {
+            show(count)
+            draw()
+            if dock.strip?.shownOrder != dock.slots.map(\.id) { late += 1 }
         }
+        print("  changes not shown in the same pass: \(late) of 2")
         time("an app comes forward", runs: 20) { run in show(apps.count, front: run % 4) }
         time("refresh with nothing new", runs: 20) { _ in show(apps.count, front: 3) }
-        // `--bench-dock <folder>`: the layer strip as a PNG (its layers as they rest, without the glass).
-        if DockStrip.shared.layers, let index = CommandLine.arguments.firstIndex(of: "--bench-dock"),
-           CommandLine.arguments.count > index + 1, let strip = dock.strip, let layer = strip.layer {
-            let folder = CommandLine.arguments[index + 1]
-            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        if let folder {
             show(apps.count, front: 0)
             draw()
             RunLoop.main.run(until: Date().addingTimeInterval(0.4))
-            let scale: CGFloat = 2
-            let size = strip.bounds.size
-            if let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale),
-                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                          colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
-               let context = NSGraphicsContext(bitmapImageRep: rep) {
-                context.cgContext.setFillColor(NSColor(white: 0.2, alpha: 1).cgColor)
-                context.cgContext.fill(CGRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale))
-                context.cgContext.scaleBy(x: scale, y: scale)
-                layer.render(in: context.cgContext)
-                let path = (folder as NSString).appendingPathComponent("strip.png")
-                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-                print("  " + path)
-            }
+            DockMagnifyCheck.write(dock, folder: folder, name: "strip")
         }
-        print("  dock sizes seen: \(sizes.sorted().joined(separator: ", ")); window \(Int(window.frame.width))×\(Int(window.frame.height))")
-        window.close()
+        print("  dock \(Int(dock.layout.glass.width))×\(Int(dock.layout.glass.height)) in a panel \(Int(panel.frame.width))×\(Int(panel.frame.height)), icons \(Int(dock.icon)) pt")
+        return late
     }
 }

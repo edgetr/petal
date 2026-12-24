@@ -1,12 +1,12 @@
 # Petal: project and agent guide
 
-Updated 2026-12-22. This file holds Petal's current rules for every coding agent (Claude, Codex, Gemini, opencode). It states the decision that applies now, not its history.
+Updated 2026-12-24. This file holds Petal's current rules for every coding agent (Claude, Codex, Gemini, opencode). It states the decision that applies now, not its history.
 
 This file is the core every session loads: the project in one line, the rules any change could break, and a map of the rest. The files under `docs/agents/` are part of these rules: before you change something the map lists, read its file first. That is required, not optional.
 
 ## Project
 
-Petal is an AI-native dock for the Mac, with Claude built in: a native app (macOS 26 and later, in `macos/`) that replaces macOS's Dock with one dock of the person's apps, and has Petal AI, the vault, routines and Petal Notes. It runs on the Mac only.
+Petal is a dock for the Mac that looks and works like macOS's own and then does more, with Claude built in for whoever wants it: a native app (macOS 26 and later, in `macos/`) that replaces macOS's Dock with one dock of the person's apps, and has Petal AI, the vault, routines and Petal Notes. It runs on the Mac only.
 
 - **Wording:** Petal is a Mac app: say the Mac for where it runs, and macOS 26 or later for what it needs.
 
@@ -18,7 +18,7 @@ The owner, the repository, status, business model, and what Petal does, part by 
 | --- | --- |
 | what Petal does or promises the person, its words in `README.md`, on the site or in `macos/notes/`, or Petal's skill (`macos/Resources/skill/SKILL.md`) | `docs/agents/product.md` |
 | where checkouts live and how they sync (`tools/fleet`), `get.sh`, `brand/icon.py`, the files in `~/.config/petal/`, a dependency, signing (`UpdateTrust.swift`), `macos/VERSION`, `macos/notes/`, a `macos-v` tag, `.github/workflows/`, or a release | `docs/agents/repo.md` |
-| the app's shell, the dock, windows, Desktops, tiling, macOS's Dock, the menu bar, What's New, the settings window, the welcome, updates, `dock.json` or the socket (`App.swift`, `Config*.swift`, `Dock*.swift`, `Windows.swift`, `Tiling.swift`, `SystemDock.swift`, `SettingsWindow.swift`, `SettingsPages.swift`, `Updater.swift`, `IPC.swift` and the like); any file in `macos/` no other row names | `docs/agents/app-core.md` |
+| the app's shell, the dock, windows, Desktops, tiling, macOS's Dock, the menu bar, What's New, the settings window, the welcome, updates, `dock.json` or the socket (`App.swift`, `Config*.swift`, `Dock*.swift`, `Windows.swift`, `Tiling.swift`, `SystemDock.swift`, `NativeDock.swift`, `Local.swift` and `macos/Resources/*.lproj`, `SettingsWindow.swift`, `SettingsPages.swift`, `Updater.swift`, `IPC.swift` and the like); any file in `macos/` no other row names | `docs/agents/app-core.md` |
 | a setting (`Settings.swift`), a tool (`macos/Resources/mcp/tools.json`, `MCP.swift`), the `petal` command (`CLI.swift`, `Doctor.swift`, `PetalProcess.swift`), `AgentSetup.swift` and `otherAgents`, or the personal source (`petal-personal`, `Personal*.swift`, `PersonalSigning.swift`) | `docs/agents/app-settings-tools.md` |
 | Petal AI's chat and tools on the Mac: `Providers.swift`, `APIKeys.swift`, `Claude.swift`, `Assist*.swift`, `HistoryLine.swift`, `SelectionAsk.swift`, `Chats.swift`, `StickyNotes.swift`, `NotePreviews.swift`, `TextServices.swift`, `Markdown.swift`, `Routine*.swift`, `Brain.swift`, `Browsers.swift`, `Site*.swift` | `docs/agents/app-ai.md` |
 | the vault, a secret, redaction, or agents outside Petal: `Vault*.swift`, `AgentAccess.swift`, `AgentCallers.swift`, `AgentVault.swift`, `AgentRun.swift`, `Sensitive.swift`, `petal run`, the Keychain | `docs/agents/app-vault.md` |

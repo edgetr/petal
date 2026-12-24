@@ -34,7 +34,7 @@ enum Provider: String, CaseIterable, Identifiable, Sendable {
             let info = (try? JSONSerialization.jsonObject(with: Data(output.utf8))) as? [String: Any]
             return info?["loggedIn"] as? Bool == true ? (info?["email"] as? String ?? "") : nil
         case .codex:
-            return status == 0 && output.localizedCaseInsensitiveContains("logged in") ? "" : nil
+            return status == 0 && output.holds("logged in") ? "" : nil
         }
     }
 

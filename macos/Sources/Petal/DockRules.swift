@@ -13,14 +13,13 @@ enum DockRules {
         var minimized = false
     }
 
-    /// Which window a click on an app's icon brings forward, from its windows front to back as the app lists them.
-    /// The app not in front (`active` false): its frontmost window on this Desktop, else a minimized one, else the
-    /// rest. The app in front: the one after the window in front (`focused`, known by its number, else by its title)
-    /// in an order that doesn't change as windows come forward (by rank, then number), so clicking again goes
-    /// through every window and back to the first. Nil when it has none.
-    static func pick(_ windows: [Window], active: Bool, focused: UInt32?, focusedTitle: String) -> Int? {
-        let front = windows.indices.sorted { (windows[$0].rank, $0) < (windows[$1].rank, $1) }
-        guard active, !windows.isEmpty else { return front.first }
+    /// Which window clicking the app in front brings forward (`windowCycling`), from its windows front to back as the app
+    /// lists them: the one after the window in front (`focused`, known by its number, else by its title) in an order that
+    /// doesn't change as windows come forward (by rank, then number), so clicking again goes through every window and
+    /// back to the first. With the window in front not among them, the frontmost on this Desktop, else a minimized one,
+    /// else the rest. Nil when it has none.
+    static func pick(_ windows: [Window], focused: UInt32?, focusedTitle: String) -> Int? {
+        guard !windows.isEmpty else { return nil }
         let around = windows.indices.sorted { (windows[$0].rank, windows[$0].number ?? .max, $0) < (windows[$1].rank, windows[$1].number ?? .max, $1) }
         let inFront = around.firstIndex { index in
             let window = windows[index]
@@ -28,7 +27,7 @@ enum DockRules {
             if let focused, let number = window.number { return number == focused }
             return window.title == focusedTitle
         }
-        guard let inFront else { return front.first }
+        guard let inFront else { return windows.indices.min { (windows[$0].rank, $0) < (windows[$1].rank, $1) } }
         return around[(inFront + 1) % around.count]
     }
 
@@ -53,48 +52,66 @@ enum DockRules {
         return app.here || app.hidden || app.minimized > 0 || app.windows == 0
     }
 
-    /// The running apps the dock lists after its own, in the order they first showed this session (`kept`), new
-    /// ones after them in the order given.
-    static func others(_ running: [Running], kept: [String], thisDesktopOnly: Bool) -> [String] {
+    /// The apps after the dock's own: the running ones, then those used lately (`recent`). Each keeps its place (`kept`:
+    /// macOS's Dock's own order when it can be read, else the order they last showed in); one new to the dock comes after
+    /// the running ones, before those only used lately.
+    static func others(_ running: [Running], kept: [String], recent: [String] = [], thisDesktopOnly: Bool) -> [String] {
         let showing = running.filter { shows($0, thisDesktopOnly: thisDesktopOnly) }.map(\.id)
-        return kept.filter { showing.contains($0) } + showing.filter { !kept.contains($0) }
+        var order = kept.filter { showing.contains($0) || recent.contains($0) }
+        let after = order.lastIndex(where: showing.contains).map { $0 + 1 } ?? 0
+        order.insert(contentsOf: showing.filter { !kept.contains($0) }, at: after)
+        return order + recent.filter { !kept.contains($0) && !showing.contains($0) }
     }
 
-    /// How bright an app's dot is: every running app has one, full when a window of it is here or it's in front,
-    /// fainter otherwise (no window, or only elsewhere); none for an app that isn't running.
-    static func dot(running: Bool, here: Bool, active: Bool) -> Double {
-        guard running else { return 0 }
-        return here || active ? 1 : 0.4
+    /// Minimized windows in the order macOS's Dock has them, by their titles; one it hasn't said yet, last.
+    static func ordered<Window>(_ windows: [Window], by titles: [String], title: (Window) -> String) -> [Window] {
+        var rest = windows, result: [Window] = []
+        for wanted in titles { if let index = rest.firstIndex(where: { title($0) == wanted }) { result.append(rest.remove(at: index)) } }
+        return result + rest
     }
 
-    // MARK: Dragging an app
+    // MARK: Dragging in the dock
 
-    /// The pointer this far past the glass, inward, is out of the dock: more than a slot, as macOS's Dock. Where
-    /// the pointer is, whatever the app.
+    /// The pointer this far past the glass, inward, is out of the dock: more than a slot, as macOS's Dock.
     static func isOut(inward: Double, slot: Double) -> Bool { inward > slot }
 
-    /// Whether a dragged app looks out of the dock (faint, the others closing its gap): only one of the dock's own,
-    /// which letting go there removes. How it looks never decides what letting go does (`dragEnd`).
-    static func fades(inward: Double, slot: Double, kept: Bool) -> Bool { kept && isOut(inward: inward, slot: slot) }
+    /// What's in a place of the row, as dragging weighs it.
+    enum Place: Equatable { case finder, own, extra, line, kept, other }
 
-    enum DragEnd: Equatable {
-        case click             // it never really moved: the click it started as
-        case move(to: Int)     // to another place in the dock
-        case remove            // taken out of the dock
-        case nothing           // out of the dock, but not one of its own
+    /// Where an app (`folder` false) can be put among `row` (without what's lifted): after Finder, up to the end of the
+    /// dock's own apps. A folder or a file: by the Trash, among the ones there. Both ends are places it can take.
+    static func room(_ row: [Place], folder: Bool) -> ClosedRange<Int> {
+        if !folder {
+            let first = row.first == .finder ? 1 : 0
+            return first...(row.lastIndex(of: .own).map { $0 + 1 } ?? first)
+        }
+        if let first = row.firstIndex(of: .kept), let last = row.lastIndex(of: .kept) { return first...(last + 1) }
+        // None yet: right after the line before the windows and the Trash (the last line), else at the end.
+        guard row.last == .other, let line = row.lastIndex(of: .line) else { return row.count...row.count }
+        return (line + 1)...(line + 1)
     }
 
-    /// What letting go of a dragged app does. `began`: the drag got as far as moving it along the dock (or out);
-    /// `offset` how far along, `slot` one slot's length, `inward` how far past the glass the pointer is as it's let go
-    /// (the dock's panel's `inward(of:)`), `kept` whether it's one of the dock's own. Out of the dock, one of its own
-    /// is removed and any other app is left as it was; in it, a wobble is still a click, and only moving an app to
-    /// another place keeps it.
-    static func dragEnd(began: Bool, from: Int, offset: Double, slot: Double, count: Int, kept: Bool, inward: Double) -> DragEnd {
-        guard began else { return .click }
-        if isOut(inward: inward, slot: slot) { return kept ? .remove : .nothing }
-        let to = min(max(0, from + Int((offset / max(1, slot)).rounded())), max(0, count - 1))
-        return to != from ? .move(to: to) : .click   // let go in its own slot: the click it started as
+    /// `list` (as it's saved) with `new` put, in order, before `next`, the one shown after them now, or, with none after,
+    /// after `last`, the last one shown. What's saved but not shown keeps its place.
+    static func placed(_ new: [String], before next: String?, after last: String?, in list: [String]) -> [String] {
+        var list = list.filter { !new.contains($0) }
+        if let next, let index = list.firstIndex(of: next) { list.insert(contentsOf: new, at: index) }
+        else if let last, let index = list.firstIndex(of: last) { list.insert(contentsOf: new, at: index + 1) }
+        else { list += new }
+        return list
     }
+
+    /// `now` with what was taken out of `was` back beside what it was beside, as much of that as is still there.
+    static func putBack(_ gone: [String], as was: [String], into now: [String]) -> [String] {
+        gone.reduce(now) { list, id in
+            guard !list.contains(id), let index = was.firstIndex(of: id) else { return list }
+            return placed([id], before: was.dropFirst(index + 1).first(where: list.contains), after: was.prefix(index).last(where: list.contains), in: list)
+        }
+    }
+
+    /// How far into a slot (0 to 1 along the dock) something held over it is meant for what's there (opened with it, moved
+    /// into it) and not for the room beside it.
+    static func onto(_ along: Double) -> Bool { along > 0.2 && along < 0.8 }
 
     // MARK: Where the dock takes the mouse
 
@@ -131,13 +148,13 @@ enum DockRules {
         func done(at now: Double) -> Bool { now - start >= duration }
     }
 
-    /// A glass moving from `old` to `new` (both layouts, panel coordinates) animates when it only grew or shrank
-    /// around the same middle (an app, a minimized window or the player came or went); moved or laid out anew (another
-    /// position, icon size or screen), it's drawn where it is at once. `drawn` is where the last move had got to.
+    /// A glass moving from `old` to `new` (both layouts, panel coordinates) animates when it only grew, shrank or moved
+    /// along the edge (something came or went); laid out anew (another position, icon size or screen), it's drawn where it
+    /// is at once. `drawn` is where the last move had got to.
     static func glassMove(from old: CGRect, drawn: CGRect, to new: CGRect, now: Double, duration: Double) -> GlassMove? {
         guard old.width > 0, old.height > 0, new.width > 0, new.height > 0, old != new,
-              abs(old.midX - new.midX) < 1, abs(old.midY - new.midY) < 1,
-              abs(old.width - new.width) < 1 || abs(old.height - new.height) < 1 else { return nil }
+              (abs(old.minY - new.minY) < 1 && abs(old.height - new.height) < 1) || (abs(old.minX - new.minX) < 1 && abs(old.width - new.width) < 1)
+        else { return nil }
         return GlassMove(from: drawn, to: new, start: now, duration: duration)
     }
 
@@ -159,10 +176,10 @@ enum DockRules {
     // MARK: Dropped on the dock
 
     enum Dropped: Equatable {
-        case app(String)        // an app's path: added to the dock
-        case folder(String)     // a folder's path: a stack
+        case app(String)        // an app's path
+        case folder(String)     // a folder's path
         case site(String)       // a web address: a website shortcut
-        case document(String)   // a file: opened with the app it's dropped on
+        case document(String)   // a file's path
     }
 
     /// What one dropped item is: an app (a folder ending in .app), a folder, a web address, or a document.
@@ -171,21 +188,6 @@ enum DockRules {
         guard let path else { return nil }
         if path.lowercased().hasSuffix(".app") { return .app(path) }
         return isDirectory ? .folder(path) : .document(path)
-    }
-
-    /// What a drop does: apps, folders and web addresses dropped together are added to the dock; documents are
-    /// opened with the app they're dropped on (`onApp`), never an app "with" another app. Nil: nothing to do.
-    enum DropAction: Equatable {
-        case add([Dropped])
-        case open([String])
-    }
-
-    static func drop(_ items: [Dropped], onApp: Bool) -> DropAction? {
-        let documents = items.compactMap { if case .document(let path) = $0 { path } else { nil } }
-        let additions = items.filter { if case .document = $0 { false } else { true } }
-        if !additions.isEmpty && (documents.isEmpty || !onApp) { return .add(additions) }
-        if onApp && !documents.isEmpty { return .open(documents) }
-        return nil
     }
 
     // MARK: Windows kept clear of the dock

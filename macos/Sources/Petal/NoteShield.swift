@@ -44,7 +44,7 @@ enum NoteShield {
         }
         // By title only when exactly one note has it as the tools tell it (redaction can make two alike).
         let redact = { (text: String) in index.redacted(text) }
-        let titled = rows.indices.filter { !rows[$0].version && NoteTold.title(rows[$0].body, redact).localizedCaseInsensitiveCompare(name) == .orderedSame }
+        let titled = rows.indices.filter { !rows[$0].version && NoteTold.title(rows[$0].body, redact).caseInsensitiveCompare(name) == .orderedSame }
         if titled.count == 1 { return .found(titled[0]) }
         if titled.count > 1 { return .ambiguous(titled) }
         return .none

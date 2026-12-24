@@ -19,14 +19,9 @@ final class Magnifier {
     /// Where the easing is, every frame: `state` follows it only by steps big enough to draw.
     @ObservationIgnored private var live = State()
 
-    /// The slots' frames in the layout (panel coordinates, top-left origin), before any transform: growing ones,
-    /// and ones that only make room.
-    @ObservationIgnored private(set) var frames: [String: (rect: CGRect, scales: Bool)] = [:]
-    /// Each frame as every copy of its slot registered it (`owner`: a SwiftUI slot's own token, nil for the layer
-    /// strip), the latest first: when the setting changes the dock's row is made anew, and the copy going away
-    /// mustn't take the frame of the one replacing it, whichever of them registers or goes first.
-    @ObservationIgnored private var copies: [String: [(owner: UUID?, rect: CGRect, scales: Bool)]] = [:]
-    @ObservationIgnored var glass: CGRect = .zero
+    /// The dock laid out, before any transform (panel coordinates, top-left origin).
+    @ObservationIgnored private var layout = DockLayout()
+    private var glass: CGRect { layout.glass }
     @ObservationIgnored private var slots: [String: MagnifyRules.Slot] = [:]
     @ObservationIgnored private var extra: [String: CGFloat] = [:]
     @ObservationIgnored private var link: CADisplayLink?
@@ -43,26 +38,45 @@ final class Magnifier {
     static var enabled: Bool { forced || PetalApp.shared.config.bool("magnification") }
     static var amount: CGFloat { min(1, max(0.1, PetalApp.shared.config.number("magnificationAmount"))) }
 
-    /// Draws the dock as if the pointer were at `pointer` (for snapshots).
-    func preview(pointer: CGFloat) { publish(State(pointer: pointer, strength: 1)) }
-    var vertical: Bool { config.position != "bottom" }
+    /// Draws the dock as if the pointer were at `pointer` (the settings' picture of it, and snapshots).
+    func preview(pointer: CGFloat) {
+        gliding?.invalidate()
+        gliding = nil
+        publish(State(pointer: pointer, strength: 1))
+    }
+
+    /// The same, eased there over a moment.
+    func glide(to pointer: CGFloat, over duration: Double = 0.18) {
+        gliding?.invalidate()
+        guard !Headless.on, !DockMotion.reduced else { return preview(pointer: pointer) }
+        let from = state.strength < 0.02 ? State(pointer: pointer, strength: 0) : state, start = CACurrentMediaTime()
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self else { return timer.invalidate() }
+                let t = min(1, (CACurrentMediaTime() - start) / duration), eased = 1 - pow(1 - t, 3)
+                self.publish(State(pointer: from.pointer + (pointer - from.pointer) * eased, strength: from.strength + (1 - from.strength) * eased))
+                if t >= 1 { timer.invalidate() }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        gliding = timer
+    }
+    @ObservationIgnored private var gliding: Timer?
+
+    var vertical: Bool { layout.vertical }
 
     /// The most the dock can grow along its length, to one side: the room the panel keeps for it.
     static func room(slot: CGFloat, amount: CGFloat) -> CGFloat { MagnifyRules.room(slot: slot, amount: amount) }
 
-    func register(_ id: String, _ rect: CGRect, scales: Bool, owner: UUID?) {
-        var list = copies[id, default: []].filter { $0.owner != owner }
-        list.insert((owner, rect, scales), at: 0)
-        copies[id] = list
-        frames[id] = (rect, scales)
-    }
-
-    /// Takes the frame `owner` registered for a slot away; another copy's stays.
-    func unregister(_ id: String, owner: UUID?) {
-        guard let list = copies[id] else { return }
-        let rest = list.filter { $0.owner != owner }
-        copies[id] = rest.isEmpty ? nil : rest
-        frames[id] = rest.first.map { ($0.rect, $0.scales) }
+    /// The dock laid out anew: everything grows from where it is now.
+    func take(_ layout: DockLayout) {
+        self.layout = layout
+        let vertical = layout.vertical
+        let lines = Set(layout.cells.compactMap { if case .divider(let id) = $0 { id } else { nil } } + [DockLayout.ownDivider])
+        slots = Dictionary(uniqueKeysWithValues: layout.slots.map { id, rect in
+            (id, MagnifyRules.Slot(low: vertical ? rect.minY : rect.minX, high: vertical ? rect.maxY : rect.maxX, scales: !lines.contains(id)))
+        })
+        if state.strength > 0 { publish(state) }
     }
 
     // MARK: Following the pointer
@@ -97,15 +111,12 @@ final class Magnifier {
             settle()
             return
         }
-        // Coming from rest: where the strip's apps are now (its view may have moved with the dock since it last
-        // said), before anything grows.
-        if live.strength == 0 { dock.strip?.registerFrames() }
         let point = CGPoint(x: mouse.x - panel.frame.minX, y: panel.frame.maxY - mouse.y)
         let along = vertical ? point.y : point.x
         // In while over the glass; staying in while over the grown icons too.
-        let zone = MagnifyRules.zone(glass: glass, position: config.position, slot: vertical ? glass.width : glass.height,
+        let zone = MagnifyRules.zone(glass: glass, position: layout.position, slot: layout.metrics.pitch,
                                      amount: amount, strength: live.strength)
-        let inside = zone.contains(point) && dock.dragging == nil && !panel.tucked && panel.alphaValue > 0.5
+        let inside = zone.contains(point) && dock.dragging == nil && dock.sizing == nil && !panel.tucked
         // Critically damped easing toward where things should be: quick on the pointer, a little softer in and out.
         let follow = 1 - exp(-dt / 0.03), fade = 1 - exp(-dt / (inside ? 0.07 : 0.09))
         var next = live
@@ -130,13 +141,7 @@ final class Magnifier {
     }
 
     private func publish(_ next: State) {
-        let vertical = self.vertical
-        slots = frames.mapValues { frame in
-            MagnifyRules.Slot(low: vertical ? frame.rect.minY : frame.rect.minX, high: vertical ? frame.rect.maxY : frame.rect.maxX,
-                              scales: frame.scales)
-        }
-        let slot = slots.values.first(where: \.scales)?.length ?? (vertical ? glass.width : glass.height)
-        extra = MagnifyRules.growth(slots, pointer: next.pointer, grow: amount * next.strength, slot: slot)
+        extra = MagnifyRules.growth(slots, pointer: next.pointer, grow: amount * next.strength, slot: layout.metrics.pitch)
         state = next
         live = next
         dock?.strip?.magnify()   // the layer strip moves its icons itself
@@ -156,9 +161,21 @@ final class Magnifier {
         return MagnifyRules.stretch(slots, extra, pointer: state.pointer, length: vertical ? glass.height : glass.width)
     }
 
-    /// Icons grow away from the screen's edge.
+    /// A glass as magnification draws it now.
+    func stretched(_ glass: CGRect) -> CGRect {
+        let stretch = glassStretch
+        if vertical {
+            let height = glass.height * stretch.scale
+            return CGRect(x: glass.minX, y: glass.minY + (glass.height - height) * stretch.anchor, width: glass.width, height: height)
+        }
+        let width = glass.width * stretch.scale
+        return CGRect(x: glass.minX + (glass.width - width) * stretch.anchor, y: glass.minY, width: width, height: glass.height)
+    }
+
+    /// Icons grow away from the screen's edge: from the edge of the icon that's nearest it, in a slot as thick as the bar.
     var anchor: UnitPoint {
-        switch config.position { case "left": .leading; case "right": .trailing; default: .bottom }
+        let edge = 0.5 + layout.metrics.tile / layout.metrics.thickness / 2
+        return switch layout.position { case "left": UnitPoint(x: 1 - edge, y: 0.5); case "right": UnitPoint(x: edge, y: 0.5); default: UnitPoint(x: 0.5, y: edge) }
     }
 }
 
@@ -169,118 +186,35 @@ final class LinkTarget: NSObject {
     @objc func fire(_ link: CADisplayLink) { action(link) }
 }
 
-/// A slot that grows (or only makes room) under the pointer. Only transforms: its layout never changes.
+/// One of Petal's own buttons, growing (or only making room) under the pointer. Only transforms: its layout never changes.
 struct Magnified: ViewModifier {
     let dock: ScreenDock
     let id: String
-    var scales = true
 
     func body(content: Content) -> some View {
         if dock.magnifier.on {
-            content.modifier(Growing(magnifier: dock.magnifier, id: id, scales: scales))
+            let effect = dock.magnifier.effect(id), vertical = dock.magnifier.vertical
+            content.scaleEffect(effect.scale, anchor: dock.magnifier.anchor)
+                .offset(x: vertical ? 0 : effect.shift, y: vertical ? effect.shift : 0)
         } else {
             content   // with magnification off a slot costs nothing more
         }
     }
-
-    private struct Growing: ViewModifier {
-        let magnifier: Magnifier
-        let id: String
-        let scales: Bool
-        /// This copy of the slot, for registering its frame (see `Magnifier.register`).
-        @State private var token = UUID()
-
-        func body(content: Content) -> some View {
-            let effect = magnifier.effect(id)
-            let vertical = magnifier.vertical
-            content
-                .scaleEffect(effect.scale, anchor: magnifier.anchor)
-                .offset(x: vertical ? 0 : effect.shift, y: vertical ? effect.shift : 0)
-                // Measured outside its own transform: where the layout put the slot, not where it's drawn grown
-                // (measured inside, each frame's growth fed the next, and the slot never grew).
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [token] in
-                    magnifier.register(id, $0, scales: scales, owner: token)
-                }
-                .onDisappear { [token] in if !Magnifier.forced { magnifier.unregister(id, owner: token) } }   // a snapshot's views go as soon as drawn
-        }
-    }
 }
 
-/// The dock's glass, drawn behind the icons; with magnification on, stretched to hold them as they spread.
-struct DockGlass: ViewModifier {
+/// The dock's glass, behind its icons; with magnification on, stretched to hold them as they spread.
+struct DockGlass: View {
     let dock: ScreenDock
     let glass: Glass
     let radius: CGFloat
 
-    func body(content: Content) -> some View {
+    var body: some View {
         let magnifier = dock.magnifier
-        // The glass's shape is the row's own frame: read there, before the glass (a glass effect's own frame reaches
-        // well past its shape).
-        let measured = content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-            if magnifier.on { magnifier.glass = $0 }
-            dock.drawnGlass = $0
-        }
-        // Always drawn behind the row, never around it: with the glass effect on the row itself, its size and its
-        // slots' places changed at once while only the centring animated, so an app appearing threw the dock's end out
-        // a whole slot and slid it back (`Petal --dock-check`).
         let stretch = magnifier.on ? magnifier.glassStretch : (scale: 1, anchor: 0.5)
         let vertical = magnifier.vertical
-        measured
-            .background {
-                Color.clear
-                    .glassEffect(glass, in: .rect(cornerRadius: radius))
-                    .scaleEffect(x: vertical ? 1 : stretch.scale, y: vertical ? stretch.scale : 1,
-                                 anchor: vertical ? UnitPoint(x: 0.5, y: stretch.anchor) : UnitPoint(x: stretch.anchor, y: 0.5))
-            }
+        Color.clear
+            .glassEffect(glass, in: .rect(cornerRadius: radius))
+            .scaleEffect(x: vertical ? 1 : stretch.scale, y: vertical ? stretch.scale : 1,
+                         anchor: vertical ? UnitPoint(x: 0.5, y: stretch.anchor) : UnitPoint(x: stretch.anchor, y: 0.5))
     }
-}
-
-extension View {
-    func magnified(_ dock: ScreenDock, _ id: String, scales: Bool = true) -> some View {
-        modifier(Magnified(dock: dock, id: id, scales: scales))
-    }
-
-    /// A slot's mouse; with magnification on it reaches over the slot's grown icon too (clicks only arrive where the
-    /// icon is drawn, since the panel is see-through elsewhere).
-    func slotMouse(_ mouse: SlotMouse) -> some View { modifier(SlotMouseArea(mouse: mouse)) }
-}
-
-/// A slot's mouse: its whole slot, reaching inward over its grown or lifted icon, out to the screen's edge (the glass's
-/// padding, the room under it and the gap to the edge are the slot's, as with macOS's Dock), and, for the first and
-/// last slot, along to the end of the dock.
-struct SlotMouseArea: ViewModifier {
-    @Environment(\.snapshotting) private var snapshotting
-    @Environment(\.dockEnds) private var ends
-    let mouse: SlotMouse
-
-    func body(content: Content) -> some View {
-        let config = PetalApp.shared.config
-        let reach = DockView.inwardReach(config, icon: max(16, config.number("iconSize")))
-        let toEdge = DockView.edgeRoom(config)
-        let along = DockView.endRoom(config, icon: max(16, config.number("iconSize")))
-        let vertical = config.position != "bottom"
-        let (inward, outward): (Edge.Set, Edge.Set) = switch config.position {
-        case "left": (.trailing, .leading)
-        case "right": (.leading, .trailing)
-        default: (.top, .bottom)
-        }
-        let start: Edge.Set = vertical ? .top : .leading, end: Edge.Set = vertical ? .bottom : .trailing
-        // The whole slot, not only the button or icon drawn in it (the dock gives every slot its frame).
-        let mouse = { var mouse = self.mouse; mouse.ends = ends; return mouse }()
-        if snapshotting { content } else {
-            content.frame(maxWidth: .infinity, maxHeight: .infinity).overlay(mouse.padding(inward, -reach).padding(outward, -toEdge)
-                .padding(start, ends.contains(.start) ? -along : 0).padding(end, ends.contains(.end) ? -along : 0))
-        }
-    }
-}
-
-/// Which ends of the dock a slot is at: its mouse reaches along to that end of the dock.
-struct DockEnds: OptionSet {
-    let rawValue: Int
-    static let start = DockEnds(rawValue: 1)
-    static let end = DockEnds(rawValue: 2)
-}
-
-extension EnvironmentValues {
-    @Entry var dockEnds: DockEnds = []
 }

@@ -43,7 +43,61 @@ enum DockDropsCheck {
         let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000 / 10
         print(String(format: "drops: %@ weighed from their URLs (200 items in %.2f ms)%@", problems.isEmpty ? "ok  " : "FAIL", ms,
                      problems.isEmpty ? "" : "; " + problems.joined(separator: ", ")))
-        return (problems.isEmpty ? 0 : 1) + searchStacks()
+        return (problems.isEmpty ? 0 : 1) + replaces() + searchStacks()
+    }
+
+    /// "Replace" never loses what was there or what takes its place: not when that's inside it, nor when it can't be put
+    /// there, nor when the Trash won't have the old one. (The Trash here is the check's own.)
+    private static func replaces() -> Int {
+        let files = FileManager.default, root = SettingsBench.scratch.appending(path: "replaced")
+        let there = root.appending(path: "there"), old = there.appending(path: "Foo"), new = root.appending(path: "Foo"), gone = root.appending(path: "gone")
+        defer { try? files.removeItem(at: root) }
+        var problems: [String] = []
+        /// A folder "Foo" with one file in it, named for which it is.
+        func make(_ url: URL, _ name: String) {
+            try? files.createDirectory(at: url, withIntermediateDirectories: true)
+            try? Data(name.utf8).write(to: url.appending(path: name))
+        }
+        func what(_ url: URL) -> String { ((try? files.contentsOfDirectory(atPath: url.path)) ?? ["nothing"]).sorted().joined(separator: " ") }
+        func expect(_ now: String, _ wanted: String, _ name: String) { if now != wanted { problems.append("\(name): \(now), not \(wanted)") } }
+        for copying in [false, true] {
+            func start() {
+                try? files.removeItem(at: root)
+                make(old, "old")
+                make(new, "new")
+                try? files.createDirectory(at: gone, withIntermediateDirectories: true)
+            }
+            let trash: (URL) throws -> Void = { try files.moveItem(at: $0, to: gone.appending(path: $0.lastPathComponent)) }
+            let name = copying ? "copied" : "moved"
+            start()
+            do { if try DockDrops.replace(old, with: new, copying: copying, trash: trash) != nil { problems.append("\(name): the Trash refused") } } catch { problems.append("\(name): \(error)") }
+            expect(what(old), "new", "\(name) in its place")
+            expect(what(gone.appending(path: "Foo")), "old", "\(name), the old one in the Trash")
+            expect(what(new), copying ? "new" : "nothing", "\(name), where it came from")
+            // A Trash that refuses: the old one is beside it.
+            start()
+            let refused = try? DockDrops.replace(old, with: new, copying: copying) { _ in throw CocoaError(.fileWriteNoPermission) }
+            if refused == nil { problems.append("\(name): the Trash refusing isn't said") }
+            expect(what(there), "Foo Foo 2", "\(name), the Trash refusing")
+            expect(what(there.appending(path: "Foo 2")), "old", "\(name), the Trash refusing, the old one")
+            // A disk without one: for good, as in Finder.
+            start()
+            _ = try? DockDrops.replace(old, with: new, copying: copying) { _ in throw CocoaError(.featureUnsupported) }
+            expect(what(there), "Foo", "\(name), no Trash")
+            expect(what(old), "new", "\(name), no Trash, in its place")
+            // Inside it, or not there: nothing changes.
+            for (from, why) in [(old.appending(path: "Foo"), "from inside it"), (root.appending(path: "missing").appending(path: "Foo"), "that isn't there")] {
+                start()
+                if why == "from inside it" { make(from, "inner") }
+                let before = what(old)
+                var stopped = false
+                do { _ = try DockDrops.replace(old, with: from, copying: copying, trash: trash) } catch { stopped = true }
+                if !stopped { problems.append("\(name): replaced by one \(why)") }
+                expect(what(there) + ": " + what(old), "Foo: " + before, "\(name), one \(why)")
+            }
+        }
+        print("replace in a folder: \(problems.isEmpty ? "ok  " : "FAIL") neither what was there nor what takes its place is ever lost\(problems.isEmpty ? "" : "; " + problems.joined(separator: ", "))")
+        return problems.isEmpty ? 0 : 1
     }
 
     /// The "+" search knows a stack by the folder it shows, worked out off the main thread: a row drawn before that's

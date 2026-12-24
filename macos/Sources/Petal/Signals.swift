@@ -2,95 +2,81 @@ import AppKit
 import ApplicationServices
 import Observation
 
-/// What apps signal to the dock: unread badges, download progress and what's playing.
+/// What apps signal to the dock: badges, asking for attention, installs and downloads, what's playing, and whether the
+/// Trash has anything in it.
 @MainActor @Observable
 final class Signals {
-    /// Badge text by bundle id ("3", "•").
+    /// Badge text by app ("3", "•").
     private(set) var badges: [String: String] = [:]
-    /// Apps whose badge just went up: the dock bounces each once.
+    /// Apps asking for the person now: their icons bounce until they're looked at.
+    private(set) var asking: Set<String> = []
+    /// Icons to hop once each time their count goes up: a folder a download just landed in.
     private(set) var bounces: [String: Int] = [:]
     /// Downloads in progress, 0–1, by the folder they land in (the stack's path, with ~).
     private(set) var progress: [String: Double] = [:]
+    /// Apps being installed or updated, 0–1, and those Screen Time holds back (macOS's Dock says both).
+    private(set) var installing: [String: Double] = [:]
+    private(set) var limited: Set<String> = []
     private(set) var nowPlaying: NowPlaying?
     private(set) var artwork: NSImage?
     /// Music or Spotify, running and not yet asked whether Petal may see what's playing: its preview offers to ask.
     private(set) var playersWaiting: Set<String> = []
     private(set) var trashEmpty = true
-    /// Stack folders with something new since the stack was last opened: a dot on the stack.
-    private(set) var fresh: Set<String> = []
 
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var subscribers: [Any] = []
     @ObservationIgnored private var active: [ObjectIdentifier: (folder: String, progress: Progress)] = [:]
     @ObservationIgnored private var observations: [ObjectIdentifier: NSKeyValueObservation] = [:]
     @ObservationIgnored private var tick = 0
-    @ObservationIgnored private var asking = false
-    /// The last read of macOS's Dock's badges that answered, and when Petal first heard from that Dock: what a badge
-    /// went up from (SignalRules.wentUp).
-    @ObservationIgnored private var lastRead: SignalRules.Read?
-    @ObservationIgnored private var dockSince = Date.distantPast
+    @ObservationIgnored private var askingPlayers = false
 
     @ObservationIgnored private var watched: [String] = []
-    /// When each stack was last opened (seconds since 1970), kept in state.json.
-    @ObservationIgnored private var seen: [String: Double]?
-    @ObservationIgnored private var newest: [String: Date] = [:]
-    /// The Trash is looked at now and then when the kernel can't watch it for Petal (no Full Disk Access).
-    @ObservationIgnored private var trashPolled = false
-    @ObservationIgnored private lazy var folders = FolderWatcher("petal.folders") { [weak self] folder, watching in
-        // On the watcher's queue: the disk is read here, the dock is told on the main thread.
-        if folder == Stacks.trashFolder {
-            let empty = Stacks.trashIsEmpty()
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.trashRead(empty, watching: watching) } }
-        } else {
-            let date = Stacks.newest(folder)
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.folderRead(folder, newest: date) } }
-        }
+    @ObservationIgnored private var trashWatch: SettingWatch?
+    @ObservationIgnored private lazy var folders = FolderWatcher("petal.folders") { [weak self] folder, _ in
+        DispatchQueue.main.async { MainActor.assumeIsolated { self?.folderChanged(folder) } }
     }
 
-    /// Watches the stack folders for downloads and new files again when they change.
+    /// Watches the dock's folders for downloads and new files again when they change.
     func watch(_ folders: [String]) {
         guard folders != watched else { return }
         watched = folders
         watchDownloads(in: folders)
-        watchStackFolders()
+        self.folders.watch(folders)
     }
 
     func start(watchFolders: [String]) {
         timer?.invalidate()
-        watched = watchFolders
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
         }
-        watchDownloads(in: watchFolders)
-        // When each stack was last opened, read before the folders are.
-        folders.queue.async {
-            let saved = PetalState.read()["stacksSeen"] as? [String: Double] ?? [:]
-            DispatchQueue.main.async { MainActor.assumeIsolated { self.seen = saved } }
+        timer?.tolerance = 0.2
+        watch(watchFolders)
+        // macOS's Dock keeps an eye on every disk's Trash, with no permission to give, and says whether it's full.
+        trashWatch = SettingWatch("com.apple.dock", ["trash-full"]) { [weak self] in self?.lookAtTrash() }
+        lookAtTrash()
+        // A browser says so when a download is done: the folder it's in hops, as in macOS's Dock.
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.DownloadFileFinished"), object: nil, queue: .main) { [weak self] note in
+            guard let path = note.object as? String else { return }
+            MainActor.assumeIsolated { self?.downloaded(path) }
         }
-        watchStackFolders()
-    }
-
-    private func watchStackFolders() {
-        folders.watch(watched + [Stacks.trashFolder])
     }
 
     private func poll() {
         tick += 1
-        if tick % 2 == 0 { readBadges() }
-        if trashPolled && tick % 5 == 0 { folders.look(Stacks.trashFolder) }
+        readBadges()
         // What's playing only while the dock shows it: with it off, the players aren't asked at all.
-        if tick % 2 == 1 && !asking && PetalApp.shared.config.bool("nowPlaying") { askNowPlaying() }
+        if tick % 2 == 1 && !askingPlayers && PetalApp.shared.config.bool("nowPlaying") { askNowPlaying() }
     }
 
     /// Apple events wait for a busy player, so they never run on the dock's thread.
     private func askNowPlaying() {
-        asking = true
+        askingPlayers = true
         NowPlaying.queue.async {
             let current = NowPlaying.current()
             let waiting = NowPlaying.waiting()
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    self.asking = false
+                    self.askingPlayers = false
                     if waiting != self.playersWaiting { self.playersWaiting = waiting }
                     if current != self.nowPlaying {
                         let newTrack = current?.title != self.nowPlaying?.title || current?.player != self.nowPlaying?.player
@@ -139,53 +125,39 @@ final class Signals {
         }
     }
 
-    // MARK: Stacks and the Trash
+    // MARK: Folders and the Trash
 
-    private func trashRead(_ empty: Bool?, watching: Bool) {
-        // Listed and watched: the kernel says when it changes. Otherwise Finder answers now and then, or nobody can.
-        trashPolled = !watching || empty == nil
-        let now = empty ?? true
-        if now != trashEmpty { trashEmpty = now }
+    /// What's in a folder of the dock's changed: its pile is drawn again, and an open stack follows it.
+    private func folderChanged(_ folder: String) {
+        LiveIcons.shared.look(folder)
+        if let open = PetalApp.shared.popups.stack, open.folder == folder { open.load { PetalApp.shared.popups.refit() } }
     }
 
-    private func folderRead(_ folder: String, newest date: Date?) {
-        newest[folder] = date
-        if seen?[folder] == nil {
-            // A stack Petal hasn't seen before starts with nothing new: what's there already isn't news.
-            seen?[folder] = Date().timeIntervalSince1970
-            saveSeen()
-        }
-        updateFresh()
-        // An open stack follows its folder.
-        if let open = PetalApp.shared.popups.stack, open.folder == folder {
-            open.load { PetalApp.shared.popups.refit() }
-            opened(folder)
-        }
+    private func downloaded(_ path: String) {
+        let place = URL(fileURLWithPath: path).deletingLastPathComponent().standardizedFileURL.path
+        guard let folder = watched.first(where: { Stacks.url($0).standardizedFileURL.path == place }) else { return }
+        bounces["stack:" + folder, default: 0] += 1
     }
 
-    /// The person looked in a stack: what's in it isn't new any more.
-    func opened(_ folder: String) {
-        seen?[folder] = Date().timeIntervalSince1970
-        saveSeen()
-        updateFresh()
+    /// Whether there's anything in the Trash.
+    func lookAtTrash() {
+        let empty = !((SystemDock.read("trash-full") as? NSNumber)?.boolValue ?? false)
+        if empty != trashEmpty { trashEmpty = empty }
     }
 
-    private func updateFresh() {
-        guard let seen else { return }
-        let now = Set(watched.filter { folder in
-            guard let date = newest[folder], let last = seen[folder] else { return false }
-            return date.timeIntervalSince1970 > last
-        })
-        if now != fresh { fresh = now }
+    // MARK: Asking for the person, and what macOS's Dock says
+
+    func attention(_ id: String, _ wanted: Bool) {
+        if wanted { asking.insert(id) } else if asking.contains(id) { asking.remove(id) }
     }
 
-    private func saveSeen() {
-        guard let seen else { return }
-        folders.queue.async { PetalState.set("stacksSeen", seen) }
-    }
+    /// The person looked: it's in front now, or gone.
+    func attended(_ id: String) { if asking.contains(id) { asking.remove(id) } }
 
-    /// The Trash after something is dropped on it or it's emptied, without waiting for the next look.
-    func lookAtTrash() { folders.look(Stacks.trashFolder) }
+    func dockSaid(progress: [String: Double], limited: Set<String>) {
+        if progress != installing { installing = progress }
+        if limited != self.limited { self.limited = limited }
+    }
 
     /// "Show what's playing…" in a player's preview: macOS asks the person once for that player, then it's looked at
     /// again. A player that isn't running any more is asked nothing.
@@ -194,42 +166,41 @@ final class Signals {
         PetalApp.shared.browsers.ask(id) { [weak self] _ in
             guard let self else { return }
             self.playersWaiting.remove(id)
-            if !self.asking { self.askNowPlaying() }
+            if !self.askingPlayers { self.askNowPlaying() }
         }
     }
 
-    /// What `Petal --snapshot` draws the dock with.
-    func preview(trashEmpty: Bool, fresh: Set<String>, nowPlaying: NowPlaying?, playersWaiting: Set<String> = []) {
+    /// What `Petal --snapshot` and the checks draw the dock with.
+    func preview(trashEmpty: Bool, nowPlaying: NowPlaying? = nil, playersWaiting: Set<String> = [], badges: [String: String] = [:],
+                 asking: Set<String> = [], installing: [String: Double] = [:], progress: [String: Double] = [:]) {
         self.trashEmpty = trashEmpty
-        self.fresh = fresh
         self.nowPlaying = nowPlaying
         self.playersWaiting = playersWaiting
+        self.badges = badges
+        self.asking = asking
+        self.installing = installing
+        self.progress = progress
     }
 
-    /// Bounces an app once (IPC testBounce).
+    /// Hops an icon once (IPC testBounce).
     func bounce(_ id: String) { bounces[id, default: 0] += 1 }
 
     // MARK: Badges
 
-    /// Apps set their badge on macOS's Dock, and the Dock shows it to Accessibility as each item's status label.
-    /// Petal reads it there; macOS's Dock keeps running, hidden, while Petal replaces it.
-    /// Reads macOS's Dock's badges through Accessibility (a call to the Dock for each of its items), off the main
-    /// thread, so the dock and Petal's windows never wait on it.
+    /// Each app keeps its badge with Launch Services, where macOS's Dock reads it too (AppSignals.badge). Nothing says when
+    /// one changes, so the running apps' are read once a second, off the main thread: well under a millisecond for all of
+    /// them.
     private func readBadges() {
-        guard !readingBadges else { return }
+        guard !readingBadges, PetalApp.shared.config.bool("badges") else { return }
         readingBadges = true
+        let apps = PetalApp.shared.docks.runningPids
         Self.badgeQueue.async {
-            let found = Self.dockBadges()
+            var found: [String: String] = [:]
+            for (id, pid) in apps { if let label = AppSignals.badge(pid) { found[id] = label } }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.readingBadges = false
-                    // A read that didn't answer (no Accessibility, the Dock busy or gone) says nothing: the badges
-                    // stay as they were, and nothing bounces when they're read again.
-                    guard let found else { return }
-                    if found.dock != self.lastRead?.dock { self.dockSince = found.at }
-                    for id in SignalRules.wentUp(before: self.lastRead, now: found, dockSince: self.dockSince) { self.bounces[id, default: 0] += 1 }
-                    self.lastRead = found
-                    if found.badges != self.badges { self.badges = found.badges }
+                    if found != self.badges { self.badges = found }
                 }
             }
         }
@@ -237,43 +208,10 @@ final class Signals {
     @ObservationIgnored private var readingBadges = false
     nonisolated private static let badgeQueue = DispatchQueue(label: "petal.badges", qos: .utility)
 
-    /// Each app's badge in macOS's Dock, by bundle id, read whole; nil without Accessibility or the Dock, or when any
-    /// part of the read didn't answer (a slow Dock), so a badge that wasn't read is never taken for no badge.
-    nonisolated private static func dockBadges() -> SignalRules.Read? {
-        guard AXIsProcessTrusted(), let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first
-        else { return nil }
-        let element = AXUIElementCreateApplication(dock.processIdentifier)
-        AXUIElementSetMessagingTimeout(element, 0.3)
-        /// An attribute's value: an empty one (`.some(nil)`) for one that isn't there (an item with no badge says
-        /// "no value"), and nil for a read that didn't answer in time.
-        func read<T>(_ element: AXUIElement, _ attribute: String) -> T?? {
-            var value: CFTypeRef?
-            switch AXUIElementCopyAttributeValue(element, attribute as CFString, &value) {
-            case .success: return .some(value as? T)
-            case .cannotComplete: return nil
-            default: return .some(nil)
-            }
-        }
-        var found: [String: String] = [:]
-        // (The Dock itself always has its lists: none at all is a read that failed.)
-        guard let lists = read(element, kAXChildrenAttribute) as [AXUIElement]??, let lists else { return nil }
-        for list in lists {
-            guard let items = read(list, kAXChildrenAttribute) as [AXUIElement]?? else { return nil }
-            for item in items ?? [] {
-                guard let label = read(item, "AXStatusLabel") as String?? else { return nil }
-                guard let label, !label.isEmpty else { continue }
-                guard let url = read(item, kAXURLAttribute) as URL?? else { return nil }
-                guard let url, let id = Bundle(url: url)?.bundleIdentifier else { continue }
-                found[id] = label
-            }
-        }
-        return SignalRules.Read(dock: dock.processIdentifier, at: Date(), badges: found)
-    }
-
     // MARK: Download progress
 
-    /// Browsers and Finder publish a file's progress while it downloads or copies; anything landing in a stack's
-    /// folder shows as a ring on that stack.
+    /// Browsers and Finder publish a file's progress while it downloads or copies; anything landing in a folder of the
+    /// dock's shows as a bar on it.
     private func watchDownloads(in folders: [String]) {
         for subscriber in subscribers { Progress.removeSubscriber(subscriber) }
         subscribers = []

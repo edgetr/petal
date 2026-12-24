@@ -1157,7 +1157,7 @@ final class RunDisplays {
         if named.isEmpty { return newest ? own.first : nil }
         return own.first {
             $0.bundle.caseInsensitiveCompare(named) == .orderedSame || $0.appName.caseInsensitiveCompare(named) == .orderedSame
-                || $0.appName.localizedCaseInsensitiveContains(named)
+                || $0.appName.holds(named)
         }
     }
 

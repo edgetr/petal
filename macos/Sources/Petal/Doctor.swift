@@ -62,12 +62,12 @@ enum Doctor {
         // The dock's apps.
         let dock = Config.parse(folder.appending(path: "dock.json")) ?? [:]
         if let apps = dock["apps"] as? [String] {
-            let missing = apps.filter { !Sites.isWeb($0) && NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) == nil }.sorted()
+            let missing = apps.filter { !Sites.isWeb($0) && Apps.locate($0) == nil }.sorted()
             note("ok", "apps", "\(apps.count) apps in your dock." + (missing.isEmpty ? "" : missing.count == 1 ? " One isn’t installed and is left out." : " \(missing.count) aren’t installed and are left out."))
         } else if FileManager.default.fileExists(atPath: folder.appending(path: "modes.json").path) {
             // Petal for macOS had modes once; opening it moves the default mode's apps into the dock, unless it can't read them.
             note("warn", "apps", "Your dock from when Petal had modes hasn't been moved over. Open Petal; if the dock stays empty, "
-                 + "it can't be read: choose Import Dock in Petal's settings, or add apps with “+”.")
+                 + "it can't be read: choose Import macOS’s Dock in Petal’s settings, or drag apps into it.")
         }
 
         // macOS's Dock: never left hidden without Petal running.
@@ -131,7 +131,7 @@ enum Doctor {
         found += Personal.findings(fix: fix)
 
         // Recent trouble in the log.
-        let problems = logLines(minutes: 30).filter { $0.localizedCaseInsensitiveContains("error") || $0.localizedCaseInsensitiveContains("fault") }
+        let problems = logLines(minutes: 30).filter { $0.holds("error") || $0.holds("fault") }
         note(problems.isEmpty ? "ok" : "warn", "logs",
              problems.isEmpty ? "Nothing went wrong in the last 30 minutes." : "\(problems.count) things went wrong in the last 30 minutes. Report a problem sends the details.")
         return found

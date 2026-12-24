@@ -18,7 +18,7 @@ struct DockImportCheck {
         let first = DockImport.merge(apps: [], folders: ["~/Downloads", "~/Pictures/Screenshots"], systemApps: system, systemFolders: systemFolders, firstSetup: true)
         expect(first.apps == system && first.folders == systemFolders, "the first setup takes macOS's Dock whole")
         let bare = DockImport.merge(apps: [], folders: ["~/Downloads"], systemApps: system, systemFolders: [], firstSetup: true)
-        expect(bare.folders == ["~/Downloads"], "the first setup keeps Petal's stacks when macOS's Dock has no folders")
+        expect(bare.folders.isEmpty, "the first setup has no stacks when macOS's Dock has no folders")
 
         // Not the first setup, no apps kept but stacks of the person's own: the stacks stay, macOS's are added.
         let stacksOnly = DockImport.merge(apps: [], folders: ["~/Projects", "~/Downloads"], systemApps: system, systemFolders: systemFolders, firstSetup: false)
@@ -64,9 +64,9 @@ struct DockImportCheck {
                 expect(Array(r.apps.prefix(apps.count)) == apps, "the person's apps stay whole, in their order: \(what)")
                 expect(Array(r.folders.prefix(folders.count)) == folders, "the person's stacks stay whole, in their order: \(what)")
             } else if systemFolders.isEmpty {
-                expect(r.folders == folders, "a first setup keeps Petal's stacks when macOS's Dock has none: \(what)")
+                expect(r.folders == (systemApps.isEmpty ? folders : []), "a first setup has no stacks when macOS's Dock has none: \(what)")
             }
-            let added = r.apps.dropFirst(replaced ? 0 : apps.count), addedFolders = r.folders.dropFirst(replaced && !systemFolders.isEmpty ? 0 : folders.count)
+            let added = r.apps.dropFirst(replaced ? 0 : apps.count), addedFolders = r.folders.dropFirst(replaced && !(systemFolders.isEmpty && systemApps.isEmpty) ? 0 : folders.count)
             expect(Set(added).count == added.count && Set(added).isDisjoint(with: replaced ? [] : apps), "an app is added once: \(what)")
             expect(Set(addedFolders.map(same)).count == addedFolders.count, "a folder is added once: \(what)")
             let again = DockImport.merge(apps: r.apps, folders: r.folders, systemApps: systemApps, systemFolders: systemFolders, firstSetup: false, key: same)
@@ -76,6 +76,16 @@ struct DockImportCheck {
                    "pressed twice before the welcome is done, the second changes nothing: \(what)")
             if failures > 20 { break }
         }
+
+        // A dock from before Petal looked as macOS's keeps its buttons and size; a new one starts without them; once.
+        let old = DockUpgrade.run(settings: ["notesPad": false, "recentFiles": true, "accentColor": "#123456"], dock: ["welcomed": true, "apps": ["com.apple.finder", "a"]])
+        expect(old?.settings["aiButton"] as? Bool == true && old?.settings["addButton"] as? Bool == true && old?.settings["notesPad"] as? Bool == false
+               && old?.settings["iconSize"] as? Int == 36 && old?.settings["recentFiles"] == nil && old?.settings["accentColor"] as? String == "#123456",
+               "someone who used Petal keeps its buttons: \(String(describing: old))")
+        expect(old?.dock["apps"] as? [String] == ["a"], "Finder isn't among the apps")
+        let new = DockUpgrade.run(settings: [:], dock: [:])
+        expect(new?.settings.isEmpty == true && new?.dock["look"] as? Int == DockUpgrade.look, "a new dock starts as macOS's")
+        expect(DockUpgrade.run(settings: old?.settings ?? [:], dock: old?.dock ?? [:]) == nil, "never twice")
 
         if failures > 0 { print("dock import: \(failures) failed"); exit(1) }
         print("dock import: replaces only on the first setup; otherwise adds what's missing and keeps everything the person has")

@@ -693,7 +693,7 @@ final class Assist {
         let apps = NSWorkspace.shared.personsApplications.filter { $0.activationPolicy == .regular }
         return apps.first { $0.bundleIdentifier?.caseInsensitiveCompare(name) == .orderedSame }
             ?? apps.first { $0.localizedName?.caseInsensitiveCompare(name) == .orderedSame }
-            ?? apps.first { $0.localizedName?.localizedCaseInsensitiveContains(name) == true }
+            ?? apps.first { $0.localizedName?.holds(name) == true }
     }
 
     /// A picture of one window (its number), or of the main screen, saved in Petal's caches: its path, and what was
@@ -1180,7 +1180,7 @@ final class Assist {
                     // words, nor a private app's title, which the list leaves empty).
                     let hidden = self.privatePIDs
                     let window = found.first { $0.id == wanted }
-                        ?? found.first { !wanted.isEmpty && !hidden.contains($0.pid) && (titles[$0.id] ?? "").localizedCaseInsensitiveContains(wanted) }
+                        ?? found.first { !wanted.isEmpty && !hidden.contains($0.pid) && (titles[$0.id] ?? "").holds(wanted) }
                         ?? (wanted.isEmpty ? found.first { !$0.minimized } : nil)
                     guard let window else { return fail("No such window; list them first.") }
                     // Nothing on a run's own display comes forward: the person can't see it there.
@@ -1341,7 +1341,7 @@ final class Assist {
     func forget(id: String?, matching text: String?) -> [Memory] {
         let gone = memories.filter { m in
             if let id, !id.isEmpty { return m.id == id }
-            if let text, !text.isEmpty { return m.text.localizedCaseInsensitiveContains(text) }
+            if let text, !text.isEmpty { return m.text.holds(text) }
             return false
         }
         memories.removeAll { m in gone.contains { $0.id == m.id } }

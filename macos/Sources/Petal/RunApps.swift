@@ -27,8 +27,41 @@ extension NSWorkspace {
 }
 
 extension NSRunningApplication {
-    /// The person's running copies of an app: never one Petal started for a run (the same app, as a second process).
-    static func persons(withBundleIdentifier bundle: String) -> [NSRunningApplication] {
-        runningApplications(withBundleIdentifier: bundle).filter { !RunApps.isRun($0.processIdentifier) }
+    /// The person's running copies of an app, by how the dock knows it (`AppKey`): never one Petal started for a run (the
+    /// same app, as a second process).
+    static func persons(withBundleIdentifier id: String) -> [NSRunningApplication] {
+        guard AppKey.isPath(id) else { return runningApplications(withBundleIdentifier: id).filter { !RunApps.isRun($0.processIdentifier) && AppKey.of($0) == id } }
+        return NSWorkspace.shared.personsApplications.filter { $0.bundleURL?.path == id }
+    }
+}
+
+/// How an app in the dock is known: by its bundle identifier, or by where it is when it has none, or when the dock keeps
+/// that very copy of an app that's on the Mac twice. Any thread.
+enum AppKey {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var copies: Set<String> = []
+    nonisolated(unsafe) private static var known: [String: String] = [:]
+
+    /// The dock's apps, for the copies kept by their path.
+    static func keep(_ ids: [String]) {
+        let paths = Set(ids.filter(isPath))
+        lock.withLock { copies = paths }
+    }
+
+    static func isPath(_ id: String) -> Bool { id.hasPrefix("/") }
+
+    static func of(_ app: NSRunningApplication) -> String? {
+        let path = app.bundleURL?.path
+        if let path, lock.withLock({ copies.contains(path) }) { return path }
+        return app.bundleIdentifier ?? path
+    }
+
+    static func of(path: String) -> String {
+        if lock.withLock({ copies.contains(path) }) { return path }
+        if let id = lock.withLock({ known[path] }) { return id }
+        // (Read from the file itself: a Bundle kept by path would answer for an app since replaced.)
+        guard let info = NSDictionary(contentsOfFile: path + "/Contents/Info.plist"), let id = info["CFBundleIdentifier"] as? String, !id.isEmpty else { return path }
+        lock.withLock { known[path] = id }
+        return id
     }
 }

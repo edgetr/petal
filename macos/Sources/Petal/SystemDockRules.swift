@@ -21,13 +21,15 @@ enum SystemDockRules {
         var own = saved
         own["autohide-delay"] = NSNull()
         own["autohide"] = false
+        if (own["autohide-time-modifier"] as? Double) == 0 { own["autohide-time-modifier"] = NSNull() }
         if own["no-bouncing"] as? Bool == true { own["no-bouncing"] = NSNull() }
         return own
     }
 
-    /// With nothing saved, what clears Petal's hiding still on the Dock (nil when it isn't hidden): the wait goes and
-    /// auto-hide goes off. Other settings, which may be the person's own, are left alone.
+    /// With nothing saved, what clears Petal's hiding still on the Dock (nil when it isn't hidden): the wait goes, how
+    /// long it takes to come out goes, its icons bounce again, and auto-hide goes off. (All four are what Petal sets to
+    /// hide it.) Other settings, which may be the person's own, are left alone.
     static func leftover(delay: Any?) -> [String: Any]? {
-        isHidden(delay: delay) ? ["autohide": false, "autohide-delay": NSNull()] : nil
+        isHidden(delay: delay) ? ["autohide": false, "autohide-delay": NSNull(), "autohide-time-modifier": NSNull(), "no-bouncing": NSNull()] : nil
     }
 }

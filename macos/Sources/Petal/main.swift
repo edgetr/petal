@@ -28,6 +28,9 @@ if case .usage(let message) = launch {
 // `petal run` starts that has --mcp among its own words.)
 if launch == .mcp { MCP.run() }
 
+// Watching over the dock (DockWatch): no app of its own either.
+if case .watchDock(let pid) = launch { MainActor.assumeIsolated { DockWatch.run(pid) } }
+
 MainActor.assumeIsolated {
     let app = NSApplication.shared
 
@@ -120,7 +123,7 @@ MainActor.assumeIsolated {
         // Reads one app's front window as petal_look's text would, and nothing else.
         app.setActivationPolicy(.prohibited)
         LookCheck.run(bundle: bundle, arguments: CommandLine.arguments)
-    case .mcp, .usage:
+    case .mcp, .usage, .watchDock:
         exit(0)   // handled above
     case .dock:
         break

@@ -1441,7 +1441,7 @@ final class Routines {
     /// Whether a file is one a file routine is for: its kinds or extensions, and words in its name.
     nonisolated static func wants(_ trigger: Trigger, _ file: URL) -> Bool {
         let name = file.lastPathComponent
-        if !trigger.named.isEmpty && !trigger.named.contains(where: { name.localizedCaseInsensitiveContains($0) }) { return false }
+        if !trigger.named.isEmpty && !trigger.named.contains(where: { name.holds($0) }) { return false }
         guard !trigger.types.isEmpty else { return true }
         let ext = file.pathExtension.lowercased()
         let kind = kind(of: file)

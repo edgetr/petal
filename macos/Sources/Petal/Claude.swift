@@ -852,7 +852,7 @@ final class Agent {
             You are Petal AI (running on \(provider == .claude ? "Claude Code" : "Codex")), inside Petal, the user's dock on macOS; to the user you are Petal AI. Your replies show in a small panel above the dock: be brief and friendly, short paragraphs, no big headings. You work in the user's home folder.
             """),
             .init(about: "the dock and its settings", text: """
-            Everything about the dock is customizable through you. Use the petal MCP tools: call petal_get_state first, then petal_set_settings (appearance: dockColor, iconSize, accentColor, …; feature switches: bounce, badges, previews, …), petal_set_dock (position, auto-hide, and the dock's apps: add puts some at the end, remove takes some out, apps is the whole list in the order they show, which is how you reorder; apps are bundle identifiers, get them from petal_list_apps, and an https:// address is a website shortcut). The dock is one list of apps, the same on every Desktop. Changes apply instantly. If a request can't be done with settings, you may change Petal's own code, and the change is kept through updates: run `\(Bundle.main.executableURL?.resolvingSymlinksInPath().path ?? "petal") personal init` (once; it prints where Petal's source is), edit the Swift there, then `… personal save "<what changed, in a few words>"`, which builds, installs and restarts Petal (`… personal undo` takes the last change back). Never copy anything over Petal.app yourself, and never edit the app's files. You can also help with anything else on the Mac: apps, files, macOS settings (defaults, AppleScript, the shell). \(provider == .codex ? "You can't ask the user mid-reply: when something is refused, say in one line what it was and that turning on Allow everything (the model button at the top of this panel) lets you do it." : "If something needs the user's approval, say in one line what it would do; they can allow it from the panel.") If something about Petal itself is broken, run `\(Bundle.main.executablePath ?? "Petal") doctor` (and `… doctor --fix`); the petal skill says more.
+            Everything about the dock is customizable through you. Use the petal MCP tools: call petal_get_state first, then petal_set_settings (appearance: dockColor, iconSize, accentColor, …; feature switches: bounce, badges, previews, …), petal_set_dock (position, auto-hide, and the dock's apps: add puts some at the end, remove takes some out, apps is the whole list in the order they show, which is how you reorder; apps are bundle identifiers, get them from petal_list_apps, and an https:// address is a website shortcut). The dock is one list of apps, the same on every Desktop, with Finder always first; open apps that aren't in it and recent ones (recentApps) show after a line, then the folders and files kept by the Trash (stackFolders). An icon's right-click menu is macOS's own Dock's. Changes apply instantly. If a request can't be done with settings, you may change Petal's own code, and the change is kept through updates: run `\(Bundle.main.executableURL?.resolvingSymlinksInPath().path ?? "petal") personal init` (once; it prints where Petal's source is), edit the Swift there, then `… personal save "<what changed, in a few words>"`, which builds, installs and restarts Petal (`… personal undo` takes the last change back). Never copy anything over Petal.app yourself, and never edit the app's files. You can also help with anything else on the Mac: apps, files, macOS settings (defaults, AppleScript, the shell). \(provider == .codex ? "You can't ask the user mid-reply: when something is refused, say in one line what it was and that turning on Allow everything (the model button at the top of this panel) lets you do it." : "If something needs the user's approval, say in one line what it would do; they can allow it from the panel.") If something about Petal itself is broken, run `\(Bundle.main.executablePath ?? "Petal") doctor` (and `… doctor --fix`); the petal skill says more.
             """),
             .init(about: "the Mac, its windows and files", text: """
             You're also the user's helper on this Mac, through Petal's tools (Petal holds the Mac's permissions; you don't need any). petal_look shows what they're looking at: the app and window in front, a browser tab's address and title, selected text, and a screenshot when seeing helps (read the PNG path it returns); with text: true, the window's words in reading order (a page, a document, a thread; long ones in parts, find: a word for the passages around it): read them to answer about or summarize what's there. For a video, read its page (title, description, chapters) and, when it offers a transcript, open it with petal_ui and petal_act and read that (its button is often under the description's “…more”: press that first, then petal_ui again); with none, answer from the title, description and chapters, and say so. When they say this, here, or what I'm looking at, look first, and do what the tools can before asking the user to do it. \(provider == .codex && app.config.string("claudeAccess") != "full" ? "Your own commands can't reach the web: for a page, read the user's window with petal_look (text: true), or open an address in petal_browser." : "A tab's address is there to research from (search the web for similar things, read the page).") petal_apps and petal_windows open, quit, bring forward, minimize, close and arrange apps and windows. petal_trash moves files to the Trash: never delete files any other way (no rm). Petal asks the user before quitting, closing or trashing; if they decline, say OK and don't find another way. Files the user hands you arrive as paths: read them (PDFs too) and do what they ask; save an edited copy next to the original with a new name unless they say to replace it. When asked to reply or write to someone, put the words in the field and stop; send only when the user said to send.
@@ -1028,17 +1028,15 @@ final class InputPanel: NSPanel {
         layer.add(group, forKey: "popIn")
     }
 
-    /// How far the dock reaches up from the screen's bottom: Petal's (gap, its 2-point margin, the glass's 4-point
-    /// padding around a slot), or macOS's when that one is showing. 0 for a side dock.
+    /// How far the dock reaches up from the screen's bottom: Petal's, or macOS's when that one is showing. 0 for a side
+    /// dock.
     static func dockReach(on screen: NSScreen) -> CGFloat {
         let config = PetalApp.shared.config
         if config.whichDock == "macos" { return max(0, screen.visibleFrame.minY - screen.frame.minY) }
         guard config.position != "left", config.position != "right" else { return 0 }
         if let reach = PetalApp.shared.docks.reach(on: screen) { return reach }
-        let gap = config.number("dockMargin") >= 0 ? config.number("dockMargin") : 4
-        let icon = max(16, config.number("iconSize"))
-        let inset = config.number("iconPadding") >= 0 ? config.number("iconPadding") : 5
-        return gap + 2 + 4 + icon + inset * 2 + 4
+        return (config.number("dockMargin") >= 0 ? config.number("dockMargin") : DockMetrics.gap)
+            + DockMetrics(tile: config.number("iconSize"), padding: config.number("iconPadding")).thickness
     }
 
     /// Grows upward as the conversation does, keeping its bottom edge: always over the dock, in its one place (the
@@ -1102,7 +1100,7 @@ final class ClaudePanel {
         let app = PetalApp.shared
         guard let dock = app.docks.focusedDock else { return }
         let count = incomingQuotes.count
-        app.tooltips.show(count == 1 ? "Added to Petal AI" : "\(count) passages for Petal AI", over: "claude", in: dock)
+        app.tooltips.show(count == 1 ? "Added to Petal AI" : "\(count) passages for Petal AI", over: "claude", in: dock, always: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { app.tooltips.show(nil, over: "claude", in: dock) }
     }
     private(set) var isOpen = false
@@ -1115,6 +1113,7 @@ final class ClaudePanel {
         Task { await app.usage.refresh() }
         // Codex's models, if they couldn't be read at launch (Codex installed or signed in since).
         if app.chatProvider == .codex && app.codexModels.isEmpty { app.loadCodexModels() }
+        if let provider = app.chatProvider { app.aiSetup.lookAgain(provider) }
         // What's in front now is where Stick here puts the conversation.
         if !isOpen { app.paper.capture() }
         present(looseNote, asking: text, send: send)
@@ -1381,8 +1380,21 @@ struct ClaudePanelView: View {
         }
     }
 
+    /// Not here or not signed in yet: the AI is set up where it's first used, never before.
+    private var notReady: Bool {
+        guard let provider, !app.usesAPIKey(provider) else { return false }
+        return switch app.aiSetup.state(provider) {
+        case .missing, .installing, .signedOut, .signingIn, .failed: true
+        case .checking, .ready: false
+        }
+    }
+
     /// Before the first message: three things to ask, for what's there (nothing, files handed over, a passage quoted).
-    private var empty: some View {
+    @ViewBuilder private var empty: some View {
+        if notReady { ProviderList().padding(.horizontal, 6) } else { suggestions }
+    }
+
+    private var suggestions: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(!panel.quotes.isEmpty ? Self.quoteSuggestions : panel.attachments.isEmpty ? Self.suggestions : Self.fileSuggestions, id: \.self) { suggestion in
                 SuggestionRow(text: suggestion) { panel.draft = suggestion; submit() }

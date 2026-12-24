@@ -22,7 +22,7 @@ struct PetalProcessCheck {
             [petal, "--mcp"], [petal, "--bench"], [petal, "--bench-dock"], [petal, "--bench-settings"],
             [petal, "--bench-windows", "--runs", "20", "--only", "Chat, 60 messages", "--json", "/tmp/a.json"],
             [petal, "--bench-windows-child", "settings"], [petal, "--bench-windows-idle", "Chat, 60 messages"],
-            [petal, "--snapshot", "/tmp/snap"], [petal, "--routines-check", "--ai"], [petal, "--restore-dock"],
+            [petal, "--snapshot", "/tmp/snap"], [petal, "--routines-check", "--ai"], [petal, "--restore-dock"], [petal, "--watch-dock", "412"],
             [petal, "--display-check", "/tmp/shots"], [petal, "--display-check"],
             [petal, "--browser-check"], [petal, "--browser-check", "--live", "/tmp/shots"], [petal, "--browser-check", "--live"],
             [petal, "--look-check", "com.apple.Safari"], [petal, "--look-check"],
@@ -50,7 +50,7 @@ struct PetalProcessCheck {
         typealias L = PetalProcess.Launch
         let launches: [([String], L)] = [
             ([petal], .dock), ([petal, "-psn_0_1"], .dock), ([petal, "-NSDocumentRevisionsDebugMode", "YES"], .dock),
-            ([petal, "--mcp"], .mcp), ([petal, "-psn_0_1", "--mcp"], .mcp),
+            ([petal, "--mcp"], .mcp), ([petal, "-psn_0_1", "--mcp"], .mcp), ([petal, "--watch-dock", "412"], .watchDock(412)),
             ([petal, "run", "--key", "x", "--", "x", "--mcp"], .command(["run", "--key", "x", "--", "x", "--mcp"])),
             ([petal, "dock", "macos"], .command(["dock", "macos"])), ([petal, "no-such-command"], .command(["no-such-command"])),
             ([petal, "-h"], .help), ([petal, "--help"], .help),
@@ -76,7 +76,7 @@ struct PetalProcessCheck {
         }
         // Written wrong: its usage and a non-zero exit before a dock starts, so never a dock.
         let malformed: [[String]] = [
-            [petal, "--snapshot"], [petal, "--snapshot", "--ai"], [petal, "--bench-windows-idle"],
+            [petal, "--snapshot"], [petal, "--snapshot", "--ai"], [petal, "--bench-windows-idle"], [petal, "--watch-dock"], [petal, "--watch-dock", "x"],
             [petal, "--bench-windows-idle", "--runs"], [petal, "--bench-nope"], [petal, "--benchmark"], [petal, "-psn_0_1", "--bench-x"],
             [petal, "--bench-windows", "--runs"], [petal, "--bench-windows", "--runs", "many"], [petal, "--bench-settings", "--json"],
             [petal, "--bench-windows", "--only"], [petal, "--bench-notes", "--json"], [petal, "--browser-check", "--live"],

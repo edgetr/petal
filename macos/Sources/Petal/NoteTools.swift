@@ -91,7 +91,7 @@ extension NoteDesk {
                 // Each note's text and notebook redacted whole first (its title is in its text), then searched.
                 let texts = sources.map { NoteTold.searchText($0.0, notebook: $0.1) { index.redacted($0) } }
                 guard let hits = NoteShield.search(query, in: texts, index: index, matches: NoteText.matches) else { return nil }
-                return notebook.isEmpty ? hits : hits.filter { index.redacted(books[$0]).localizedCaseInsensitiveCompare(notebook) == .orderedSame }
+                return notebook.isEmpty ? hits : hits.filter { index.redacted(books[$0]).caseInsensitiveCompare(notebook) == .orderedSame }
             }) { (hits: [Int]??) in
                 // The vault unreadable, or changing all the while: nothing searched, and said why.
                 guard let hits = hits ?? nil else { return refuse(NoteShield.unreadable) }

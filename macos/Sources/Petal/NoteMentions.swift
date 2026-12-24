@@ -43,7 +43,7 @@ extension NoteTextView {
             storage.removeAttribute(.kern, range: range)
         }
         mentions.chips = []
-        guard text.length < 40_000, text.contains("@") || text.localizedCaseInsensitiveContains("when") else { storage.endEditing(); return }
+        guard text.length < 40_000, text.contains("@") || text.range(of: "when", options: .caseInsensitive).location != NSNotFound else { storage.endEditing(); return }
         let names = mentionNames()
         let now = Date()
         var location = 0

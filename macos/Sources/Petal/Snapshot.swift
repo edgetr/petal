@@ -27,10 +27,9 @@ enum Snapshot {
         let own = app.config.apps.filter(Apps.shows)
         let sample = ["com.apple.Safari", "com.apple.mail", "com.apple.Notes", "com.apple.iCal", "com.apple.Music", "com.apple.Terminal",
                       "com.apple.Preview"].filter(installed.contains)
-        dock.items = (own.isEmpty ? sample : own).prefix(7).enumerated().map { index, id in
-            DockItem(id: id, pinned: true, running: index % 3 == 0, windows: index % 3 == 0 ? (index == 0 ? 2 : 1) : 0, here: true, active: index == 0)
-        }
-        dock.stageSlots = dock.items.count + 1
+        let shownApps = ScreenDock.made(Array((own.isEmpty ? sample : own).filter { $0 != DockController.finder }.prefix(7)))
+        let kept = Stacks.resolve(app.config.strings("stackFolders")).map { (path: $0, file: false) }
+        dock.picture(shownApps, kept: kept, position: "bottom", length: 900)
         let agent = app.claude.agent
         agent.preview([
             .init(kind: .user, text: "Make my dock icons a bit bigger"),
@@ -43,7 +42,7 @@ enum Snapshot {
         let typed = AppSearch()
         typed.query = "ca"
         var views: [(String, AnyView, CGSize?)] = [
-            ("dock", AnyView(DockView(dock: dock)), nil),
+            ("dock", AnyView(DockPicture(dock: dock)), nil),
             ("welcome", AnyView(WelcomeView {}), CGSize(width: 640, height: WelcomeView.height)),
             ("claude-empty", AnyView(ClaudePanelView(panel: ClaudePanel())), nil),
             ("claude-chat", AnyView(ClaudePanelView(panel: app.claude)), nil),
@@ -52,11 +51,23 @@ enum Snapshot {
             ("stack", AnyView(StackView(contents: StackContents(folder: "~/Downloads", entries: Stacks.entries("~/Downloads", limit: 12))) {}), nil),
         ]
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        // Stacks with something new, a full Trash, and a song playing.
-        let stackFolders = Stacks.resolve(app.config.strings("stackFolders"))
-        app.signals.preview(trashEmpty: false, fresh: Set(stackFolders.prefix(1)),
-                            nowPlaying: NowPlaying(player: "com.spotify.client", title: "Slow morning", artist: "Paper Boats", playing: true, artwork: nil))
-        write(render(AnyView(DockView(dock: dock)), app: app, size: nil), name: "dock-extras", folder: folder)
+        // Everything the dock can hold: an app gone from the Mac, an installing one, badges, a download, a full Trash, a
+        // minimized window, an open app past the dock's own, and Petal's own buttons with a song playing.
+        app.signals.preview(trashEmpty: false,
+                            nowPlaying: NowPlaying(player: "com.spotify.client", title: "Slow morning", artist: "Paper Boats", playing: true, artwork: nil),
+                            badges: Dictionary(zip(shownApps.map(\.id), ["3", "128"]), uniquingKeysWith: { a, _ in a }),
+                            installing: shownApps.count > 3 ? [shownApps[3].id: 0.4] : [:], progress: kept.first.map { [$0.path: 0.6] } ?? [:])
+        let full = ScreenDock()
+        full.picture(shownApps + [DockItem(id: "com.example.gone", pinned: true, running: false, windows: 0, here: false, active: false, missing: true)],
+                     extras: [DockItem(id: "com.apple.calculator", pinned: false, running: true, windows: 1, here: true, active: false)], kept: kept,
+                     minimized: [AppWindow(id: "sample", pid: getpid(), title: "Notes", minimized: true, frame: .zero, element: AXUIElementCreateApplication(getpid()))],
+                     own: ["claude", DockView.padSlot, "add", "media"], position: "bottom", length: 1200)
+        write(render(AnyView(DockPicture(dock: full)), app: app, size: nil), name: "dock-extras", folder: folder)
+        for side in ["left", "right"] {
+            let beside = ScreenDock()
+            beside.picture(shownApps, kept: kept, position: side, length: 900)
+            write(render(AnyView(DockPicture(dock: beside)), app: app, size: nil), name: "dock-\(side)", folder: folder)
+        }
         // Over the now-playing tile: the song and its controls. Over Spotify's icon: the controls above its windows.
         write(render(AnyView(PreviewView(id: Previews.media) {}), app: app, size: nil), name: "preview-media", folder: folder)
         let me = AXUIElementCreateApplication(getpid())
@@ -72,14 +83,14 @@ enum Snapshot {
         }
         app.previews.preview(windows: Array(sampleWindows.prefix(2)), pictures: true, thumbnails: ["sample-0": picture])
         write(render(AnyView(PreviewView(id: "com.spotify.client") {}), app: app, size: nil), name: "preview-music", folder: folder)
-        app.signals.preview(trashEmpty: true, fresh: [], nowPlaying: nil)
+        app.signals.preview(trashEmpty: true, nowPlaying: nil)
         // Without Screen Recording: the windows by name.
         app.previews.preview(windows: sampleWindows, pictures: false)
         write(render(AnyView(PreviewView(id: "com.apple.Safari") {}), app: app, size: nil), name: "preview-titles", folder: folder)
         // A player that hasn't been asked whether Petal may see what's playing: the line that asks, under its windows.
-        app.signals.preview(trashEmpty: true, fresh: [], nowPlaying: nil, playersWaiting: ["com.apple.Music"])
+        app.signals.preview(trashEmpty: true, nowPlaying: nil, playersWaiting: ["com.apple.Music"])
         write(render(AnyView(PreviewView(id: "com.apple.Music") {}), app: app, size: nil), name: "preview-player-ask", folder: folder)
-        app.signals.preview(trashEmpty: true, fresh: [], nowPlaying: nil)
+        app.signals.preview(trashEmpty: true, nowPlaying: nil)
         app.previews.preview(windows: [], pictures: false)
         // Over the AI button: sticky notes at work in their windows in the background, one waiting for the person,
         // one done, and one in an app kept private (no picture).
@@ -135,11 +146,10 @@ enum Snapshot {
         while Date() < until && samples.contains(where: { Sites.shared.icon($0) == nil }) { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
         let sites = ScreenDock()
         sites.desktop = 2
-        sites.items = Array(dock.items.prefix(3)) + ["https://github.com", "https://www.figma.com", "https://example.invalid"].map {
+        sites.picture(Array(shownApps.prefix(3)) + ["https://github.com", "https://www.figma.com", "https://example.invalid"].map {
             DockItem(id: $0, pinned: true, running: false, windows: 0, here: false, active: false)
-        }
-        sites.stageSlots = sites.items.count + 1
-        views.append(("dock-sites", AnyView(DockView(dock: sites)), nil))
+        }, position: "bottom", length: 900)
+        views.append(("dock-sites", AnyView(DockPicture(dock: sites)), nil))
         // Petal Notes: a note folded, open, turned over, on glass, resting as tabs on a window's edge, and the quick
         // question with Stick here (NoteSnapshot.swift).
         paperNotes(app: app, folder: folder)
@@ -242,17 +252,13 @@ enum Snapshot {
         views.append(("whats-new-long", AnyView(ReleaseNotesView(sections: BenchTargets.releaseNotes)),
                       CGSize(width: 560, height: 3200)))
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        // Magnification: drawn once to find where everything is, then with the pointer over the third app.
+        // Magnification, with the pointer over the third app.
         Magnifier.forced = true
         let magnified = ScreenDock()
         magnified.desktop = 1
-        magnified.items = dock.items
-        magnified.stageSlots = dock.stageSlots
-        _ = render(AnyView(DockView(dock: magnified)), app: app, size: nil)
-        if magnified.items.count > 2, let frame = magnified.magnifier.frames[magnified.items[2].id]?.rect {
-            magnified.magnifier.preview(pointer: frame.midX + frame.width * 0.25)
-        }
-        write(render(AnyView(DockView(dock: magnified)), app: app, size: nil), name: "dock-magnified", folder: folder)
+        magnified.picture(shownApps, kept: kept, position: "bottom", length: 900)
+        if shownApps.count > 2, let slot = magnified.layout.slots[shownApps[2].id] { magnified.magnifier.preview(pointer: slot.midX + slot.width * 0.25) }
+        write(render(AnyView(DockPicture(dock: magnified)), app: app, size: nil), name: "dock-magnified", folder: folder)
         Magnifier.forced = false
         for (name, view, size) in views {
             write(render(view, app: app, size: size), name: name, folder: folder)

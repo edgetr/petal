@@ -19,16 +19,19 @@ swiftc -parse-as-library -O -o "$out/settings" Sources/Petal/Settings.swift chec
 "$out/settings" Resources/mcp/tools.json Sources/Petal
 swiftc -parse-as-library -O -o "$out/look" Sources/Petal/LookSchedule.swift checks/LookScheduleCheck.swift
 "$out/look"
-# What apps signal to the dock: a badge going up bounces its app once (never every badge when Petal or macOS's Dock
-# starts, and a dot becoming a count is going up), and a player playing shows before one paused (SignalRules).
+# What's playing: a player playing shows before one paused (SignalRules).
 swiftc -parse-as-library -O -o "$out/signals" Sources/Petal/SignalRules.swift checks/SignalRulesCheck.swift
 "$out/signals"
-# Clicking an app in front again brings its next window forward, through every one of them and back, whatever order
-# the app lists them in as they come forward; which running apps the dock lists and their dots; what letting go of a
-# dragged app does (a wobble is a click, out of the dock removes it); what a drop adds or opens; and windows kept
-# clear of the dock, look after look, over 1500 generated runs (DockRules).
+# With windowCycling, clicking the app in front brings its next window forward, through every one of them and back,
+# whatever order the app lists them in as they come forward; which running and lately used apps the dock lists, in which
+# order; where a dragged app, folder or file can go and how that's saved; and windows kept clear of the dock, look after
+# look, over 1500 generated runs (DockRules).
 swiftc -parse-as-library -O -o "$out/dockrules" Sources/Petal/DockRules.swift checks/DockRulesCheck.swift
 "$out/dockrules"
+# The dock laid out as macOS's Dock (DockMetrics, DockLayout: sizes, places, shrinking to fit), and macOS's own Dock,
+# hidden behind it, given the same apps, folders, order and size (DockMirror).
+swiftc -parse-as-library -O -o "$out/dockmirror" Sources/Petal/DockMirror.swift Sources/Petal/DockMetrics.swift checks/DockMirrorCheck.swift
+"$out/dockmirror"
 # macOS's Dock: settings saved after Petal had already hidden it are never put back as the person's own, and a Dock
 # left hidden by Petal with nothing saved is shown again by choosing macOS's Dock, restore-dock and doctor --fix
 # (SystemDockRules).
@@ -85,7 +88,7 @@ swiftc -parse-as-library -O -o "$out/notehelp" Sources/Petal/NoteFile.swift Sour
 "$out/notehelp"
 # A chat that goes on: what changed in what it was told is said in its next message; something forgotten since starts a
 # new session without it (no AI, no file).
-swiftc -parse-as-library -O -o "$out/chatbrief" Sources/Petal/ChatBrief.swift checks/ChatBriefCheck.swift
+swiftc -parse-as-library -O -o "$out/chatbrief" Sources/Petal/Local.swift Sources/Petal/ChatBrief.swift checks/ChatBriefCheck.swift
 "$out/chatbrief"
 # A click on a link in a note goes through NoteTasks alone: the editor and the paper never call NSWorkspace.shared.open.
 if grep -n 'NSWorkspace.shared.open' Sources/Petal/NoteEditor.swift Sources/Petal/NoteViews.swift; then echo "A note's link opened outside NoteTasks"; exit 1; fi
@@ -159,10 +162,10 @@ swiftc -parse-as-library -O -o "$out/runbrowser" Sources/Petal/RunBrowserPlan.sw
 # A run's browser is never taken for one of the person's apps: nothing in the sources asks macOS for the running
 # copies of an app by its id, or for every running app, but through the person's own lists (RunApps.swift's
 # `persons(withBundleIdentifier:)` and `personsApplications`), apart from the places that mean every process: Petal's
-# own copies (main, Doctor), macOS's Dock (Signals, Windows, MissionControl), the music players, the apps kept private
+# own copies (main, Doctor), macOS's Dock (NativeDock, Windows, MissionControl), the music players (Signals), the apps kept private
 # (AssistMore), the events every app is listened to for (Windows), a bench, and the lists themselves.
 perl -ne '
-    next if $ARGV =~ m{/(RunApps|BrowserCheck|DisplayCheck|main|Signals|Windows|MissionControl|Doctor|AssistMore|Bench)\.swift$};
+    next if $ARGV =~ m{/(RunApps|BrowserCheck|DisplayCheck|main|NativeDock|Signals|Windows|MissionControl|Doctor|AssistMore|Bench)\.swift$};
     if (/NSRunningApplication\.runningApplications\(withBundleIdentifier|NSWorkspace\.shared\.runningApplications/) { print "$ARGV:$.: asks for running apps without leaving out a run\x27s browser\n"; $bad = 1 }
     close ARGV if eof;
     END { exit($bad ? 1 : 0) }
@@ -277,3 +280,6 @@ n=$(grep -n 'NSApp\.terminate\|NSApplication\.shared\.terminate' Sources/Petal/*
 r=$(awk '/func prepareToQuit\(/,/^    }$/' Sources/Petal/NoteDesk.swift | grep -c 'DispatchQueue\.main\.async' || true)
 if [ "$n" != 0 ] || [ "$r" != 0 ]; then echo "quit: terminate is called outside PetalApp.quit, or its answer comes back on the main queue"; exit 1; fi
 echo "quit: only from the run loop"
+# Petal's words in other languages: every language has the same ones, with the same places for names, and what the
+# dock, the welcome and the settings' Dock and Look pages say is there.
+python3 checks/words.py

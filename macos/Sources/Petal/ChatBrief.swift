@@ -87,7 +87,7 @@ enum ChatBrief {
     /// and can't go on once it's forgotten.
     static func learned(_ told: Told, words: [String], remembered: [String]) -> Told {
         var told = told
-        let new = remembered.filter { line in words.contains { !$0.isEmpty && line.localizedCaseInsensitiveContains($0) } }
+        let new = remembered.filter { line in words.contains { !$0.isEmpty && line.holds($0) } }
         told.remembered = Set(told.remembered + new.map(print)).sorted()
         return told
     }
@@ -133,7 +133,7 @@ enum ChatBrief {
         func forgotten(_ line: Line) -> String? {
             guard case .remembered(let text) = line else { return nil }
             let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            return words.isEmpty || remembered.contains { $0.localizedCaseInsensitiveContains(words) } ? nil : words
+            return words.isEmpty || remembered.contains { $0.holds(words) } ? nil : words
         }
         let gone = lines.compactMap(forgotten)
         // An exchange: the person's message and what followed it.
@@ -153,7 +153,7 @@ enum ChatBrief {
                 case .remembered: continue
                 }
                 guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-                said.append(gone.contains { text.localizedCaseInsensitiveContains($0) } ? leftOut : "\(who): \(text)")
+                said.append(gone.contains { text.holds($0) } ? leftOut : "\(who): \(text)")
             }
         }
         // Nothing but gaps is nothing to tell.

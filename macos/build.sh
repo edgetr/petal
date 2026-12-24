@@ -37,11 +37,13 @@ if ! swift build -c release "${ARCH_FLAGS[@]}" >"$log" 2>&1; then
 fi
 grep -E "warning: " "$log" | grep -v x86_64 || true
 rm -f "$log"
-BIN="$(swift build -c release "${ARCH_FLAGS[@]}" --show-bin-path)/Petal"
+BIN="$(swift build -c release "${ARCH_FLAGS[@]}" --show-bin-path)"
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/Petal"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
+cp "$BIN/Petal" "$APP/Contents/MacOS/Petal"
+# Draws Calendar's and Clock's icons as they are now (LiveIcons).
+cp "$BIN/PetalIcons" "$APP/Contents/Helpers/PetalIcons"
 # The icon: Assets.car holds every appearance (light, dark, tinted, clear); Petal.icns is the fallback.
 cp "$ROOT/brand/macos/Assets.car" "$ROOT/brand/macos/Petal.icns" "$APP/Contents/Resources/"
 # Everything in macos/Resources goes into the app as it is: the AI apps' marks (claude.svg, openai.svg); the
@@ -109,7 +111,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-SIGN_FLAGS=(--force --options runtime --entitlements Petal.entitlements --sign "$IDENTITY")
+SIGN_FLAGS=(--force --options runtime --sign "$IDENTITY")
 IS_DEVELOPER_ID=0
 if [ "$IDENTITY" != "-" ]; then
   valid_ids="$(security find-identity -v -p codesigning 2>/dev/null || true)"
@@ -122,7 +124,8 @@ if [ "$IDENTITY" != "-" ]; then
   fi
 fi
 
-codesign "${SIGN_FLAGS[@]}" "$APP"
+codesign "${SIGN_FLAGS[@]}" --identifier tech.edgetr.petal.icons "$APP/Contents/Helpers/PetalIcons"
+codesign "${SIGN_FLAGS[@]}" --entitlements Petal.entitlements "$APP"
 codesign --verify --deep --strict "$APP"
 
 NOTARIZED=0

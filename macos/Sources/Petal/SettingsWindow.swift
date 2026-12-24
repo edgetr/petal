@@ -92,7 +92,10 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         }
     }
 
-    var title: String {
+    var title: String { local(name) }
+
+    /// The same in English.
+    var name: String {
         switch self {
         case .dock: "Dock"
         case .look: "Look"
@@ -240,7 +243,7 @@ struct AskBar: View {
                 .font(.system(size: TextSize.body, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .frame(width: 18)
-            TextField(ai ? "Search settings or ask Petal AI" : "Search settings", text: $state.ask)
+            TextField(ai ? local("Search settings or ask Petal AI") : local("Search settings"), text: $state.ask)
                 .textFieldStyle(.plain)
                 .font(.system(size: TextSize.body))
                 .onSubmit {
@@ -524,7 +527,7 @@ struct SettingsGroup<Content: View>: View {
         let _ = BodyCount.hit("SettingsGroup")
         VStack(alignment: .leading, spacing: 0) {
             if let title {
-                Text(title).font(.system(size: TextSize.callout, weight: .semibold)).foregroundStyle(.secondary)
+                Text(local(title)).font(.system(size: TextSize.callout, weight: .semibold)).foregroundStyle(.secondary)
                     .padding(.bottom, 4)
             }
             // Every row draws the hairline above itself, and the rows are cut along their top edge only, which takes
@@ -565,7 +568,7 @@ struct SettingRow<Control: View>: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: TextSize.body))
+                Text(local(title)).font(.system(size: TextSize.body))
                 if let help {
                     Text(help).font(.system(size: TextSize.small)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -575,7 +578,7 @@ struct SettingRow<Control: View>: View {
             control
         }
         .contentShape(.rect)
-        .help(tip ?? "")
+        .help(tip.map { local($0) } ?? "")
     }
 }
 
@@ -589,7 +592,7 @@ struct SwitchRow: View {
 
     var body: some View {
         SettingRow(title: title, help: help, tip: tip) {
-            Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(tint)
+            Toggle(local(title), isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(tint)
         }
     }
 }
@@ -623,10 +626,10 @@ struct SettingSlider: View, SettingControl {
         let _ = BodyCount.hit("SettingSlider")
         let value = app.config.number(key)
         HStack(spacing: 12) {
-            Text(title).font(.system(size: TextSize.body)).frame(width: SettingsLook.label, alignment: .leading)
+            Text(local(title)).font(.system(size: TextSize.body)).frame(width: SettingsLook.label, alignment: .leading)
             Slider(value: Binding(get: { app.config.number(key) },
                                   set: { app.config.set(key, step >= 1 ? Double(Int($0)) : ($0 * 100).rounded() / 100) }),
-                   in: range, step: step) { Text(title) }
+                   in: range, step: step) { Text(local(title)) }
                 .labelsHidden()
                 .tint(tint)
             Text(percent ? "\(Int((value * 100).rounded()))%" : String(Int(value)))
@@ -645,10 +648,10 @@ struct ColorSetting: View, SettingControl {
     var body: some View {
         SettingRow(title: title) {
             if !app.config.string(key).isEmpty {
-                Button("Clear") { app.config.set(key, "") }.buttonStyle(.plain)
+                Button(local("Clear")) { app.config.set(key, "") }.buttonStyle(.plain)
                     .font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
             }
-            ColorPicker(title, selection: Binding(get: { Color(nsColor: NSColor(hex: app.config.string(key)) ?? .clear) },
+            ColorPicker(local(title), selection: Binding(get: { Color(nsColor: NSColor(hex: app.config.string(key)) ?? .clear) },
                                                   set: { app.config.set(key, NSColor($0).hex) }), supportsOpacity: false)
                 .labelsHidden()
         }
@@ -664,8 +667,8 @@ struct ChoiceRow: View {
 
     var body: some View {
         SettingRow(title: title) {
-            let picker = Picker(title, selection: selection) {
-                ForEach(options, id: \.0) { Text($0.1).tag($0.0) }
+            let picker = Picker(local(title), selection: selection) {
+                ForEach(options, id: \.0) { Text(local($0.1)).tag($0.0) }
             }
             .labelsHidden()
             if menu { picker.pickerStyle(.menu).fixedSize() } else { picker.pickerStyle(.segmented).fixedSize() }
@@ -723,7 +726,7 @@ struct SettingsEntry: Identifiable {
         title = control.title
         self.when = when
         view = AnyView(control)
-        found = (control.title + " " + words).lowercased()
+        found = Self.found(control.title, words)
     }
 
     /// Any other row: built with its title, so the title is written once.
@@ -733,7 +736,13 @@ struct SettingsEntry: Identifiable {
         self.title = title
         self.when = when
         view = AnyView(row(title))
-        found = (title + " " + words).lowercased()
+        found = Self.found(title, words)
+    }
+
+    /// By its title as it shows, and in English.
+    private static func found(_ title: String, _ words: String) -> String {
+        let shown = local(title)
+        return ((shown == title ? title : shown + " " + title) + " " + words).lowercased()
     }
 }
 
@@ -821,16 +830,16 @@ enum SettingsList {
         let words = query.split(separator: " ")
         func holds(_ text: String) -> Bool { words.allSatisfy { text.contains($0) } }
         return SettingsSection.allCases.compactMap { section in
-            let page = section.title.lowercased() + " "
+            let page = (section.title + " " + section.name).lowercased() + " "
             let entries = blocks(section).filter { $0.when(app) }.flatMap { block in
-                let label = (block.title ?? "").lowercased() + " "
+                let label = (block.title.map { local($0) + " " + $0 } ?? "").lowercased() + " "
                 // The page's name counts only beside the row's own words: "dock" alone isn't every row of Dock.
                 return block.entries.filter { entry in
                     let own = label + entry.found
                     return entry.when(app) && words.contains(where: { own.contains($0) }) && holds(page + own)
                 }
             }
-            let named = holds((section.title + " " + section.words).lowercased())
+            let named = holds((section.title + " " + section.name + " " + section.words).lowercased())
             return entries.isEmpty && !named ? nil : Hit(section: section, entries: entries)
         }
     }
