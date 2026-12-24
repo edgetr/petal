@@ -40,7 +40,7 @@ enum Apps {
         return url.path.hasPrefix(trash) ? NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id).first { !$0.path.hasPrefix(trash) } : url
     }
 
-    nonisolated private static func stamp(_ url: URL) -> Date? {
+    nonisolated static func stamp(_ url: URL) -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: url.appending(path: "Contents/Info.plist").path))?[.modificationDate] as? Date
     }
 
@@ -76,6 +76,7 @@ enum Apps {
     private static func renew(_ id: String) {
         icons[id] = nil
         names[id] = nil
+        KeptApps.changed(id)
         LiveIcons.shared.changed(id)
     }
 
@@ -168,7 +169,7 @@ enum Apps {
     static func name(_ id: String) -> String {
         if Sites.isWeb(id) { return Sites.domain(id) ?? id }   // a website shortcut is called by its site
         if let name = names[id] { return name }
-        guard let url = url(id) else { return AppKey.isPath(id) ? title(of: URL(fileURLWithPath: id)) : id }
+        guard let url = url(id) else { return KeptApps.name(id) ?? (AppKey.isPath(id) ? title(of: URL(fileURLWithPath: id)) : id) }
         let name = title(of: url)
         names[id] = name
         return name
@@ -177,7 +178,7 @@ enum Apps {
     static func icon(_ id: String) -> NSImage {
         if Sites.isWeb(id) { return Sites.shared.tile(id) }
         if let icon = icons[id] { return icon }
-        let icon = url(id).map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSImage(systemSymbolName: "app", accessibilityDescription: nil)!
+        let icon = url(id).map { NSWorkspace.shared.icon(forFile: $0.path) } ?? KeptApps.picture(id) ?? NSImage(systemSymbolName: "app", accessibilityDescription: nil)!
         icons[id] = icon
         return icon
     }

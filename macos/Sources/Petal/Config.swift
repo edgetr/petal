@@ -74,7 +74,7 @@ final class Config {
     /// A dock from before Petal looked as macOS's (`DockUpgrade`), once; a file that doesn't read is left for next time.
     private func upgradeLook() {
         guard [settingsFile, dockFile].allSatisfy({ Self.parse($0) != nil || !FileManager.default.fileExists(atPath: $0.path) }),
-              let new = DockUpgrade.run(settings: settings, dock: dock) else { return }
+              let new = DockUpgrade.run(settings: settings, dock: dock, here: { Sites.isWeb($0) || Apps.locate($0) != nil }) else { return }
         if !(new.settings as NSDictionary).isEqual(settings) {
             settings = new.settings
             Self.writeObject(new.settings, to: settingsFile)
@@ -122,6 +122,9 @@ final class Config {
     var apps: [String] {
         ConfigRules.apps(dock["apps"])
     }
+
+    /// Those of them an older Petal kept without showing, as they weren't on this Mac (`DockUpgrade`).
+    var unseenApps: [String] { dock["unseen"] as? [String] ?? [] }
 
     func setApps(_ apps: [String]) {
         setDock("apps", apps)

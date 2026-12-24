@@ -78,14 +78,15 @@ struct DockImportCheck {
         }
 
         // A dock from before Petal looked as macOS's keeps its buttons and size; a new one starts without them; once.
-        let old = DockUpgrade.run(settings: ["notesPad": false, "recentFiles": true, "accentColor": "#123456"], dock: ["welcomed": true, "apps": ["com.apple.finder", "a"]])
+        let old = DockUpgrade.run(settings: ["notesPad": false, "recentFiles": true, "accentColor": "#123456"], dock: ["welcomed": true, "apps": ["com.apple.finder", "a", "gone", "b"]], here: { $0 != "gone" })
         expect(old?.settings["aiButton"] as? Bool == true && old?.settings["addButton"] as? Bool == true && old?.settings["notesPad"] as? Bool == false
                && old?.settings["iconSize"] as? Int == 36 && old?.settings["recentFiles"] == nil && old?.settings["accentColor"] as? String == "#123456",
                "someone who used Petal keeps its buttons: \(String(describing: old))")
-        expect(old?.dock["apps"] as? [String] == ["a"], "Finder isn't among the apps")
-        let new = DockUpgrade.run(settings: [:], dock: [:])
-        expect(new?.settings.isEmpty == true && new?.dock["look"] as? Int == DockUpgrade.look, "a new dock starts as macOS's")
-        expect(DockUpgrade.run(settings: old?.settings ?? [:], dock: old?.dock ?? [:]) == nil, "never twice")
+        expect(old?.dock["apps"] as? [String] == ["a", "gone", "b"], "Finder isn't among the apps, and one that isn't on this Mac keeps its place")
+        expect(old?.dock["unseen"] as? [String] == ["gone"], "one that isn't on this Mac goes on not showing: \(String(describing: old?.dock["unseen"]))")
+        let new = DockUpgrade.run(settings: [:], dock: [:], here: { _ in true })
+        expect(new?.settings.isEmpty == true && new?.dock["look"] as? Int == DockUpgrade.look && new?.dock["unseen"] == nil, "a new dock starts as macOS's")
+        expect(DockUpgrade.run(settings: old?.settings ?? [:], dock: old?.dock ?? [:], here: { _ in false }) == nil, "never twice")
 
         if failures > 0 { print("dock import: \(failures) failed"); exit(1) }
         print("dock import: replaces only on the first setup; otherwise adds what's missing and keeps everything the person has")

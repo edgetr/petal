@@ -10,7 +10,7 @@ struct DockItem: Identifiable, Equatable {
     var windows: Int        // its normal windows, anywhere
     var here: Bool          // one of them is on this screen's Desktop
     var active: Bool        // the app in front
-    /// Kept in the dock, but not on this Mac any more: a "?" as macOS's Dock shows one.
+    /// Kept in the dock, but not on this Mac now: it keeps its place and its picture, as in macOS's Dock (KeptApps).
     var missing = false
 }
 
@@ -548,6 +548,16 @@ final class DockController {
         !window.minimized && (lastSnapshot?.onScreenFrames(pid: window.pid) ?? []).contains { $0.equalTo(window.frame, within: 4) }
     }
 
+    /// The dock's apps that it shows. Those an older Petal kept without showing them, as they weren't on this Mac
+    /// (`DockUpgrade`), stay in dock.json, in their places, until they are; from then on they're like any other.
+    private var ownApps: [String] {
+        let unseen = config.unseenApps
+        guard !unseen.isEmpty else { return config.apps }
+        let still = unseen.filter { !Apps.shows($0) }
+        if still != unseen { DispatchQueue.main.async { [config] in MainActor.assumeIsolated { config.setDock("unseen", still) } } }
+        return config.apps.filter { !still.contains($0) }
+    }
+
     // MARK: Folders and files kept in the dock
 
     /// What each thing kept by the Trash is on the disk (read off the main thread; absent: not read yet).
@@ -627,7 +637,8 @@ final class DockController {
         let minimized = config.bool("minimized") ? DockRules.ordered(minimizedCache, by: said?.windows ?? [], title: \.title) : []
         app.previews.stills(minimized)
         var seen: Set<String> = [Self.finder]
-        let apps = config.apps.filter { seen.insert($0).inserted }
+        let apps = ownApps.filter { seen.insert($0).inserted }
+        KeptApps.keep(config.apps)
         Perf.span("refresh: launching") { app.updateLaunching(snapshot) }
         if config.strings("stackFolders").contains(where: { keptKinds[$0] == nil }) { lookAtKept() }
         // The running apps that aren't the dock's own, by launch; one starting that isn't among them yet, last.
@@ -744,7 +755,7 @@ final class DockController {
 
     /// What this dock holds and how it looks, for macOS's hidden one to be the same.
     func mirror() -> SystemDock.Want {
-        let apps = config.apps.filter { $0 != Self.finder }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.map { id in
+        let apps = ownApps.filter { $0 != Self.finder }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.map { id in
             DockMirror.App(id: id, path: Sites.isWeb(id) ? nil : Apps.url(id)?.path, name: Apps.name(id))
         }
         let views = config.folderViews
@@ -871,7 +882,7 @@ final class DockController {
         Windows.focusing.cancel()   // first, whatever this click turns out to be: an earlier one's focus stands down
         app.signals.attended(item.id)
         if Sites.isWeb(item.id) { Sites.open(item.id); return }
-        guard !item.missing else { return Menus.missing(item) }
+        guard !item.missing || item.running else { return Menus.missing(item) }   // (one deleted or replaced while it's open still comes forward)
         guard item.running, let running = NSRunningApplication.persons(withBundleIdentifier: item.id).first else {
             launch(item.id)
             return

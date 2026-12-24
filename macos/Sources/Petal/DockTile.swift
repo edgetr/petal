@@ -477,7 +477,10 @@ enum DockArt {
     static func picture(for slot: DockSlot, state: TileState) -> Art {
         switch slot.kind {
         case .app(let item):
-            if item.missing { return Art(key: "missing", image: { question }) }
+            if item.missing {
+                guard let picture = KeptApps.picture(item.id) else { return Art(key: "missing", image: { question }) }
+                return Art(key: "gone:\(item.id)", image: { picture })
+            }
             if Sites.isWeb(item.id) { return Art(key: "\(item.id)#\(Sites.shared.icon(item.id) != nil)", image: { Apps.icon(item.id) }) }
             let limited = state.limited.contains(item.id)
             let version = Apps.iconVersion(item.id)
@@ -521,7 +524,7 @@ enum DockArt {
         NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in body(rect); return true }
     }
 
-    /// A kept app that isn't on this Mac any more: "?", as macOS's Dock shows one.
+    /// An app that isn't on this Mac, and that Petal never had a picture of: "?", as macOS's Dock shows one.
     static let question = draw { rect in
         let tile = rect.insetBy(dx: rect.width * 0.1, dy: rect.height * 0.1)
         NSColor(white: 0.55, alpha: 0.55).setFill()
