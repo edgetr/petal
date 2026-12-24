@@ -154,7 +154,9 @@ enum DockDrops {
                     case .stop: return
                     case .replace:
                         let old = target
-                        if let error = await run({ try replace(old, with: url, copying: copying) }) { return fail(url, folder, error) }
+                        let kept = TrashError()
+                        if let error = await run({ kept.value = try replace(old, with: url, copying: copying) }) { return fail(url, folder, error) }
+                        if let error = kept.value { say(local("“%@” couldn’t be moved to the Trash", old.lastPathComponent), error.localizedDescription) }
                         continue
                     case .both: target = free(target)
                     }
@@ -166,27 +168,36 @@ enum DockDrops {
         }
     }
 
-    /// The one there goes to the Trash (or, on a disk that has none, for good, as in Finder) only once the new one is in
-    /// its place; should that fail, it's back where it was.
-    nonisolated static func replace(_ old: URL, with url: URL, copying: Bool) throws {
+    /// `url` takes the place of `old`, which goes to the Trash (or, on a disk that has none, for good, as in Finder). The new
+    /// one is brought to a folder of its own on that disk first, however long that takes, and the two change places at
+    /// once: stopped at any point, both are still there. What's returned is why the Trash wouldn't have the old one: it's
+    /// beside the new one then, under another name.
+    nonisolated static func replace(_ old: URL, with url: URL, copying: Bool,
+                                    trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) throws -> (any Error)? {
         let files = FileManager.default
         // What's being put there is inside it: it would go with it.
         guard !url.standardizedFileURL.path.hasPrefix(old.standardizedFileURL.path + "/") else { throw CocoaError(.fileWriteFileExists) }
         let aside = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: old, create: true)
-        let kept = aside.appending(path: old.lastPathComponent)
-        do {
-            try files.moveItem(at: old, to: kept)
-            if copying { try files.copyItem(at: url, to: old) } else { try files.moveItem(at: url, to: old) }
-        } catch {
-            if files.fileExists(atPath: kept.path) {
-                try? files.removeItem(at: old)
-                try files.moveItem(at: kept, to: old)
-            }
-            try? files.removeItem(at: aside)
+        let fresh = aside.appending(path: old.lastPathComponent + ".new"), was = aside.appending(path: old.lastPathComponent)
+        var done = true   // nothing of the person's is left in it
+        defer { if done { try? files.removeItem(at: aside) } }
+        func back(_ from: URL, to: URL) { do { try files.moveItem(at: from, to: to) } catch { done = false } }
+        if copying { try files.copyItem(at: url, to: fresh) } else { try files.moveItem(at: url, to: fresh) }
+        do { try files.moveItem(at: old, to: was) } catch {
+            if !copying { back(fresh, to: url) }
             throw error
         }
-        try? files.trashItem(at: kept, resultingItemURL: nil)
-        try? files.removeItem(at: aside)
+        do { try files.moveItem(at: fresh, to: old) } catch {
+            back(was, to: old)
+            if !copying { back(fresh, to: url) }
+            throw error
+        }
+        do { try trash(was) } catch {
+            if (error as? CocoaError)?.code == .featureUnsupported { return nil }
+            back(was, to: free(old))
+            return error
+        }
+        return nil
     }
 
     private static func run(_ work: @escaping @Sendable () throws -> Void) async -> (any Error)? {
@@ -197,6 +208,9 @@ enum DockDrops {
             }
         }
     }
+
+    /// Handed from the work to who waits for it.
+    private final class TrashError: @unchecked Sendable { var value: (any Error)? }
 
     enum Conflict { case both, replace, stop }
 
@@ -215,7 +229,7 @@ enum DockDrops {
     }
 
     /// "Plan.pdf" taken: "Plan 2.pdf", as Finder names the second.
-    static func free(_ url: URL) -> URL {
+    nonisolated static func free(_ url: URL) -> URL {
         let folder = url.deletingLastPathComponent(), kind = url.pathExtension
         let name = kind.isEmpty ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
         var number = 2
