@@ -92,9 +92,11 @@ enum Stacks {
         alert.addButton(withTitle: local("Open Settings"))
         alert.addButton(withTitle: local("Cancel"))
         NSApp.activate()
-        guard alert.runModal() == .alertFirstButtonReturn,
-              let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") else { return }
-        NSWorkspace.shared.open(url)
+        Task {
+            guard await alert.asked() == .alertFirstButtonReturn,
+                  let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") else { return }
+            NSWorkspace.shared.open(url)
+        }
     }
 }
 

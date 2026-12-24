@@ -137,8 +137,10 @@ final class NativeDock: @unchecked Sendable {
     /// Out of sight, on its edge of the screen, and kept so for a moment. Moved to another edge, the Dock now and then
     /// stays standing there until it's told to hide once more, or stays hidden at its old edge until it's told the new
     /// one once more. (Not while it has the keyboard: a folder of its own is open, or the person's ⌃F3.)
-    func settle() {
+    func settle(hide: Bool = false) {
+        work(for: 1)
         queue.async {
+            if hide { Symbols.setAutoHide?(true) }
             let already = ProcessInfo.processInfo.systemUptime < self.settling
             self.settling = ProcessInfo.processInfo.systemUptime + 3
             if !already { self.seeToIt() }
@@ -147,17 +149,27 @@ final class NativeDock: @unchecked Sendable {
 
     private var settling = 0.0
 
+    /// macOS's Dock is about to be the person's own again: nothing more is asked of it.
+    func stop() { queue.sync { settling = 0 } }
+
     private func seeToIt() {
-        guard ProcessInfo.processInfo.systemUptime < settling else { return }
+        guard ProcessInfo.processInfo.systemUptime < settling, SystemDock.isReplaced else { return }
         work(for: 0.6)
         if let list = dockList(), (Self.value(list, kAXFocusedAttribute) as Bool?) != true, let bar = Self.frame(list) {
             // (Its own setting says which edge it was told last, by Petal or by the person.)
             SystemDock.synchronize()
             let edge = SystemDock.read("orientation") as? String ?? "bottom"
-            if (bar.width > bar.height) != (edge == "bottom") { Self.setSide(edge) }
+            let area = Screens.displays.map { CGDisplayBounds($0) }.reduce(CGRect.null) { $0.union($1) }
+            if Self.edge(of: bar, in: area) != edge { Self.setSide(edge) }
             else if NoteShelf.dockBarShowing(bar, screens: Screens.displays.map { CGDisplayBounds($0) }) { Symbols.setAutoHide?(true) }
+        } else if !AXIsProcessTrusted() {
+            Symbols.setAutoHide?(true)   // where it is can't be seen: told all the same
         }
         queue.asyncAfter(deadline: .now() + 0.2) { self.seeToIt() }
+    }
+
+    private static func edge(of bar: CGRect, in area: CGRect) -> String {
+        bar.width > bar.height ? "bottom" : bar.midX < area.midX ? "left" : "right"
     }
 
     private static func setSide(_ edge: String) { Symbols.setSide?(edge == "left" ? 3 : edge == "right" ? 4 : 2, 2) }
@@ -299,17 +311,19 @@ final class NativeDock: @unchecked Sendable {
     func follow(tile: CGFloat, position: String) {
         work(for: 1)
         queue.async {
-            SystemDock.synchronize()
             // (Each only when it's another: told its size, the Dock comes out to show it.)
-            if SystemDock.read("orientation") as? String ?? "bottom" != position { Self.setSide(position) }
+            var edge: Int32 = 0, pinned: Int32 = 0
+            Symbols.side?(&edge, &pinned)
+            if edge != (position == "left" ? 3 : position == "right" ? 4 : 2) { Self.setSide(position) }
             // (It cuts what it's told to whole points: a hair more, or 52 would be 51.)
-            if abs(Self.tile - Double(tile)) >= 1 { Symbols.setTileSize?(Float((min(128, max(16, tile)) + 0.01 - 16) / 112)) }
+            if Self.tile.map({ abs($0 - Double(tile)) >= 1 }) ?? true { Symbols.setTileSize?(Float((min(128, max(16, tile)) + 0.01 - 16) / 112)) }
         }
         settle()
     }
 
-    /// The icon size the Dock says it was told (cheap to ask: 0.02 ms). It writes it into its settings only later.
-    static var tile: Double { Symbols.tileSize.map { Double($0()) * 112 + 16 } ?? (SystemDock.read("tilesize") as? NSNumber)?.doubleValue ?? 0 }
+    /// The icon size the Dock says it was told (0.02 ms, up to three seconds for a Dock that's stuck: never on the main
+    /// thread). Nil when it doesn't say: 72 is what the answer is then, so a real 72 is only taken from its settings.
+    static var tile: Double? { Symbols.tileSize.map { Double($0()) * 112 + 16 }.flatMap { abs($0 - 72) < 0.01 ? nil : $0 } }
 
     /// The Dock's own functions, looked up by name: gone from a later macOS, each does nothing.
     enum Symbols {
@@ -323,6 +337,8 @@ final class NativeDock: @unchecked Sendable {
         static let setTileSize = find("CoreDockSetTileSize", as: (@convention(c) (Float) -> Void).self)
         static let tileSize = find("CoreDockGetTileSize", as: (@convention(c) () -> Float).self)
         static let setSide = find("CoreDockSetOrientationAndPinning", as: (@convention(c) (Int32, Int32) -> Void).self)
+        static let side = find("CoreDockGetOrientationAndPinning",
+                                                    as: (@convention(c) (UnsafeMutablePointer<Int32>, UnsafeMutablePointer<Int32>) -> Void).self)
         static let setAutoHide = find("CoreDockSetAutoHideEnabled", as: (@convention(c) (Bool) -> Void).self)
     }
 }

@@ -43,7 +43,24 @@ enum DockDropsCheck {
         let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000 / 10
         print(String(format: "drops: %@ weighed from their URLs (200 items in %.2f ms)%@", problems.isEmpty ? "ok  " : "FAIL", ms,
                      problems.isEmpty ? "" : "; " + problems.joined(separator: ", ")))
-        return (problems.isEmpty ? 0 : 1) + searchStacks()
+        return (problems.isEmpty ? 0 : 1) + replaces() + searchStacks()
+    }
+
+    /// "Replace" never loses what was there: not when what's put there is inside it, nor when it can't be put there.
+    private static func replaces() -> Int {
+        let files = FileManager.default, root = SettingsBench.scratch.appending(path: "replaced"), old = root.appending(path: "Foo"), inside = old.appending(path: "Foo")
+        try? files.createDirectory(at: inside, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: root) }
+        var problems: [String] = []
+        for (what, url) in [("what's inside it", inside), ("what isn't there", root.appending(path: "gone").appending(path: "Foo"))] {
+            for copying in [false, true] {
+                if (try? DockDrops.replace(old, with: url, copying: copying)) != nil { problems.append("replaced by \(what)") }
+                if !files.fileExists(atPath: inside.path) { problems.append("gone, to be replaced by \(what)") }
+            }
+        }
+        if (try? files.contentsOfDirectory(atPath: root.path)) != ["Foo"] { problems.append("something was left beside it") }
+        print("replace in a folder: \(problems.isEmpty ? "ok  " : "FAIL") what was there stays when the new one can't take its place\(problems.isEmpty ? "" : "; " + problems.joined(separator: ", "))")
+        return problems.isEmpty ? 0 : 1
     }
 
     /// The "+" search knows a stack by the folder it shows, worked out off the main thread: a row drawn before that's

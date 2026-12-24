@@ -93,6 +93,7 @@ private final class Checker {
         for magnified in [false, true] { trace(magnified: magnified) }
         shrinks()
         for position in ["bottom", "left", "right"] { lifts(position: position) }
+        for line in [true, false] { nudges(line: line) }
         return failures
     }
 
@@ -465,6 +466,40 @@ private final class Checker {
         if config.apps != wanted { problems.append("kept as \(config.apps.prefix(10).map(short))") }
         RunLoop.main.run(until: Date().addingTimeInterval(0.6))
         if dock.lifted != nil || dock.room != nil { problems.append("it never landed") }
+        report(name, problems)
+        config.setApps(kept)
+    }
+
+    /// An app that's only running, nudged and let go where it is, isn't kept and stays there, whether or not a line is
+    /// drawn before its part of the dock; let go among the dock's own, it's kept there.
+    func nudges(line: Bool) {
+        let name = "a running app nudged where it is\(line ? "" : ", no line drawn")"
+        config.setApps(kept)
+        config.set("recentApps", line)
+        defer { config.set("recentApps", true) }
+        let panel = make(ids: kept + loose)
+        defer { panel.close() }
+        let dock = panel.dock
+        var problems: [String] = []
+        for id in loose {
+            guard let strip = dock.strip, let slot = dock.slot(id), let from = panel.screenFrame(of: id), let tile = strip.lifted(id) else { problems.append("\(short(id)): nothing to lift"); continue }
+            let start = CGPoint(x: from.midX, y: from.midY), home = dock.slots.firstIndex { $0.id == id }
+            guard strip.drag.lift(slot, at: start, picture: tile) else { problems.append("\(short(id)): it couldn't be lifted"); continue }
+            for step in [5.0, -5, 0] {
+                strip.drag.moved(to: CGPoint(x: start.x + step, y: start.y))
+                if dock.room != home { problems.append("\(short(id)): nudged by \(Int(step)), its place is \(dock.room.map(String.init) ?? "gone"), not \(home ?? -1)") }
+            }
+            strip.drag.letGo(at: start)
+            if config.apps != kept { problems.append("\(short(id)): it was kept") }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        }
+        if let id = loose.last, let strip = dock.strip, let slot = dock.slot(id), let from = panel.screenFrame(of: id), let target = panel.screenFrame(of: kept[4]), let tile = strip.lifted(id) {
+            _ = strip.drag.lift(slot, at: CGPoint(x: from.midX, y: from.midY), picture: tile)
+            strip.drag.moved(to: CGPoint(x: target.midX, y: target.midY))
+            strip.drag.letGo(at: CGPoint(x: target.midX, y: target.midY))
+            if config.apps.firstIndex(of: id) != 4 { problems.append("\(short(id)): let go over the fifth, it's kept at \(config.apps.firstIndex(of: id) ?? -1)") }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        }
         report(name, problems)
         config.setApps(kept)
     }

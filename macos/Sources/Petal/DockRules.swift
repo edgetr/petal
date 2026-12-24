@@ -91,14 +91,22 @@ enum DockRules {
         return (line + 1)...(line + 1)
     }
 
-    /// `list` (as it's saved) with `id` put before `next`, the one shown after it now, or, with none after it, after
-    /// `last`, the last one shown. What's saved but not shown keeps its place.
-    static func placed(_ id: String, before next: String?, after last: String?, in list: [String]) -> [String] {
-        var list = list.filter { $0 != id }
-        if let next, let index = list.firstIndex(of: next) { list.insert(id, at: index) }
-        else if let last, let index = list.firstIndex(of: last) { list.insert(id, at: index + 1) }
-        else { list.append(id) }
+    /// `list` (as it's saved) with `new` put, in order, before `next`, the one shown after them now, or, with none after,
+    /// after `last`, the last one shown. What's saved but not shown keeps its place.
+    static func placed(_ new: [String], before next: String?, after last: String?, in list: [String]) -> [String] {
+        var list = list.filter { !new.contains($0) }
+        if let next, let index = list.firstIndex(of: next) { list.insert(contentsOf: new, at: index) }
+        else if let last, let index = list.firstIndex(of: last) { list.insert(contentsOf: new, at: index + 1) }
+        else { list += new }
         return list
+    }
+
+    /// `now` with what was taken out of `was` back beside what it was beside, as much of that as is still there.
+    static func putBack(_ gone: [String], as was: [String], into now: [String]) -> [String] {
+        gone.reduce(now) { list, id in
+            guard !list.contains(id), let index = was.firstIndex(of: id) else { return list }
+            return placed([id], before: was.dropFirst(index + 1).first(where: list.contains), after: was.prefix(index).last(where: list.contains), in: list)
+        }
     }
 
     /// How far into a slot (0 to 1 along the dock) something held over it is meant for what's there (opened with it, moved

@@ -299,6 +299,8 @@ final class AppStripView: NSView {
     private var hold: Timer?
     /// The press already did something (its menu opened, an app's windows are showing): letting go does nothing more.
     private var spent = false
+    /// An icon was lifted by this press: let go, or flown back by Escape, it's neither lifted again nor clicked.
+    private var carried = false
     /// The menu opened under a button still held: letting go over it chooses what's there.
     private var held = false
 
@@ -313,6 +315,7 @@ final class AppStripView: NSView {
         guard let dock, let tile = tile(at: convert(event.locationInWindow, from: nil)) else { return }
         spent = false
         held = false
+        carried = false
         if event.modifierFlags.contains(.control) { return menu(tile.id) }   // a right click, as anywhere on the Mac
         down = (NSEvent.mouseLocation, tile.id, dock.icon)
         if tile.slot.kind == .divider {
@@ -340,9 +343,10 @@ final class AppStripView: NSView {
         let point = NSEvent.mouseLocation
         if dock.slot(down.id)?.kind == .divider { return resize(from: down, to: point) }
         if drag.lifting { return drag.moved(to: point) }
-        guard abs(point.x - down.point.x) > 4 || abs(point.y - down.point.y) > 4 else { return }
+        guard !carried, abs(point.x - down.point.x) > 4 || abs(point.y - down.point.y) > 4 else { return }
         hold?.invalidate()
         guard let slot = dock.slot(down.id), let art = row?.tiles[down.id], drag.lift(slot, at: down.point, picture: art) else { return setPressed(nil) }
+        carried = true
         setPressed(nil)
         setHover(nil)
         drag.moved(to: point)
@@ -364,6 +368,7 @@ final class AppStripView: NSView {
         guard !spent else { return }
         if dock.sizing != nil { return resized() }
         if drag.lifting { return drag.letGo(at: NSEvent.mouseLocation) }
+        guard !carried else { return }
         // Released somewhere else: no click.
         guard let slot = dock.slot(down.id), slot.kind != .divider, tile(at: convert(event.locationInWindow, from: nil))?.id == down.id else { return }
         // Any click on the dock: an earlier one still bringing a window forward stands down, so it can't come up over what

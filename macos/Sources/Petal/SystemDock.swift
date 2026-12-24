@@ -13,11 +13,13 @@ import AppKit
 /// doesn't save the hidden ones over them), and the next quit restores them.
 @MainActor
 enum SystemDock {
-    static let backup = Config.folder.appending(path: "macos-dock.json")
+    nonisolated static let backup = Config.folder.appending(path: "macos-dock.json")
     static let tilesBackup = Config.folder.appending(path: "macos-dock.plist")
     /// Logging out or shutting down with Petal opening at login: the Dock stays hidden, so it never flashes up before
     /// Petal is there. DockGuard waits a little for Petal then, and gives the Dock back if it doesn't come.
     static let kept = Config.folder.appending(path: "macos-dock.login")
+    /// There while DockGuard gives the Dock back: a Petal opening just then waits for it to be done (`replace`).
+    static let giving = Config.folder.appending(path: "macos-dock.giving")
 
     /// How it hides, its size and its edge.
     private static let keys = ["autohide", "autohide-delay", "autohide-time-modifier", "tilesize", "orientation", "no-bouncing"]
@@ -25,7 +27,7 @@ enum SystemDock {
     nonisolated static let mirrored = ["persistent-apps", "persistent-others", "magnification", "largesize", "minimize-to-application",
                                        "show-recents", "mineffect", "launchanim", "show-process-indicators", "static-only"]
 
-    static var isReplaced: Bool { FileManager.default.fileExists(atPath: backup.path) }
+    nonisolated static var isReplaced: Bool { FileManager.default.fileExists(atPath: backup.path) }
 
     // MARK: The Dock's settings
 
@@ -172,6 +174,7 @@ enum SystemDock {
     @discardableResult
     static func replace(_ want: Want) -> Bool {
         try? FileManager.default.removeItem(at: kept)
+        waitForGuard()
         // Saved once, before the first change. Files from an older Petal lack the newer settings: theirs now are still
         // the person's own, so they're added.
         // Never Petal's own hiding as theirs: a Dock found already hidden (its file lost while Petal was the dock)
@@ -197,44 +200,73 @@ enum SystemDock {
         let hidden = hide()
         let restart = give(want)
         synchronize()
-        // A Dock that started hidden with all of this already (Petal kept it so at logout) is left as it is.
-        if hidden || restart { restartDock() } else { settled() }
+        // A Dock that started hidden with all of this already (Petal kept it so at logout) is left as it is, told only
+        // its size and edge (what's in its settings it reads as it starts).
+        if hidden || restart { restartDock() } else {
+            NativeDock.shared.follow(tile: want.looks.tile, position: want.looks.position)
+            settled()
+        }
         watch(true)
         return true
+    }
+
+    /// The guard, giving the Dock back after a crash or a power cut, is done within a second or so: what it puts back is
+    /// what's saved then.
+    private static func waitForGuard() {
+        for _ in 0..<50 {
+            guard let made = (try? FileManager.default.attributesOfItem(atPath: giving.path))?[.modificationDate] as? Date,
+                  abs(made.timeIntervalSinceNow) < 30 else { return }
+            usleep(100_000)
+        }
     }
 
     // MARK: Keeping it the same
 
     private static var pending: DispatchWorkItem?
+    /// What `pending` will give it.
+    private static var waiting: Want?
+    private static func stopWaiting() {
+        pending?.cancel()
+        pending = nil
+        waiting = nil
+    }
 
     /// Petal's dock changed: the hidden one follows, its size and edge now, what it holds in a moment (it starts again
     /// for that, unseen, so changes are taken together and never while something of it is open).
     static func follow(_ want: Want) {
         guard isReplaced, let given else { return }
-        pending?.cancel()
-        pending = nil
-        guard want != given else { return }
+        guard want != given else { return stopWaiting() }
         if want.looks.tile != given.looks.tile || want.looks.position != given.looks.position {
             quiet(for: 1)
             NativeDock.shared.follow(tile: want.looks.tile, position: want.looks.position)
             Self.given?.looks.tile = want.looks.tile
             Self.given?.looks.position = want.looks.position
+            // (It writes its size down itself only later: what its settings say is kept right for `weigh`.)
+            write("tilesize", want.looks.tile)
+            synchronize()
+            told = nil
             settled(after: 0.5)
-            if want == Self.given { return }
+            if want == Self.given { return stopWaiting() }
         }
+        // (Asked for the same again, as with every look at the windows: it's on its way.)
+        if want != waiting { settle(want, after: 1.2) }
+    }
+
+    private static func settle(_ want: Want, after seconds: Double) {
+        stopWaiting()
         let work = DispatchWorkItem { MainActor.assumeIsolated { settle(want) } }
         pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+        waiting = want
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
     private static func settle(_ want: Want) {
-        pending = nil
+        stopWaiting()
         guard isReplaced else { return }
-        // Something of the Dock's is open, or the button is down: after that.
-        if NativeDock.shared.working || PetalApp.shared.docks.usingNative || MissionControlWatch.shared.open || NSEvent.pressedMouseButtons != 0 {
-            pending = DispatchWorkItem { MainActor.assumeIsolated { settle(want) } }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: pending!)
-            return
+        // Something of the Dock's is open, the button is down, or the person changed something of it that isn't weighed
+        // yet: after that.
+        if NativeDock.shared.working || PetalApp.shared.docks.usingNative || MissionControlWatch.shared.open || NSEvent.pressedMouseButtons != 0 || weighing != nil {
+            return settle(want, after: 1)
         }
         quiet(for: 3)
         let restart = give(want)
@@ -261,13 +293,12 @@ enum SystemDock {
     /// ("Keep in Dock", a folder's "Sort by") all change them, and mean the dock on the screen.
     private static func watch(_ on: Bool) {
         if !on { watcher = nil } else if watcher == nil {
-            let keys = ["autohide", "tilesize", "orientation"] + mirrored
-            watcher = SettingWatch("com.apple.dock", keys) { changed() }
+            watcher = SettingWatch("com.apple.dock", keys + mirrored) { changed() }
         }
     }
 
     /// A setting of the Dock's changed. Petal's own changes come back here too: they're let settle first.
-    static func changed() {
+    private static func changed() {
         guard isReplaced, given != nil, watcher != nil else { return }
         // Auto-hide turned off brings the Dock out at once: seen to without waiting.
         if (read("autohide") as? NSNumber)?.boolValue != true { hiddenAgain() }
@@ -281,37 +312,46 @@ enum SystemDock {
         quiet(for: 0.5)
         write("autohide", true)
         synchronize()
-        NativeDock.shared.work(for: 1)
-        NativeDock.Symbols.setAutoHide?(true)
+        NativeDock.shared.settle(hide: true)
         let config = PetalApp.shared.config
-        NativeDock.shared.settle()
         let settings = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.systempreferences"
         let wanted = DockMirror.autoHide(now: config.autoHide, fromSettings: settings)
         if wanted != config.autoHide { config.setDock("autoHide", wanted) }
     }
 
-    /// The Dock came out: for a setting of its own being changed in System Settings (it shows its new size, and stays),
-    /// rather than for Mission Control? Then it goes back out of sight.
-    static func cameOutToShow() -> Bool {
-        guard isReplaced, let given else { return false }
-        let resized = DockMirror.resized(NativeDock.tile, given: given.looks.tile)
-        guard resized || NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.systempreferences" else { return false }
-        if resized { changed() }
+    /// The Dock says this is its size now. The slider in System Settings changes it live, long before its settings say so.
+    static func sized(_ tile: Double) {
+        guard isReplaced, let given, DockMirror.resized(tile, given: given.looks.tile) else { return }
+        told = tile
+        sizedLast = Date()
         NativeDock.shared.settle()
-        return true
+        changed()
+    }
+    private static var told: Double?
+    private static var sizedLast = Date.distantPast
+
+    /// The Dock came out: to show a size being changed (it comes out for that, and stays), rather than for Mission
+    /// Control? Then it goes back out of sight.
+    static func cameOutToShow(_ tile: Double?) -> Bool {
+        guard isReplaced, given != nil else { return false }
+        if let tile { sized(tile) }
+        return Date().timeIntervalSince(sizedLast) < 2
     }
 
     /// What the Dock has now against what Petal gave it: what differs is the person's, and becomes Petal's.
     private static func weigh() {
         guard isReplaced, let given else { return }
         if Date() < quietUntil { return changed() }
+        if hide() { undone = true }   // (the Dock itself reads them only as it starts: see `started`)
         let config = PetalApp.shared.config
         func number(_ key: String) -> Double? { (read(key) as? NSNumber)?.doubleValue }
         func flag(_ key: String, _ fallback: Bool) -> Bool { (read(key) as? NSNumber)?.boolValue ?? fallback }
         var now = given
-        let tile = NativeDock.tile
-        if tile > 0, DockMirror.resized(tile, given: given.looks.tile) {
+        let tile = told ?? number("tilesize") ?? given.looks.tile
+        told = nil
+        if DockMirror.resized(tile, given: given.looks.tile) {
             now.looks.tile = tile
+            write("tilesize", tile)
             config.set("iconSize", tile.rounded())
         }
         let side = read("orientation") as? String ?? "bottom"
@@ -354,13 +394,16 @@ enum SystemDock {
         let views = Dictionary(kept.compactMap { item in item.view.map { (short(item.path), $0) } }, uniquingKeysWith: { a, _ in a })
         let had = given.others.map { short($0.path) }, have = kept.map { short($0.path) }
         if have != had {
-            let mine = DockMirror.adopt(PetalApp.shared.docks.keptPaths, before: had, after: have)
+            // (Against all it keeps: one on a disk that isn't there now stays, though this Dock was never given it.)
+            let all = PetalApp.shared.docks.keeps.map { short(Stacks.url($0).path) }
+            let mine = DockMirror.adopt(all, before: had, after: have)
             config.set("stackFolders", mine)
             now.others = kept.map { DockMirror.Other(path: $0.path, name: (($0.path) as NSString).lastPathComponent, folder: $0.view != nil, view: $0.view) }
         }
         if views != config.folderViews.filter({ views[$0.key] != nil }) { config.setFolderViews(views) }
         for index in now.others.indices { if let view = views[short(now.others[index].path)] { now.others[index].view = view } }
         Self.given = now
+        synchronize()
         PetalApp.shared.docks.refresh(quick: true)
     }
 
@@ -369,15 +412,29 @@ enum SystemDock {
     /// Whether macOS's Dock still has Petal's hiding on it (a wait only Petal sets), saved settings or not.
     static var isLeftHidden: Bool { SystemDockRules.isHidden(delay: (read("autohide-delay") as? NSNumber)?.doubleValue) }
 
+    /// The Dock started again, not by Petal: windows are told where the dock is, and hiding undone meanwhile (a tweak of
+    /// its settings, and `killall Dock`) is put back, at most now and then, should something keep undoing it.
+    static func started() {
+        guard isReplaced, given != nil, Date() >= quietUntil else { return }
+        if hide() || undone, Date().timeIntervalSince(hiddenLast) > 30 {
+            hiddenLast = Date()
+            synchronize()
+            restartDock()
+        } else { settled(after: 0.5) }
+    }
+    private static var hiddenLast = Date.distantPast, undone = false
+
     /// Gives macOS's Dock back as the person had it, from the saved settings. With `leftover`, a Dock still hidden
     /// by Petal with nothing saved (or saved settings that were Petal's own) is shown too: for choosing macOS's Dock,
     /// `petal restore-dock` and `doctor --fix`, where Petal isn't the dock. Returns whether anything changed.
     @discardableResult
     static func restore(leftover: Bool = false) -> Bool {
         watch(false)
-        pending?.cancel()
-        pending = nil
+        stopWaiting()
+        // (Hidden by this Petal, it's shown whatever became of the saved files.)
+        let leftover = leftover || given != nil
         given = nil
+        NativeDock.shared.stop()
         try? FileManager.default.removeItem(at: kept)
         guard isReplaced else {
             guard leftover, let clear = SystemDockRules.leftover(delay: (read("autohide-delay") as? NSNumber)?.doubleValue) else { return false }
@@ -401,7 +458,7 @@ enum SystemDock {
     /// saved, so it isn't there first at the next login (`kept`).
     static func keepThroughLogin() {
         watch(false)
-        pending?.cancel()
+        stopWaiting()
         guard isReplaced else { return }
         try? Data("\(Int(Date().timeIntervalSince1970))\n".utf8).write(to: kept, options: .atomic)
     }
@@ -412,6 +469,7 @@ enum SystemDock {
 
     private static func restartDock() {
         quiet(for: 3)
+        undone = false
         NativeDock.shared.work(for: 1.5)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/killall")

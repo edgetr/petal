@@ -163,7 +163,7 @@ enum DockGuard {
         let app = Bundle.main.bundlePath
         let backup = Config.folder.appending(path: "macos-dock.json").path
         let script = """
-        app='\(app)'; backup='\(backup)'; plist='\(plist.path)'; tiles='\(SystemDock.tilesBackup.path)'; login='\(SystemDock.kept.path)'
+        app='\(app)'; backup='\(backup)'; plist='\(plist.path)'; tiles='\(SystemDock.tilesBackup.path)'; login='\(SystemDock.kept.path)'; giving='\(SystemDock.giving.path)'
         \(PetalProcess.shellDockRunning)
         if [ ! -d "$app" ] && [ ! -f "$backup" ]; then launchctl bootout gui/$(id -u)/\(label) 2>/dev/null; rm -f "$plist"; exit 0; fi
         [ -f "$backup" ] || exit 0
@@ -175,6 +175,13 @@ enum DockGuard {
           if [ ! -f "$login" ] || petal_dock; then exit 0; fi
           rm -f "$login"; open "$app"; exit 0
         fi
+        # A Petal opening from here on waits until this is done (SystemDock.replace); one that opened just before keeps the files.
+        if ! mkdir "$giving" 2>/dev/null; then
+          [ -n "$(find "$giving" -maxdepth 0 -mmin +1 2>/dev/null)" ] || exit 0
+          touch "$giving"
+        fi
+        trap 'rmdir "$giving" 2>/dev/null' EXIT
+        if [ -d "$app" ] && petal_dock; then exit 0; fi
         delay="$(plutil -extract autohide-delay raw -o - "$backup" 2>/dev/null)"
         # A saved wait that long is Petal's own hiding, saved after the Dock was hidden: macOS's default goes back instead (SystemDockRules.own).
         case "$delay" in ''|*[!0-9.]*) ;; *) if awk -v d="$delay" 'BEGIN { exit !(d + 0 >= \(SystemDockRules.hiddenDelay)) }'; then delay=hidden; fi ;; esac

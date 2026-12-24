@@ -685,16 +685,21 @@ final class Previews {
         }
     }
 
-    /// A still of a minimized window, taken once.
-    func snapshot(_ window: AppWindow) {
-        guard thumbnails[window.id] == nil, Capture.allowed else { return }
+    /// A still of each minimized window in the dock, taken as it's minimized.
+    func stills(_ minimized: [AppWindow]) {
+        let ids = Set(minimized.map(\.id))
+        guard ids != stilled, !Headless.on, ids.isEmpty || Capture.allowed else { return }
+        let new = minimized.filter { !stilled.contains($0.id) }
+        stilled = ids
+        guard !new.isEmpty else { return }
         // The window server's number is in its id, as in `capture`: no Accessibility call on the main thread.
-        let target = (window: window, number: window.id.split(separator: "w").last.flatMap { CGWindowID(String($0)) })
+        let targets = new.map { (window: $0, number: $0.id.split(separator: "w").last.flatMap { CGWindowID(String($0)) }) }
         Task {
-            let pictures = await Capture.capture([target])
+            let pictures = await Capture.capture(targets)
             for (id, image) in pictures { thumbnails[id] = image }
         }
     }
+    @ObservationIgnored private var stilled: Set<String> = []
 
     /// What `Petal --snapshot` draws a preview with.
     func preview(windows: [AppWindow], pictures: Bool, thumbnails: [String: NSImage] = [:]) {

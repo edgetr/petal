@@ -79,9 +79,17 @@ struct DockRulesCheck {
         expect(DockRules.room([.finder, .own], folder: true) == 2...2, "with nothing by the Trash, and no Trash: at the end")
         let slot = 44.0
         expect(DockRules.isOut(inward: slot + 1, slot: slot) && !DockRules.isOut(inward: slot - 1, slot: slot), "out means past the glass by more than a slot")
-        expect(DockRules.placed("c", before: "a", after: nil, in: ["a", "b", "c"]) == ["c", "a", "b"], "put before another")
-        expect(DockRules.placed("a", before: nil, after: "c", in: ["a", "b", "c", "gone"]) == ["b", "c", "a", "gone"], "put last of what shows, before what doesn't")
-        expect(DockRules.placed("new", before: nil, after: nil, in: []) == ["new"], "the first of all")
+        expect(DockRules.placed(["c"], before: "a", after: nil, in: ["a", "b", "c"]) == ["c", "a", "b"], "put before another")
+        expect(DockRules.placed(["a"], before: nil, after: "c", in: ["a", "b", "c", "gone"]) == ["b", "c", "a", "gone"], "put last of what shows, before what doesn't")
+        expect(DockRules.placed(["new"], before: nil, after: nil, in: []) == ["new"], "the first of all")
+        expect(DockRules.placed(["x", "y"], before: "b", after: "a", in: ["a", "b"]) == ["a", "x", "y", "b"], "several dropped at once stay together, in order")
+        expect(DockRules.placed(["b"], before: "d", after: "c", in: ["a", "b", "c", "d"]) == ["a", "c", "b", "d"], "one it had already moves there")
+        // Put back: beside what it was beside, in the dock as it is by then.
+        expect(DockRules.putBack(["b"], as: ["a", "b", "c"], into: ["a", "c"]) == ["a", "b", "c"], "put back where it was")
+        expect(DockRules.putBack(["b"], as: ["a", "b", "c"], into: ["c", "new", "a"]) == ["b", "c", "new", "a"], "what was changed meanwhile stays")
+        expect(DockRules.putBack(["c"], as: ["a", "c"], into: ["a", "new"]) == ["a", "c", "new"], "the last one, after the one before it")
+        expect(DockRules.putBack(["b"], as: ["a", "b"], into: ["b", "a"]) == ["b", "a"], "back already")
+        expect(DockRules.putBack(["b"], as: ["b"], into: []) == ["b"], "into an empty dock")
         expect(DockRules.onto(0.5) && !DockRules.onto(0.1) && !DockRules.onto(0.95), "over the middle of an icon is into it, by its edges beside it")
 
         // Dropped on the dock: what each thing is.
@@ -180,7 +188,7 @@ struct DockRulesCheck {
             let range = DockRules.room(rest.map(\.0), folder: isFolder)
             let at = dice.int(range)
             func beside(_ index: Int) -> String? { rest.indices.contains(index) && rest[index].0 == (isFolder ? .kept : .own) ? rest[index].1 : nil }
-            let saved = DockRules.placed(moving, before: beside(at), after: beside(at - 1), in: list)
+            let saved = DockRules.placed([moving], before: beside(at), after: beside(at - 1), in: list)
             if Set(saved) != Set(list + [moving]) || saved.count != Set(saved).count { problems.append("lost or doubled: \(list) → \(saved)") }
             let now = saved.filter { !hidden.contains($0) }
             var wanted = rest.map(\.1)

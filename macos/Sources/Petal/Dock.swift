@@ -458,7 +458,7 @@ final class DockController {
         let read = minimizedToRead()
         let kept = Set(config.apps)
         // macOS's Dock is asked only while it holds what Petal's does, and never while something of it is open.
-        let native = SystemDock.isReplaced && !usingNative && !NativeDock.shared.working
+        let replaced = SystemDock.isReplaced, native = replaced && !usingNative && !NativeDock.shared.working
         Self.lookQueue.async { [weak self] in
             let snapshot = WindowList.current()
             let running = Self.runningApps()
@@ -466,7 +466,8 @@ final class DockController {
             var minimized: [pid_t: [AppWindow]] = [:]
             for pid in pids where read.all || read.changed.contains(pid) { minimized[pid] = Windows.windows(of: pid).filter(\.minimized) }
             let said = native ? NativeDock.shared.queue.sync { NativeDock.shared.items() }.map { DockRead($0, kept: kept) } : nil
-            let recent = said == nil ? Self.recentApps() : []
+            // What it said last stands while it's only busy.
+            let asks = replaced && AXIsProcessTrusted(), recent = asks ? [] : Self.recentApps()
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
@@ -475,7 +476,7 @@ final class DockController {
                     self.minimizedByApp = self.minimizedByApp.filter { alive.contains($0.key) }
                     self.minimizedCache = pids.flatMap { self.minimizedByApp[$0] ?? [] }
                     self.lastRunning = running
-                    if let said { self.said = said; self.recent = [] } else if !native { self.said = nil; self.recent = recent }
+                    if let said { self.said = said; self.recent = [] } else if !asks { self.said = nil; self.recent = recent }
                     self.refresh(with: snapshot)
                     if self.schedule.finished(at: Self.now) { self.startLook() }
                     self.armTrailing()
@@ -557,11 +558,11 @@ final class DockController {
     /// The folders and files the dock shows by the Trash, in order (written with ~).
     var keptPaths: [String] {
         guard config.bool("stacks") else { return [] }
-        return resolved.filter { keptKinds[$0] != nil && keptKinds[$0] != .missing }
+        return keeps.filter { keptKinds[$0] != nil && keptKinds[$0] != .missing }
     }
 
     /// `stackFolders`, its default screenshots folder where macOS really saves them.
-    private var resolved: [String] {
+    var keeps: [String] {
         config.strings("stackFolders").map { $0 == Stacks.screenshots && keptKinds[$0] == .missing ? Stacks.screenshotsFolder : $0 }
             .reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
@@ -624,6 +625,7 @@ final class DockController {
         for window in minimizedCache { if let id = byPid[window.pid] { minimizedCount[id, default: 0] += 1 } }
         // Shown as pictures; off, windows minimize into their app's icon and only its menu lists them.
         let minimized = config.bool("minimized") ? DockRules.ordered(minimizedCache, by: said?.windows ?? [], title: \.title) : []
+        app.previews.stills(minimized)
         var seen: Set<String> = [Self.finder]
         let apps = config.apps.filter { seen.insert($0).inserted }
         Perf.span("refresh: launching") { app.updateLaunching(snapshot) }

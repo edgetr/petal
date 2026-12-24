@@ -148,20 +148,45 @@ enum DockDrops {
                 var target = folder.appending(path: url.lastPathComponent)
                 guard url.standardizedFileURL != target.standardizedFileURL else { continue }   // there already
                 if FileManager.default.fileExists(atPath: target.path) {
-                    let choice = forAll ?? conflict(url.lastPathComponent, in: folder, more: urls.count > 1) { forAll = $0 }
+                    let choice: Conflict
+                    if let forAll { choice = forAll } else { (choice, forAll) = await conflict(url.lastPathComponent, in: folder, more: urls.count > 1) }
                     switch choice {
                     case .stop: return
-                    case .replace: break
+                    case .replace:
+                        let old = target
+                        if let error = await run({ try replace(old, with: url, copying: copying) }) { return fail(url, folder, error) }
+                        continue
                     case .both: target = free(target)
                     }
-                    let old = target
-                    if choice == .replace, let error = await run({ try FileManager.default.trashItem(at: old, resultingItemURL: nil) }) { return fail(url, folder, error) }
                 }
                 let to = target
                 let error = await run { if copying { try FileManager.default.copyItem(at: url, to: to) } else { try FileManager.default.moveItem(at: url, to: to) } }
                 if let error { return fail(url, folder, error) }
             }
         }
+    }
+
+    /// The one there goes to the Trash (or, on a disk that has none, for good, as in Finder) only once the new one is in
+    /// its place; should that fail, it's back where it was.
+    nonisolated static func replace(_ old: URL, with url: URL, copying: Bool) throws {
+        let files = FileManager.default
+        // What's being put there is inside it: it would go with it.
+        guard !url.standardizedFileURL.path.hasPrefix(old.standardizedFileURL.path + "/") else { throw CocoaError(.fileWriteFileExists) }
+        let aside = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: old, create: true)
+        let kept = aside.appending(path: old.lastPathComponent)
+        do {
+            try files.moveItem(at: old, to: kept)
+            if copying { try files.copyItem(at: url, to: old) } else { try files.moveItem(at: url, to: old) }
+        } catch {
+            if files.fileExists(atPath: kept.path) {
+                try? files.removeItem(at: old)
+                try files.moveItem(at: kept, to: old)
+            }
+            try? files.removeItem(at: aside)
+            throw error
+        }
+        try? files.trashItem(at: kept, resultingItemURL: nil)
+        try? files.removeItem(at: aside)
     }
 
     private static func run(_ work: @escaping @Sendable () throws -> Void) async -> (any Error)? {
@@ -175,7 +200,8 @@ enum DockDrops {
 
     enum Conflict { case both, replace, stop }
 
-    private static func conflict(_ name: String, in folder: URL, more: Bool, _ keep: (Conflict) -> Void) -> Conflict {
+    /// What to do with it, and, asked to, with all the rest.
+    private static func conflict(_ name: String, in folder: URL, more: Bool) async -> (Conflict, forAll: Conflict?) {
         let alert = NSAlert()
         alert.messageText = local("“%@” is already in “%@”", name, FileManager.default.displayName(atPath: folder.path))
         alert.addButton(withTitle: local("Keep Both"))
@@ -184,9 +210,8 @@ enum DockDrops {
         alert.showsSuppressionButton = more
         alert.suppressionButton?.title = local("Apply to All")
         NSApp.activate()
-        let choice: Conflict = switch alert.runModal() { case .alertFirstButtonReturn: .both; case .alertThirdButtonReturn: .replace; default: .stop }
-        if more, alert.suppressionButton?.state == .on { keep(choice) }
-        return choice
+        let choice: Conflict = switch await alert.asked() { case .alertFirstButtonReturn: .both; case .alertThirdButtonReturn: .replace; default: .stop }
+        return (choice, more && alert.suppressionButton?.state == .on ? choice : nil)
     }
 
     /// "Plan.pdf" taken: "Plan 2.pdf", as Finder names the second.
@@ -237,6 +262,17 @@ enum DockDrops {
         alert.messageText = title
         alert.informativeText = detail
         NSApp.activate()
-        alert.runModal()
+        Task { await alert.asked() }
+    }
+}
+
+extension NSAlert {
+    /// Its answer, asked from the run loop: run from a task or the main queue, everything else waiting there (the windows,
+    /// the dock itself) would stand still until it's answered.
+    @discardableResult
+    func asked() async -> NSApplication.ModalResponse {
+        await withCheckedContinuation { done in
+            RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { done.resume(returning: self.runModal()) } }
+        }
     }
 }

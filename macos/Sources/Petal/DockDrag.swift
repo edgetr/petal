@@ -48,12 +48,19 @@ final class DockDrag {
         held = Lifted(slot: slot, home: home, kept: kept, grab: CGSize(width: middle.x - point.x, height: middle.y - point.y))
         ghost.show(picture.image, size: dock.icon, at: middle)
         dock.drag(lifted: slot.id, room: home)
+        // Escape puts it back, the pointer moving or not. (The keyboard is another app's: asked, not told.)
+        let look = Timer(timeInterval: 0.05, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self, self.lifting else { return timer.invalidate() }
+                if CGEventSource.keyState(.combinedSessionState, key: 53) { self.flyBack() }
+            }
+        }
+        RunLoop.main.add(look, forMode: .common)
         return true
     }
 
     func moved(to point: CGPoint) {
         guard let held, let dock, let panel = dock.panel else { return }
-        if CGEventSource.keyState(.combinedSessionState, key: 53) { return flyBack() }   // Escape
         ghost.move(to: CGPoint(x: point.x + held.grab.width, y: point.y + held.grab.height))
         let out = DockRules.isOut(inward: panel.inward(of: point), slot: dock.layout.metrics.pitch)
         ghost.say(out && held.kept ? DockWords.remove : nil)
@@ -67,7 +74,10 @@ final class DockDrag {
         let folder = held.slot.path != nil
         let range = DockRules.room(places(without: held.slot.id), folder: folder)
         let along = dock.layout.along(panel.local(point))
-        if !held.kept, let line = dock.layout.slots[DockSlot.recents.id], along > (dock.vertical ? line.minY : line.minX) { return held.home }
+        // (Its own part starts at the line, or, with none drawn, at the first of the others there.)
+        let extra = dock.slots.first { $0.id != held.slot.id && $0.item?.pinned == false }?.id
+        if !held.kept, let part = dock.layout.slots[DockSlot.recents.id] ?? extra.flatMap({ dock.layout.slots[$0] }),
+           along > (dock.vertical ? part.minY : part.minX) { return held.home }
         return dock.layout.index(at: along, from: range.lowerBound, through: range.upperBound)
     }
 
@@ -80,7 +90,7 @@ final class DockDrag {
         }
         guard let room = dock.room else { return flyBack() }
         self.held = nil
-        if room != held.home { keep(held.slot, at: room, in: dock) }   // (one only running, moved among the dock's own, is kept)
+        if room != held.home { keep([held.slot], at: room, of: dock.slots.filter { $0.id != held.slot.id }) }   // (one only running, moved among the dock's own, is kept)
         land(at: dock.room ?? room, in: dock)
     }
 
@@ -111,39 +121,39 @@ final class DockDrag {
         }
     }
 
-    /// Saves the dock with `slot` at `room` of the row.
-    private func keep(_ slot: DockSlot, at room: Int, in dock: ScreenDock) {
-        let row = dock.slots.filter { $0.id != slot.id }
-        if let path = slot.path {
-            config.set("stackFolders", listed(path, at: room, row: row.map { $0.path }, in: config.strings("stackFolders")))
+    /// Saves the dock with `new`, in order, at `room` of `row`.
+    private func keep(_ new: [DockSlot], at room: Int, of row: [DockSlot]) {
+        let ids = Set(new.map(\.id)), next = row.dropFirst(room).first { !ids.contains($0.id) }, last = row.prefix(room).last { !ids.contains($0.id) }
+        let paths = new.compactMap(\.path), apps = new.filter { $0.path == nil }.map(\.id)
+        if !paths.isEmpty {
+            // (A default folder kept by another name than it shows by: known by what it shows.)
+            config.set("stackFolders", DockRules.placed(paths, before: next?.path, after: last?.path, in: app.docks.keeps))
             DockDrops.showKept()
-        } else {
-            config.setApps(listed(slot.id, at: room, row: row.map { $0.item?.pinned == true && $0.id != DockUpgrade.finder ? $0.id : nil }, in: config.apps))
+        }
+        if !apps.isEmpty {
+            func own(_ slot: DockSlot?) -> String? { slot?.item?.pinned == true && slot?.id != DockUpgrade.finder ? slot?.id : nil }
+            config.setApps(DockRules.placed(apps, before: own(next), after: own(last), in: config.apps))
         }
         app.docks.refresh(quick: true)
-    }
-
-    private func listed(_ id: String, at room: Int, row: [String?], in list: [String]) -> [String] {
-        let next = row.dropFirst(room).first.flatMap { $0 }, last = room > 0 && room <= row.count ? row[room - 1] : nil
-        // (A default folder kept by another name than it shows by: known by what it shows.)
-        let list = list.map { $0 == Stacks.screenshots && !row.contains($0) && id != $0 && row.contains(Stacks.screenshotsFolder) ? Stacks.screenshotsFolder : $0 }
-        return DockRules.placed(id, before: next, after: last, in: list)
     }
 
     /// Off the dock, with a moment to change one's mind.
     private func remove(_ held: Lifted, from dock: ScreenDock) {
         self.held = nil
-        let apps = config.apps, folders = config.strings("stackFolders")
+        let folder = held.slot.path != nil, was = folder ? config.strings("stackFolders") : config.apps
         let place = dock.panel?.glassFrame
         ghost.vanish()
         Removal.take(held.slot)
+        let left = folder ? config.strings("stackFolders") : config.apps, gone = was.filter { !left.contains($0) }
         dock.drag(lifted: nil, room: nil)
         app.docks.refresh(quick: true)
         guard let place, let panel = dock.panel else { return }
         let start = held.home < dock.layout.starts.count ? dock.layout.starts[held.home] : dock.vertical ? dock.layout.glass.midY : dock.layout.glass.midX
         let over = dock.vertical ? CGRect(x: place.minX, y: panel.frame.maxY - start - 1, width: place.width, height: 2) : CGRect(x: panel.frame.minX + start, y: place.minY, width: 2, height: place.height)
         PutBack.shared.show(DockWords.name(held.slot), over: over, dock: panel) { [config] in
-            if held.slot.path != nil { config.set("stackFolders", folders) } else { config.setApps(apps) }
+            // (Into the dock as it is by then: what was changed meanwhile stays.)
+            let now = folder ? config.strings("stackFolders") : config.apps, back = DockRules.putBack(gone, as: was, into: now)
+            if folder { config.set("stackFolders", back) } else { config.setApps(back) }
         }
     }
 
@@ -284,7 +294,7 @@ final class DockDrag {
             DockDrops.look(DockDrops.items(urls)) { [weak self, weak dock] found in
                 guard let self else { return }
                 self.adding = false
-                if let dock { for (index, one) in found.enumerated() { self.keep(one, at: room + index, in: dock) } }
+                if let dock { self.keep(found, at: room, of: dock.slots) }
                 if !self.lifting { dock?.drag(lifted: nil, room: nil) }
             }
         }

@@ -59,7 +59,7 @@ struct WelcomeView: View {
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 48, height: 48)
                     Text(local("Set up Petal")).font(.system(size: TextSize.large, weight: .bold))
                 }
-                WelcomeDock(imported: bringDock, own: (ai ? ["claude"] : []) + (notes ? ["notes"] : []))
+                WelcomeDock(imported: bringDock, own: (ai ? ["claude"] : []) + (notes ? [DockView.padSlot] : []))
                 VStack(spacing: 0) {
                     WelcomeRow(title: "Import macOS’s Dock", hint: "Its apps, folders, size, place and magnification.") {
                         Image(systemName: "dock.rectangle")
