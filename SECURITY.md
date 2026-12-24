@@ -35,7 +35,7 @@ AI features talk to Anthropic or OpenAI through the person's own Claude Code or 
 
 ## What macOS lets Petal do
 
-With the person's permission: Accessibility (reading and operating windows), Screen Recording (stills of windows), and Automation of browsers and music players. Other programs reach Petal through a socket in `~/.config/petal/` that only the person's own account can open; an agent outside Petal asks on a card before it uses anything from the vault.
+With the person's permission: Accessibility (reading and operating windows), Screen Recording (stills of windows, and of the strip behind the dock while an icon's menu is open, kept in memory only), and Automation of browsers and music players. Other programs reach Petal through a socket in `~/.config/petal/` that only the person's own account can open; an agent outside Petal asks on a card before it uses anything from the vault.
 
 ## Installs and updates
 

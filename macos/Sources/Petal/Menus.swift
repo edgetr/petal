@@ -35,6 +35,10 @@ enum Menus {
     /// screen's dock, a website, a notebook of Petal Notes), Petal's, laid out the same. `held`: opened by a long press,
     /// with the button still down.
     static func show(_ slot: DockSlot, in dock: ScreenDock, held: Bool = false) {
+        if app.docks.usingNative {
+            app.docks.afterNative = { [weak dock] in if let dock { show(slot, in: dock) } }
+            return
+        }
         if slot.kind == .divider { return settings(for: dock) }
         app.tooltips.hide()
         app.popups.closeAll()
@@ -47,14 +51,21 @@ enum Menus {
         guard SystemDock.isReplaced, Windows.trusted, !app.docks.usingNative, let key = native(slot), let panel = dock.panel, panel === app.docks.mainPanel,
               let frame = panel.flippedFrame(of: slot.id) else { return own(slot, in: dock, done) }
         app.docks.usingNative = true
-        NativeDock.shared.openMenu(key, at: frame, vertical: dock.vertical, opened: { ok in
-            guard !ok else { return }
-            app.docks.usingNative = false
-            own(slot, in: dock, done)
-        }, closed: {
-            app.docks.usingNative = false
-            done()
-        })
+        let cover = DockCover.shared
+        cover.put(behind: panel) { covered in
+            let turn = cover.current
+            NativeDock.shared.openMenu(key, at: frame, vertical: dock.vertical, opened: { ok in
+                if ok { app.docks.menuOpen = !covered; return }
+                app.docks.usingNative = false
+                own(slot, in: dock, done)
+            }, closed: {
+                app.docks.usingNative = false
+                done()
+            }, away: {
+                if turn == cover.current { app.docks.menuOpen = false }
+                cover.take(turn)
+            })
+        }
     }
 
     /// The same thing in macOS's Dock.

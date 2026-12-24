@@ -6,8 +6,10 @@ import Observation
 /// Trash has anything in it.
 @MainActor @Observable
 final class Signals {
-    /// Badge text by app ("3", "•").
-    private(set) var badges: [String: String] = [:]
+    /// Badge text by app ("3", "•"): the open apps' own, and what macOS's Dock says of the others.
+    var badges: [String: String] { closedBadges.merging(openBadges) { _, open in open } }
+    private var openBadges: [String: String] = [:]
+    private var closedBadges: [String: String] = [:]
     /// Apps asking for the person now: their icons bounce until they're looked at.
     private(set) var asking: Set<String> = []
     /// Icons to hop once each time their count goes up: a folder a download just landed in.
@@ -154,7 +156,8 @@ final class Signals {
     /// The person looked: it's in front now, or gone.
     func attended(_ id: String) { if asking.contains(id) { asking.remove(id) } }
 
-    func dockSaid(progress: [String: Double], limited: Set<String>) {
+    func dockSaid(progress: [String: Double], limited: Set<String>, badges: [String: String]) {
+        if badges != closedBadges { closedBadges = badges }
         if progress != installing { installing = progress }
         if limited != self.limited { self.limited = limited }
     }
@@ -176,7 +179,7 @@ final class Signals {
         self.trashEmpty = trashEmpty
         self.nowPlaying = nowPlaying
         self.playersWaiting = playersWaiting
-        self.badges = badges
+        self.openBadges = badges
         self.asking = asking
         self.installing = installing
         self.progress = progress
@@ -200,7 +203,7 @@ final class Signals {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self.readingBadges = false
-                    if found != self.badges { self.badges = found }
+                    if found != self.openBadges { self.openBadges = found }
                 }
             }
         }

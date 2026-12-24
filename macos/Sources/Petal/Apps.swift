@@ -82,8 +82,9 @@ enum Apps {
         LiveIcons.shared.changed(id)
     }
 
-    /// The icons' look changed: every one is read again.
-    static func forgetIcons() { icons = [:] }
+    /// The icons' look changed: every one is read again. `drawn`: those that draw their own (Calendar, Clock) keep the
+    /// picture they have until the new one is in, never their plain icon in between.
+    static func forgetIcons(except drawn: [String]) { icons = icons.filter { drawn.contains($0.key) } }
 
     /// An app's own live icon (Calendar's date, Clock's hands: LiveIcons).
     static func setIcon(_ image: NSImage, for id: String) {

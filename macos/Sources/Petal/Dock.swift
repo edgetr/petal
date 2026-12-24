@@ -201,6 +201,8 @@ struct DockRead: Equatable, Sendable {
     var extras: [String] = []
     var progress: [String: Double] = [:]
     var limited: Set<String> = []
+    /// The badges of apps that aren't open (System Settings' "1" for an update); an open one's is read from the app itself.
+    var badges: [String: String] = [:]
     /// The minimized windows' titles, in its order.
     var windows: [String] = []
     /// Handoff: what's offered, its app, and how many of the Dock's lines come before it.
@@ -220,6 +222,7 @@ struct DockRead: Equatable, Sendable {
                 let id = AppKey.of(path: path)
                 if let done = item.progress, done >= 0, done < 1 { progress[id] = done }
                 if item.limited { limited.insert(id) }
+                if !item.running, let badge = item.badge { badges[id] = badge }
                 if id != DockUpgrade.finder, !kept.contains(id), !extras.contains(id) { extras.append(id) }
             default: break
             }
@@ -384,7 +387,7 @@ final class DockController {
             app.popups.closeAll()   // nothing of the dock's left floating over Mission Control
         }
         app.previews.hold(on)
-        for panel in panels.values { panel.aside = on || stackOpen }
+        for panel in panels.values { panel.aside = on || stackOpen || menuOpen }
     }
 
     private func look(_ cause: LookSchedule.Cause) {
@@ -648,7 +651,7 @@ final class DockController {
         let lately = config.bool("recentApps") ? (said?.extras.filter { !candidates.contains($0) } ?? recent.filter { !candidates.contains($0) })
             .filter { !seen.contains($0) && !Self.isPetal($0) && Apps.url($0) != nil } : []
         let kept = keptPaths
-        app.signals.dockSaid(progress: said?.progress ?? [:], limited: said?.limited ?? [])
+        app.signals.dockSaid(progress: said?.progress ?? [:], limited: said?.limited ?? [], badges: said?.badges ?? [:])
         LiveIcons.shared.shows(config.apps + candidates + lately)
 
         for screen in screens {
@@ -660,7 +663,7 @@ final class DockController {
             // A full-screen app's Space keeps the Desktop before it.
             if let desktop = showing.desktop, desktop != dock.desktop { dock.desktop = desktop }
             panel.fullScreen = showing.fullScreen
-            panel.aside = missionControl || stackOpen   // a screen joining while Mission Control is open
+            panel.aside = missionControl || stackOpen || menuOpen   // a screen joining while Mission Control is open
             let here = Set(snapshot.apps(on: screen))
 
             func item(_ id: String, pinned: Bool) -> DockItem {
@@ -741,12 +744,27 @@ final class DockController {
     // MARK: macOS's Dock, behind this one
 
     /// Something of macOS's Dock's is open over Petal's (an icon's menu, a folder's fan or grid).
-    var usingNative = false
+    var usingNative = false {
+        didSet {
+            guard !usingNative, let next = afterNative else { return }
+            afterNative = nil
+            DispatchQueue.main.async { MainActor.assumeIsolated { next() } }
+        }
+    }
+    /// An icon right-clicked while another's menu is open: its own opens once that one has closed.
+    var afterNative: (@MainActor () -> Void)?
     /// A folder's fan or grid of macOS's Dock's: that Dock stays out while it's open, so Petal's steps aside.
     var stackOpen = false {
         didSet {
             guard stackOpen != oldValue else { return }
-            for panel in panels.values { panel.aside = missionControl || stackOpen }
+            for panel in panels.values { panel.aside = missionControl || stackOpen || menuOpen }
+        }
+    }
+    /// The same for an icon's menu, when nothing keeps macOS's Dock out of sight meanwhile (DockCover).
+    var menuOpen = false {
+        didSet {
+            guard menuOpen != oldValue else { return }
+            for panel in panels.values { panel.aside = missionControl || stackOpen || menuOpen }
         }
     }
 

@@ -114,6 +114,13 @@ struct DockMirrorCheck {
             expect(own > 0 && tile < 40 ? asked == tile : asked == 40, "the person's size is what it's told where it can be", "\(own) \(count) \(asked)")
             expect(!DockMirror.resized(Double(asked.rounded(.down)), given: Double(asked)), "and rounded by it, it's still what it was given")
         }
+        // A long dock with Petal's own buttons keeps the room macOS's Dock keeps at both ends of the screen.
+        for (own, count) in [(1, 30), (3, 26), (3, 34), (3, 60)] {
+            let metrics = DockMetrics(tile: DockLayout.tile(64, padding: -1, own: own, cells: count, missing: 0, length: 1920))
+            let ids = (0..<own).map { "own\($0)" }
+            let layout = DockLayout(metrics: metrics, position: "bottom", panel: CGSize(width: 1920, height: 120), gap: 5, own: ids, cells: (0..<count).map { .tile("a\($0)") })
+            expect(layout.glass.minX >= DockMetrics.margins / 2 - metrics.side, "clear of the screen's edge", "\(own) \(count) \(layout.glass)")
+        }
         expect(DockMirror.resized(41, given: 40) && DockMirror.resized(64, given: 26.53), "another size is the person's")
         // Petal's own buttons ahead of Finder, and no Trash: Finder still where macOS's Dock has it.
         for (before, after) in [(CGFloat(0), CGFloat(0)), (150, 0), (0, -42), (150, -42)] {

@@ -32,7 +32,7 @@ final class DockPanel: NSPanel {
         content.addSubview(slider)
         contentView = content
         isFloatingPanel = true
-        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)))
+        level = Self.resting
         backgroundColor = .clear
         isOpaque = false
         hasShadow = false
@@ -57,6 +57,9 @@ final class DockPanel: NSPanel {
     }
 
     private var mouseMonitors: [Any] = []
+
+    /// macOS's Dock's own. (DockCover puts it above that one while a menu of its is open.)
+    static let resting = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)))
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
@@ -217,7 +220,12 @@ final class DockPanel: NSPanel {
     /// The left button went down on the dock and hasn't come up yet.
     private(set) var pressing = false
 
+    /// A click while an icon's menu is open closes that and does nothing else, as over macOS's Dock.
+    private var closing = false
+
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown { closing = PetalApp.shared.docks.usingNative }
+        if closing, [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type) { return }
         switch event.type {
         case .leftMouseDown: pressing = true
         case .leftMouseUp: pressing = false
@@ -255,7 +263,7 @@ final class DockPanel: NSPanel {
     /// Out of the way until the pointer reaches the edge: auto-hide, or a full-screen app.
     var hides: Bool { config.autoHide || fullScreen }
 
-    /// macOS's own Dock is out in its place (Mission Control, a folder's fan): this one steps aside, at once, until it goes.
+    /// macOS's own Dock is out in its place (Mission Control, a folder's fan, a menu with no DockCover): this one steps aside, at once, until it goes.
     var aside = false {
         didSet {
             guard aside != oldValue else { return }

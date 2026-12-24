@@ -782,7 +782,7 @@ struct Permissions: View {
         .onReceive(timer) { _ in check() }
         .onAppear { check() }
         PermissionRow(symbol: "rectangle.dashed.badge.record", title: "Screen Recording",
-                      help: !capture && askedCapture ? "Once it’s allowed, restart Petal to finish. " + Windows.giveAgain : "Still pictures for window previews. Nothing is recorded.") {
+                      help: !capture && askedCapture ? "Once it’s allowed, restart Petal to finish. " + Windows.giveAgain : "Still pictures for window previews, and for keeping the dock in place under an open menu. Nothing is recorded.") {
             if capture { AllowedMark() } else { Button("Allow…") { Capture.askForPermission(); askedCapture = true }.buttonStyle(.glass) }
         }
         PermissionRow(symbol: "safari", title: "Browsers", help: "Which site a tab is on") {
