@@ -32,7 +32,9 @@ enum DockImport {
 
 /// Petal's dock looks and works as macOS's from 2.2: Finder first among the apps, and Petal's own buttons only for who
 /// wants them. Someone who already used Petal keeps the buttons and the icons' size they had; a new dock starts without
-/// them. Once, on the files as they are (`Config`). Pure, checked with the import.
+/// them. An older Petal kept an app that isn't on this Mac without showing it, and it stays that way (`unseen`) until it's
+/// here: it may be on a disk that isn't connected, so it's never taken out. Once, on the files as they are (`Config`).
+/// Pure, checked with the import.
 enum DockUpgrade {
     /// dock.json's `look` once done.
     static let look = 2
@@ -40,13 +42,17 @@ enum DockUpgrade {
     /// Settings gone with it: Finder is always there, and an app's menu is macOS's own.
     static let gone = ["finderInDock", "quickActions", "recentFiles"]
 
-    /// Both files after it; nil when it was done before.
-    static func run(settings: [String: Any], dock: [String: Any]) -> (settings: [String: Any], dock: [String: Any])? {
+    /// Both files after it; nil when it was done before. `here`: whether an app is on this Mac.
+    static func run(settings: [String: Any], dock: [String: Any], here: (String) -> Bool) -> (settings: [String: Any], dock: [String: Any])? {
         guard dock["look"] == nil else { return nil }
         var settings = settings, dock = dock
         dock["look"] = look
         for key in gone { settings[key] = nil }
-        if let apps = dock["apps"] as? [String] { dock["apps"] = apps.filter { $0 != finder } }
+        if let apps = dock["apps"] as? [String] {
+            dock["apps"] = apps.filter { $0 != finder }
+            let unseen = apps.filter { $0 != finder && !here($0) }
+            if !unseen.isEmpty { dock["unseen"] = unseen }
+        }
         guard dock["welcomed"] as? Bool == true else { return (settings, dock) }
         for key in ["aiButton", "addButton", "notesPad"] where settings[key] == nil { settings[key] = true }
         if settings["iconSize"] == nil { settings["iconSize"] = 36 }

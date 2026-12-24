@@ -100,7 +100,7 @@ final class LiveIcons {
 
     /// The icons' look changed (dark, clear, tinted): every picture is made again.
     private func restyle() {
-        Apps.forgetIcons()
+        Apps.forgetIcons(except: drawing)
         for id in versions.keys { versions[id]! += 1 }
         styled += 1
         for path in pictures.keys { look(path) }

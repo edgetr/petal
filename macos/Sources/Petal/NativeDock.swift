@@ -9,8 +9,8 @@ import ApplicationServices
 ///
 /// **How a menu opens where Petal's icon is:** a hidden Dock sits below the screen, and its menu would open down there.
 /// Given the keyboard (its list's `AXFocused`), it comes out at once (its hiding takes no time: SystemDock sets that),
-/// under Petal's panel, which sits exactly over it; its icon is asked to show its menu; and it's sent back while the
-/// menu, already open, stays. That takes 35 to 70 ms.
+/// where Petal's panel is, icon over icon, and its icon is asked to show its menu. That takes 35 to 70 ms. It stays out
+/// until the menu closes, out of sight behind a picture of what was there (DockCover.swift).
 ///
 /// Everything here waits on another process, so it all runs on `queue`, never on the main thread.
 final class NativeDock: @unchecked Sendable {
@@ -37,6 +37,8 @@ final class NativeDock: @unchecked Sendable {
         let progress: Double?
         /// Screen Time won't let the app open now.
         let limited: Bool
+        /// Its badge ("1"), if it has one.
+        let badge: String?
     }
 
     /// Which of Petal's icons is meant.
@@ -69,7 +71,7 @@ final class NativeDock: @unchecked Sendable {
     }
 
     private static let wanted = [kAXSubroleAttribute, kAXTitleAttribute, kAXURLAttribute, "AXIsApplicationRunning", kAXPositionAttribute,
-                                 kAXSizeAttribute, "AXProgressValue", "AXScreenTimeStatus"] as CFArray
+                                 kAXSizeAttribute, "AXProgressValue", "AXScreenTimeStatus", "AXStatusLabel"] as CFArray
 
     /// Everything in the Dock, in its order; nil when it can't be read. One question to the Dock for each icon. On `queue`.
     func items() -> [Item]? {
@@ -77,7 +79,7 @@ final class NativeDock: @unchecked Sendable {
         return children.compactMap { element in
             var values: CFArray?
             guard AXUIElementCopyMultipleAttributeValues(element, Self.wanted, [], &values) == .success,
-                  let found = values as? [Any], found.count == 8 else { return nil }
+                  let found = values as? [Any], found.count == 9 else { return nil }
             var origin = CGPoint.zero, size = CGSize.zero
             func ax(_ index: Int) -> AXValue? {
                 let value = found[index] as CFTypeRef
@@ -89,7 +91,8 @@ final class NativeDock: @unchecked Sendable {
             // (An attribute an item doesn't have comes back as an error value, never as a number.)
             return Item(element: element, kind: (found[0] as? String).flatMap(Kind.init(rawValue:)) ?? .other, title: found[1] as? String ?? "",
                         path: path, running: found[3] as? Bool ?? false, frame: CGRect(origin: origin, size: size),
-                        progress: (found[6] as? NSNumber)?.doubleValue, limited: ((found[7] as? NSNumber)?.intValue ?? 0) != 0)
+                        progress: (found[6] as? NSNumber)?.doubleValue, limited: ((found[7] as? NSNumber)?.intValue ?? 0) != 0,
+                        badge: (found[8] as? String).flatMap { $0.isEmpty ? nil : $0 })
         }
     }
 
@@ -198,29 +201,52 @@ final class NativeDock: @unchecked Sendable {
     }
 
     /// Opens the real menu of the icon at `frame` (top-left origin). `opened` says on the main thread whether it did;
-    /// `closed` comes once it's gone (only after it opened).
-    func openMenu(_ key: Key, at frame: CGRect, vertical: Bool, opened: @escaping @MainActor (Bool) -> Void, closed: @escaping @MainActor () -> Void) {
-        let say = { (ok: Bool) in DispatchQueue.main.async { MainActor.assumeIsolated { opened(ok) } } }
-        guard AXIsProcessTrusted() else { return say(false) }
+    /// `closed` comes once it's gone (only after it opened), and `away` once the Dock is out of sight again, whether or
+    /// not it opened. The Dock stays out for as long as its menu is open: DockCover keeps it from being seen.
+    func openMenu(_ key: Key, at frame: CGRect, vertical: Bool, opened: @escaping @MainActor (Bool) -> Void, closed: @escaping @MainActor () -> Void,
+                  away: @escaping @MainActor () -> Void) {
+        let tell = { (what: @escaping @MainActor () -> Void) in DispatchQueue.main.async { MainActor.assumeIsolated { what() } } }
+        let no = { tell { opened(false); away() } }
+        guard AXIsProcessTrusted() else { return no() }
         work(for: 2)
         queue.async { [self] in
-            guard let item = find(key, near: frame, vertical: vertical) else { doneWorking(after: 0); return say(false) }
+            guard let item = find(key, near: frame, vertical: vertical) else { doneWorking(after: 0); return no() }
+            opening += 1
+            let turn = opening
             focus(true)
             let asked = AXUIElementPerformAction(item.element, kAXShowMenuAction as CFString)
-            var menu: AXUIElement?
-            let there = (asked == .success || asked == .cannotComplete) && wait(0.4) { menu = Self.menu(of: item.element); return menu != nil }
+            let there = (asked == .success || asked == .cannotComplete) && wait(0.4) { Self.menu(of: item.element) != nil }
             focus(false)
-            guard there, menu != nil else { doneWorking(); return say(false) }
-            say(true)
-            doneWorking()
-            // The menu runs in the Dock: it's gone when the Dock no longer has it.
+            tell { opened(there) }
+            // The menu runs in the Dock: it's gone when the Dock no longer has it. Out for its menu, the Dock isn't out for
+            // Mission Control (MissionControl.swift).
             func watch() {
-                queue.asyncAfter(deadline: .now() + 0.1) {
-                    if Self.menu(of: item.element) != nil { watch() } else { DispatchQueue.main.async { MainActor.assumeIsolated { closed() } } }
+                work(for: 1)
+                queue.asyncAfter(deadline: .now() + 0.1) { [self] in
+                    if Self.menu(of: item.element) != nil { return watch() }
+                    tell(closed)
+                    hidden(turn, tell: { tell(away) })
                 }
             }
-            watch()
+            if there { watch() } else { hidden(turn, tell: { tell(away) }) }
         }
+    }
+
+    /// Counts the menus asked for: another one opening has the Dock out again.
+    private var opening = 0
+
+    /// Says when the Dock is out of sight again, within a second and a half: told to hide if it hasn't by itself in half a second.
+    private func hidden(_ turn: Int, since: Double = ProcessInfo.processInfo.systemUptime, told: Bool = false, tell: @escaping () -> Void) {
+        guard turn == opening else { return tell() }
+        let past = ProcessInfo.processInfo.systemUptime - since
+        let showing = list.flatMap(Self.frame).map { NoteShelf.dockBarShowing($0, screens: Screens.displays.map { CGDisplayBounds($0) }) } ?? false
+        guard showing, past < 1.5 else {
+            doneWorking()
+            return tell()
+        }
+        work(for: 1)
+        if past > 0.5, !told { Symbols.setAutoHide?(true) }
+        queue.asyncAfter(deadline: .now() + 0.03) { [self] in hidden(turn, since: since, told: told || past > 0.5, tell: tell) }
     }
 
     /// The button came up over the open menu, having gone down on the icon: what's under the pointer is chosen, as when

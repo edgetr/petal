@@ -3044,6 +3044,7 @@ extension NoteHelp {
         words = words + "\n\nTo answer about or summarize what's on the note's page, document or thread, read its words: petal_look with text: true (long ones in parts; find: a word gives the passages around it); petal_look with screenshot: \"window\" shows you the window (read the PNG). For a video, read its page (title, description, chapters) and, when the page offers a transcript, open it with petal_ui and petal_act and read that (a transcript's button is often under the description's “…more”: press that first, then petal_ui again). With no transcript, answer from the title, description and chapters, and say that's what it's from. A public page you may also open yourself by its address (your own web tools, or petal_browser) when the user's window doesn't show enough. Do what the tools can before asking the user to do it. When asked to reply or write to someone, put the words in the field and stop; send only when the user said to send."
         parts.append(SystemPart(about: "who you are and Petal's tools", text: words))
         if computerUse { parts.append(SystemPart(about: "using the user's apps", text: "You may use the user's apps with petal_ui and petal_act; call petal_ui first, go on with the fresh ids in petal_act's replies, and call petal_ui again when a reply has none or the window changed.")) }
+        parts.append(SystemPart(about: "finding files", text: finding))
         parts.append(SystemPart(about: "logins and one-time codes", text: self.signIn(on: signIn)))
         if runDisplays { parts.append(SystemPart(about: "hidden displays", text: ownDisplay)) }
         if t.placeIsFile {
@@ -3061,6 +3062,10 @@ extension NoteHelp {
         parts.append(SystemPart(about: "the note and its notebook", text: brief, holds: t.cover.deriveAll(remembered)))
         return parts
     }
+
+    /// How to find a file or folder by its name, as every chat and helper is told it: a walk through the home folder goes
+    /// into Desktop, Documents, iCloud Drive, Music and the rest, and macOS stops the person with a question for each.
+    static let finding: Shielded = "Finding a file or folder by its name: ask Spotlight first (`mdfind -name \"Festival\"`), and look in the home folder itself with `ls ~`, as Spotlight can miss something new. Never search through the whole home folder or disk (no find, ls -R, du, tree, grep -r, or a ** pattern from ~ or /): that walks into Desktop, Documents, iCloud Drive, Music and other apps' folders, and macOS stops the user with a permission question for each. Don't try Desktop, Documents, Downloads and the others in turn either, for the same reason. Search inside a folder only when the user named it or you know it's the one. If it isn't found this way, ask the user where it is."
 
     /// Whether Petal AI signs in for the person (`aiSignIn`), as every chat and helper is told it.
     static func signIn(on: Bool) -> Shielded {

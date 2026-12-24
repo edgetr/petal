@@ -101,19 +101,12 @@ final class Browsers {
         }
     }
 
-    /// The button: asks each scriptable browser on this Mac once (macOS shows its own prompt). A browser has to be
-    /// running to be asked, so one that isn't is opened in the background first.
+    /// The button: asks each browser that's open and hasn't been asked (macOS shows its own prompt, once for each).
+    /// Only an open one can be asked, and Petal opens none for it: the others are asked when they're open.
     func askAll(done: @escaping () -> Void) {
         let list = Self.installed().map(\.id)
         Task {
-            for id in list where states[id] != .allowed && states[id] != .denied {
-                if NSRunningApplication.persons(withBundleIdentifier: id).isEmpty, let url = Apps.url(id) {
-                    let configuration = NSWorkspace.OpenConfiguration()
-                    configuration.activates = false
-                    configuration.hides = true
-                    _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
-                    try? await Task.sleep(for: .seconds(1.5))
-                }
+            for id in list where states[id] == .notAsked {
                 let answer = await Task.detached { Self.access(id, ask: true) }.value
                 states[id] = answer
             }
@@ -122,10 +115,10 @@ final class Browsers {
         }
     }
 
-    /// Some browser has been allowed, and none that's running is still waiting to be asked or was refused.
-    var allAllowed: Bool {
-        states.values.contains(.allowed) && !states.values.contains(.notAsked) && !states.values.contains(.denied)
-    }
+    /// A browser that's open hasn't been asked yet.
+    var anyWaiting: Bool { states.values.contains(.notAsked) }
+    /// One that's open has said yes.
+    var anyAllowed: Bool { states.values.contains(.allowed) }
 
     /// Browsers that said no: only System Settings can change that now.
     var refused: [String] { states.filter { $0.value == .denied }.keys.map(Apps.name).sorted() }

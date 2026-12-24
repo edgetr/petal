@@ -302,6 +302,8 @@ final class PetalApp {
 
     /// The AI button's tooltip: Petal AI, then what's left of each limit, or what was spent.
     var usageTooltip: String {
+        // The usage ring off: no usage here either.
+        guard config.bool("claudeUsage") else { return "Petal AI" }
         let limits = usage.limits.map { "\($0.label.replacingOccurrences(of: " (7-day)", with: "")) \(Int(((1 - $0.percent) * 100).rounded()))% left" }
         return (["Petal AI"] + limits + [usage.spentText].compactMap { $0 }).joined(separator: ", ")
     }
