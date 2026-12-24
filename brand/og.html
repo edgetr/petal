@@ -3,22 +3,23 @@
 <head>
   <meta charset="utf-8">
   <title>Petal's link preview card</title>
-  <!-- The picture a shared link to petal.codes shows (site/og.png, 1200×630): the home page's first screen. Make it
-       again with brand/og.sh, which draws this page in a headless Chromium. Not served. -->
+  <!-- The picture a shared link to petal.codes shows (site/og.png, 1200×630): the site's headline on a desktop. Make it
+       again with brand/og.sh, which draws this page in a headless Chromium. The desktop behind the words is a frame of
+       the film (og-desktop.webp): the painted garden with Petal's dock and a note. Not served. -->
   <style>
     @font-face { font-family: Geist; src: url(../site/assets/Geist-latin.woff2); font-weight: 100 900; }
     @font-face { font-family: Instrument; src: url(../site/assets/InstrumentSerif-Regular.ttf); }
     @font-face { font-family: Instrument; src: url(../site/assets/InstrumentSerif-Italic.ttf); font-style: italic; }
     * { box-sizing: border-box; margin: 0; }
     body {
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px;
-      width: 1200px; height: 630px; overflow: hidden; padding: 0 110px 50px 0;
-      background: #fcf3dd url(../site/assets/garden.webp) center bottom / cover;
+      display: flex; flex-direction: column; align-items: center; gap: 26px;
+      width: 1200px; height: 630px; overflow: hidden; padding: 72px 218px 0 0;
+      background: #fcf3dd url(og-desktop.webp) center / cover;
       color: #241b1c;
     }
     .brand { display: flex; align-items: center; gap: 14px; font: 600 40px Geist; letter-spacing: -0.045em; }
     .brand img { width: 50px; }
-    h1 { font: 112px/0.92 Instrument; letter-spacing: -0.03em; text-align: center; }
+    h1 { font: 108px/0.92 Instrument; letter-spacing: -0.03em; text-align: center; }
     em { color: #c3265f; }
   </style>
 </head>
