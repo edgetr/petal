@@ -293,7 +293,7 @@ struct PrivateApps: View {
         }
         SettingRow(title: title) {
             Menu("Choose…") {
-                ForEach(NSWorkspace.shared.personsApplications.filter { $0.activationPolicy == .regular && !ids.contains($0.bundleIdentifier ?? "") }
+                ForEach(NSWorkspace.shared.personsDockApplications.filter { !ids.contains($0.bundleIdentifier ?? "") }
                     .compactMap { app in app.bundleIdentifier.map { ($0, app.localizedName ?? $0) } }.sorted { $0.1 < $1.1 }, id: \.0) { id, name in
                     Button(name) { app.config.set("aiNeverLook", ids + [id]) }
                 }

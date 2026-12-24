@@ -95,7 +95,7 @@ final class NoteDesk {
     nonisolated static let roomTurn = Generation()
 
     var app: PetalApp { PetalApp.shared }
-    var on: Bool { ready && app.config.bool("notes") }
+    var on: Bool { ready && (app.config.bool("notes") || !Config.apart) }
 
     /// Notes take a change from the person or a tool (a new note, an editor, a paste, a move, a tool's call), on a
     /// paper's own panel, in the Petal Notes window and in Petal's viewer alike, only once they're ready: the store's
@@ -2843,6 +2843,7 @@ final class NoteDesk {
             panel.isOpaque = false
             panel.hasShadow = false
             panel.ignoresMouseEvents = true
+            panel.canHide = false
             panel.collectionBehavior = Self.onEverySpace
             ghostKept = option
             panel.contentView = NSHostingView(rootView: PaperGhost(color: store.color(of: defaultNotebook), kept: option))
@@ -3638,6 +3639,7 @@ final class PinPanel: NSPanel {
         isOpaque = false
         hasShadow = false
         hidesOnDeactivate = false
+        canHide = false
         ignoresMouseEvents = true
         // Under the notes and their tabs (one level down), over the windows: it never crosses a tab.
         level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue - 1)

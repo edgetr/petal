@@ -224,11 +224,11 @@ enum Apps {
 
     // MARK: Running and opening
 
-    /// The running apps the person sees in the Dock, by how Petal knows them (`AppKey`): never a browser Petal started
-    /// for a run (the same app as the person's, as a second process).
+    /// The running apps the person sees in the Dock, by how Petal knows them (`AppKey`): never Petal itself, nor a browser
+    /// it started for a run (the same app as the person's, as a second process).
     nonisolated static func running() -> [String: NSRunningApplication] {
         var running: [String: NSRunningApplication] = [:]
-        for app in NSWorkspace.shared.personsApplications where app.activationPolicy == .regular {
+        for app in NSWorkspace.shared.personsDockApplications {
             if let id = AppKey.of(app), running[id] == nil { running[id] = app }
         }
         return running

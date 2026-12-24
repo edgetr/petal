@@ -11,6 +11,7 @@ final class Welcome {
     var isOpen: Bool { window?.isVisible ?? false }
 
     func show() {
+        if isOpen, let window { return PetalWindow.bringForward(window) }
         PetalApp.shared.refreshSystemFacts()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: WelcomeView.width, height: WelcomeView.height),
                               styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)

@@ -146,8 +146,8 @@ final class PetalApp {
         return opened?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue != OSType(keyAELaunchedAsLogInItem)
     }
 
-    /// Petal's icon in the Dock wears a badge while Petal AI waits for the person: a question to answer, or a note's
-    /// helper that can't go on without them.
+    /// Petal's icon in the Dock wears a badge while Petal AI has something for the person: a question to answer, a
+    /// note's helper that can't go on without them, or an answer they haven't seen.
     private func followWaiting() {
         guard !Headless.on else { return }
         let waiting = withObservationTracking { assist.pending != nil || claude.needsYou } onChange: {
@@ -429,10 +429,10 @@ final class PetalApp {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         // Quitting can take a while now (notes saved, windows given back: up to 10 s), so the helper waits for this
-        // very process to be gone, by its pid, before opening Petal again; still there after a minute, it opens
+        // very process to be gone, by its pid, before opening Petal again (behind the app in front); still there after a minute, it opens
         // nothing (a second Petal would only step aside for this one).
         process.arguments = ["-c", "i=0; while /bin/kill -0 \"$1\" 2>/dev/null && [ $i -lt 300 ]; do sleep 0.2; i=$((i+1)); done; "
-                             + "/bin/kill -0 \"$1\" 2>/dev/null || /usr/bin/open --env PETAL_QUIET=1 \"$0\"", path, String(getpid())]
+                             + "/bin/kill -0 \"$1\" 2>/dev/null || /usr/bin/open -g --env PETAL_QUIET=1 \"$0\"", path, String(getpid())]
         try? process.run()
         Self.quit()
     }

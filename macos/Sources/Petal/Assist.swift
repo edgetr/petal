@@ -362,7 +362,7 @@ final class Assist {
                 ? "This note is stuck to all of \(place.appName): this is its window in front; the user may be looking at something else now (front: true shows that)."
                 : "This is the window the note is stuck to; the user may be looking at something else now (front: true shows that)."
         }
-        result["onScreen"] = Set(NSWorkspace.shared.personsApplications.filter { $0.activationPolicy == .regular && !$0.isHidden }
+        result["onScreen"] = Set(NSWorkspace.shared.personsDockApplications.filter { !$0.isHidden }
             .compactMap(\.localizedName)).sorted()
         // The clipboard only once the privacy checks below have passed, and never something private. Read here,
         // and told only with the vault's secrets taken out (off the main thread: that may read the Keychain).
@@ -686,7 +686,7 @@ final class Assist {
     }
 
     func running(_ name: String) -> NSRunningApplication? {
-        let apps = NSWorkspace.shared.personsApplications.filter { $0.activationPolicy == .regular }
+        let apps = NSWorkspace.shared.personsDockApplications
         return apps.first { $0.bundleIdentifier?.caseInsensitiveCompare(name) == .orderedSame }
             ?? apps.first { $0.localizedName?.caseInsensitiveCompare(name) == .orderedSame }
             ?? apps.first { $0.localizedName?.holds(name) == true }
@@ -1146,7 +1146,7 @@ final class Assist {
             guard let running = running(appName) else { return fail("\(appName) isn't open.") }
             pids = [running.processIdentifier]
         } else {
-            pids = NSWorkspace.shared.personsApplications.filter { $0.activationPolicy == .regular }.map(\.processIdentifier)
+            pids = NSWorkspace.shared.personsDockApplications.map(\.processIdentifier)
         }
         Self.queue.async {
             var found: [AppWindow] = []

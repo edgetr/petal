@@ -3629,6 +3629,7 @@ final class FakeCursor {
         panel.hasShadow = false
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
+        panel.canHide = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         let view = LayerView(frame: NSRect(origin: .zero, size: screen.frame.size))

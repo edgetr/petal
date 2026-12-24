@@ -262,6 +262,7 @@ final class MentionMenuPanel: NSPanel {
         level = .popUpMenu
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         hidesOnDeactivate = false
+        canHide = false
     }
 
     override var canBecomeKey: Bool { false }

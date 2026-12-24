@@ -24,6 +24,11 @@ extension NSWorkspace {
     var personsApplications: [NSRunningApplication] {
         runningApplications.filter { !RunApps.isRun($0.processIdentifier) }
     }
+
+    /// The ones they see in the Dock, Petal itself left out: what Petal AI lists, hides, closes and quits.
+    var personsDockApplications: [NSRunningApplication] {
+        personsApplications.filter { $0.activationPolicy == .regular && $0.processIdentifier != getpid() }
+    }
 }
 
 extension NSRunningApplication {

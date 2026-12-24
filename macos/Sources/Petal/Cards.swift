@@ -61,6 +61,14 @@ final class GlassPanel: NSPanel {
         hang()
     }
 
+    /// Under a card that hangs there already, so it never covers it.
+    func show<Content: View>(_ content: Content, below card: NSRect) {
+        hosting.rootView = AnyView(content.environment(PetalApp.shared))
+        hosting.layoutSubtreeIfNeeded()
+        let size = hosting.fittingSize
+        place(NSRect(origin: Perch.place(size, under: card, in: Perch.spot.screen.visibleFrame, gap: 0), size: size))
+    }
+
     /// Fits what it shows now, under the mark again.
     func hang() {
         hosting.layoutSubtreeIfNeeded()
@@ -150,7 +158,7 @@ final class Saying {
         guard !Headless.on, !text.isEmpty else { return }
         said += 1
         let turn = said
-        panel.show(SayingView(text: text))
+        if let card = PetalApp.shared.popups.frame { panel.show(SayingView(text: text), below: card) } else { panel.show(SayingView(text: text)) }
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                              userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
@@ -183,27 +191,36 @@ final class Popups {
     private(set) var asking = false
     /// What's at work is open (AtWorkCard).
     private(set) var working = false
-    @ObservationIgnored private var clicks: Any?
-    @ObservationIgnored private var keys: Any?
+    @ObservationIgnored private var monitors: [Any?] = []
+    /// Where the card that's up is.
+    var frame: NSRect? { asking ? cardPanel.frame : working ? workPanel.frame : nil }
 
     init() {
         // A click anywhere else closes what's at work.
-        clicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+        monitors.append(NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.working, !self.workPanel.frame.contains(NSEvent.mouseLocation) else { return }
                 self.closeWork()
             }
-        }
+        })
+        // In Petal's own windows too, which the ones for other apps never hear.
+        monitors.append(NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self, self.working else { return }
+                if event.type == .keyDown ? event.keyCode == 53 : event.window !== self.workPanel { self.closeWork() }
+            }
+            return event
+        })
         // Escape answers a non-form question Don't, and closes what's at work (it never takes the keyboard from the app
         // in front). A vault form card stays open until the person clicks Cancel or × so clicking or pressing Escape in
         // another app (e.g. a password manager) never dismisses it by accident.
-        keys = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        monitors.append(NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated {
                 guard event.keyCode == 53, let self else { return }
                 if PetalApp.shared.assist.pending?.form == nil { self.closeAsk() }
                 self.closeWork()
             }
-        }
+        })
     }
 
     /// Petal AI's question (`Assist.pending`), when the chat or the note asking isn't showing it.

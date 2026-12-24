@@ -942,6 +942,7 @@ final class InputPanel: NSPanel {
         hosting.sizingOptions = [.intrinsicContentSize]
         contentView = hosting
         isFloatingPanel = true
+        canHide = false   // Hide Petal hides its windows; ⌃⌥Space still opens this
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 2)
         backgroundColor = .clear
         isOpaque = false

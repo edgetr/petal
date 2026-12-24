@@ -56,6 +56,9 @@ final class Config {
     /// The file's date when it was last read or written.
     @ObservationIgnored private var seen: Date?
 
+    /// On a folder of its own (a check or a bench), not the person's settings.
+    static let apart = !(ProcessInfo.processInfo.environment["PETAL_CONFIG_DIR"] ?? "").isEmpty
+
     init() {
         try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         reload()
@@ -69,7 +72,7 @@ final class Config {
     private func forgetRetired() {
         // A dock with its notes switched off is a note app now: they're on. (The checks keep theirs off in folders of
         // their own.)
-        let notesOff = values["notes"] as? Bool == false && ProcessInfo.processInfo.environment["PETAL_CONFIG_DIR"] == nil
+        let notesOff = values["notes"] as? Bool == false && !Self.apart
         guard notesOff || values.keys.contains(where: Settings.retired.contains) else { return }
         update { root in
             for key in Settings.retired { root[key] = nil }
