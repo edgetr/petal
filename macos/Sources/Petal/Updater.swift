@@ -110,7 +110,7 @@ final class Updater {
         }
         let bundle = Bundle.main.bundleURL
         let running = PetalApp.shared.version
-        // Checking, unpacking and swapping take a moment; none of it on the dock's thread.
+        // Checking, unpacking and swapping take a moment; none of it on the main thread.
         try await Task.detached { try Self.swap(in: file, release: release, over: bundle, running: running) }.value
         return true
     }

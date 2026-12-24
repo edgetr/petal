@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// `Petal --snapshot`'s Petal Notes window, canvas and dock: made-up notebooks and notes (nothing of the person's is
+/// `Petal --snapshot`'s Petal Notes window and canvas: made-up notebooks and notes (nothing of the person's is
 /// read or written), drawn as the sketch's "Petal Notes", "Canvas" and "People & Petal AI" scenes.
 extension Snapshot {
     @MainActor static func notesLibrary(app: PetalApp, folder: String) {
@@ -132,32 +132,6 @@ extension Snapshot {
         app.paper.store.preview(notes, notebooks: many)
         windowShot("notes-window-many", size: CGSize(width: 820, height: 560))
         app.paper.store.preview(notes, notebooks: books)
-
-        // A notebook in the dock as a stack, its papers fanned up.
-        let garden = books.first { $0.name == "Garden" }!
-        let stackScene = VStack(alignment: .leading, spacing: 4) {
-            // Centred over the stack's icon (the sixth slot), as the popover is over its slot.
-            NotebookFanView(book: garden, papers: app.paper.fanned(garden)) {}
-                .padding(.leading, 12 + 5 * 60 + 25 - NoteFan.width(count: app.paper.fanned(garden).count) / 2 - 6)
-            HStack(spacing: 10) {
-                Image(systemName: "bubble.left.fill").font(.system(size: TextSize.title)).foregroundStyle(Color(red: 0.85, green: 0.21, blue: 0.5))
-                    .frame(width: 50, height: 50).glassEffect(.clear, in: .circle)
-                ForEach(["#4f8ef7", "#2fb36d", "#f2a33a", "#222222"], id: \.self) { hex in
-                    RoundedRectangle(cornerRadius: Radius.tile).fill(Color(nsColor: NSColor(hex: hex) ?? .gray)).frame(width: 50, height: 50)
-                }
-                NotebookPile(color: NSColor(hex: green) ?? .green, icon: 50)
-                    .overlay(alignment: .bottom) { Circle().fill(Color(red: 0.85, green: 0.21, blue: 0.5)).frame(width: 4, height: 4).offset(y: 9) }
-                ForEach(["#a550a7", "#ff5f57"], id: \.self) { hex in
-                    RoundedRectangle(cornerRadius: Radius.tile).fill(Color(nsColor: NSColor(hex: hex) ?? .gray)).frame(width: 50, height: 50)
-                }
-            }
-            .padding(.horizontal, 12).frame(height: 72)
-            .glassEffect(.regular, in: .rect(cornerRadius: Radius.window))
-        }
-        .padding(40)
-        .background(Self.desk)
-        .environment(\.colorScheme, .light)
-        write(render(AnyView(stackScene), app: app, size: nil), name: "dock-notebook-stack", folder: folder)
 
         // A note on a person, beside their conversation in a made-up chat app, resting as a tab on its edge.
         let head = app.paper.letterhead(alexNote)

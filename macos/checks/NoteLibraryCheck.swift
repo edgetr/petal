@@ -398,7 +398,6 @@ struct NoteLibraryCheck {
                "every paper of the group on the screen", "\(laid)")
         expect(Set(laid.map { "\($0.x),\($0.y)" }).count == 3 && laid[0].y == laid[1].y && laid[2].y < laid[0].y,
                "side by side, the third wrapping to a row below, none overlapping", "\(laid)")
-        expect(!NoteDrop.allowed(versions: 2) && NoteDrop.allowed(versions: 1), "a note with two versions isn't dropped on an app until one is kept")
         // Privacy across the cover's versions; a cover is its file whatever its front matter.
         var publicCover = NoteFile(id: "C", body: "")
         publicCover.cover = true
@@ -473,8 +472,6 @@ struct NoteLibraryCheck {
                && UUID(uuidString: renewed) != nil && renewed != "SAME", "the new id: a UUID made from the old id and the folder, the same on both Macs")
         expect(NoteLibrary.isCanonicalCover("about this notebook.md") && NoteLibrary.isCanonicalCover("About This Notebook.MD") && !NoteLibrary.isCanonicalCover("About this notebook (recovered).md"),
                "the cover's name matched as the file system does, case-insensitive")
-        expect(NoteDrop.waitForPictures(saving: false, importing: 1) && NoteDrop.waitForPictures(saving: true, importing: 0) && !NoteDrop.waitForPictures(saving: false, importing: 0),
-               "Mail waits for pictures being saved and pictures still being read in")
 
         // Cover conflicts are per notebook folder, by file name, never by id.
         let coverPapers: [(id: String, path: String)] = [("SAME", "/n/A/About this notebook.md"), ("SAME", "/n/B/About this notebook.md"),
@@ -499,16 +496,6 @@ struct NoteLibraryCheck {
 
         expect(NoteLibrary.notebookUnknown(listed: false, unreadCovers: 0) && NoteLibrary.notebookUnknown(listed: true, unreadCovers: 1)
                && !NoteLibrary.notebookUnknown(listed: true, unreadCovers: 0), "a notebook is known only once listed and every cover file in it read")
-        // Mail's staging folders: swept at launch once older than an hour.
-        let launch = Date()
-        expect(NoteDrop.staleStaging([("old", launch.addingTimeInterval(-7200)), ("new", launch.addingTimeInterval(-60))], now: launch) == ["old"],
-               "only staging folders older than an hour are swept")
-        let sweepRoot = FileManager.default.temporaryDirectory.appending(path: "petal-sweep-\(UUID().uuidString)")
-        for name in ["old", "new"] { try? FileManager.default.createDirectory(at: sweepRoot.appending(path: name), withIntermediateDirectories: true) }
-        try? FileManager.default.setAttributes([.modificationDate: launch.addingTimeInterval(-7200)], ofItemAtPath: sweepRoot.appending(path: "old").path)
-        expect(NoteDrop.sweepStaging(in: sweepRoot, now: launch) == 1 && !FileManager.default.fileExists(atPath: sweepRoot.appending(path: "old").path)
-               && FileManager.default.fileExists(atPath: sweepRoot.appending(path: "new").path), "the launch sweep removes the old folder, keeps the new")
-        try? FileManager.default.removeItem(at: sweepRoot)
 
         // Petal's own pictures leave out every window showing a Private notebook's note.
         let surfaces = [NotePrivacy.Surface(window: 11, showsPrivate: true), NotePrivacy.Surface(window: 12, showsPrivate: false),
@@ -599,39 +586,6 @@ struct NoteLibraryCheck {
         let counted = NotePrivacy.privateBooks(notebooks: [("Health", true), ("Garden", false)], held: ["Garden", "Gone", "health"])
         expect(counted.contains("Gone") && counted.contains("Health") && !counted.contains("Garden"), "a held note's missing notebook counts as Private", "\(counted)")
         expect(!NotePrivacy.readable(notebook: "Gone", privateBooks: counted, asker: nil), "and its notes aren't readable from outside it")
-        // A picture leaves Petal only from the notes' Pictures folder, as an image that decodes: never another note, a
-        // cover or a file beside a note that a picture link reaches.
-        let exportRoot = FileManager.default.temporaryDirectory.appending(path: "petal-export-\(UUID().uuidString)")
-        let pictureDir = exportRoot.appending(path: "Pictures/abc")
-        try? FileManager.default.createDirectory(at: pictureDir, withIntermediateDirectories: true)
-        try? FileManager.default.createDirectory(at: exportRoot.appending(path: "Health"), withIntermediateDirectories: true)
-        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")!
-        try? png.write(to: pictureDir.appending(path: "shot.png"))
-        try? Data("---\nprivate: true\n---\nsecret".utf8).write(to: exportRoot.appending(path: "Health/About this notebook.md"))
-        try? Data("not an image".utf8).write(to: pictureDir.appending(path: "fake.png"))
-        try? png.write(to: exportRoot.appending(path: "Health/beside.png"))
-        expect(NoteDrop.exportPicture(pictureDir.appending(path: "shot.png"), root: exportRoot) != nil, "a real picture in Pictures goes")
-        expect(NoteDrop.exportPicture(exportRoot.appending(path: "Health/About this notebook.md"), root: exportRoot) == nil,
-               "another notebook's cover reached by a picture link never goes")
-        expect(NoteDrop.exportPicture(pictureDir.appending(path: "fake.png"), root: exportRoot) == nil, "a file named like a picture that isn't one never goes")
-        expect(NoteDrop.exportPicture(exportRoot.appending(path: "Health/beside.png"), root: exportRoot) == nil, "a picture outside Pictures never goes")
-        try? FileManager.default.createSymbolicLink(at: pictureDir.appending(path: "link.png"), withDestinationURL: exportRoot.appending(path: "Health/About this notebook.md"))
-        expect(NoteDrop.exportPicture(pictureDir.appending(path: "link.png"), root: exportRoot) == nil, "a link in Pictures to anything else never goes")
-        expect(NoteDrop.decodesAsImage(png) && !NoteDrop.decodesAsImage(Data("plain".utf8)), "held bytes go only as an image")
-        try? FileManager.default.removeItem(at: exportRoot)
-        // Mail: a picture's file, else its held bytes staged, else missing and said.
-        expect(NoteDrop.attachment(onDisk: true, held: true) == .file && NoteDrop.attachment(onDisk: false, held: true) == .stage
-               && NoteDrop.attachment(onDisk: false, held: false) == .missing, "a picture for Mail: its file, its held bytes, or missing")
-        let stageFolder = FileManager.default.temporaryDirectory.appending(path: "petal-mail-check-\(UUID().uuidString)")
-        let staged = NoteDrop.stage(Data([0x89, 0x50, 0x4e, 0x47]), name: "shot.png", in: stageFolder)
-        expect(staged.map { (try? Data(contentsOf: $0)) == Data([0x89, 0x50, 0x4e, 0x47]) && $0.deletingLastPathComponent().standardizedFileURL.path == stageFolder.standardizedFileURL.path } == true,
-               "held bytes staged in a temporary file of their own")
-        expect(NoteDrop.stage(Data([1]), name: "..", in: stageFolder) == nil && NoteDrop.stage(Data([1]), name: "shot.png", in: stageFolder) == nil,
-               "never a name that leaves the folder, never over a file")
-        try? FileManager.default.removeItem(at: stageFolder)
-        expect(NoteDrop.missingWords(0) == nil && NoteDrop.missingWords(1) == "1 picture couldn't be attached." && NoteDrop.missingWords(2) == "2 pictures couldn't be attached.",
-               "what's said when pictures couldn't go along")
-
         // Cover fields, one by one: a field never carries an old value of another.
         var synced = NoteFile(id: "C2", body: "")
         synced.cover = true
@@ -649,22 +603,6 @@ struct NoteLibraryCheck {
         twice.fields["private"] = ""
         expect(twice.after(wrote: ["private": "true"]).fields["private"] == "" && waitingPrivate.after(wrote: ["private": "true"]).isEmpty,
                "a write acknowledges a field only while it still holds what it wrote")
-
-        // MARK: The dock
-
-        let fan = NoteFan.spots(count: 20)
-        expect(fan.count == NoteFan.limit && fan[0].x == 0 && fan[0].y == 0 && zip(fan, fan.dropFirst()).allSatisfy { $0.y < $1.y && $0.x <= $1.x },
-               "the fan: at most eight, rising and leaning one way")
-        expect(NoteDrop.action("com.apple.mail") == .mail && NoteDrop.action("com.apple.iCal") == .calendar && NoteDrop.action("com.apple.Notes") == .clipboard,
-               "dropped on Mail, Calendar, anything else")
-        expect(NoteDrop.plain("# Title\n- [ ] one\n- [x] two\n![a picture](../Pictures/x/p.png)\n- item\nhttps://example.com") == "Title\n☐ one\n☑ two\n• item\nhttps://example.com",
-               "a note's words for another app, its pictures left out", NoteDrop.plain("# Title\n- [ ] one\n- [x] two\n![a picture](../Pictures/x/p.png)\n- item\nhttps://example.com"))
-        let tomorrow = NoteDrop.event(title: "Dentist", found: [], now: now)
-        expect(tomorrow.guessed && tomorrow.end.timeIntervalSince(tomorrow.start) == 3600 && tomorrow.start > now, "no time named: tomorrow at 9, said so")
-        let named = NoteDrop.event(title: "", found: [(now.addingTimeInterval(-86400), 0, false), (now.addingTimeInterval(3600), 1800, false)], now: now)
-        expect(!named.guessed && named.start == now.addingTimeInterval(3600) && named.end == now.addingTimeInterval(5400) && named.title == "From a note",
-               "the first time from now on, its length")
-        expect(!NoteDrop.dates(in: "Lunch on 12 December 2027 at 13:00").isEmpty, "dates found in a note's words")
 
         print("note library: \(passed) passed" + (failures > 0 ? ", \(failures) failed" : ""))
         if failures > 0 { exit(1) }

@@ -8,7 +8,7 @@ import ScreenCaptureKit
 /// running Petal answers over its socket: Petal holds the Mac's permissions (Accessibility, Screen Recording, each
 /// browser's Automation), so the AI never needs them itself.
 ///
-/// Looking is free. Anything that changes something asks first, with a card in the dock's style (Allow once,
+/// Looking is free. Anything that changes something asks first, with a card (Allow once,
 /// Always, Don't), unless Allow everything is on or the person said Always for that kind of thing. Both cover Petal
 /// AI and the person's own Claude Code and Codex; any other program is asked every time, on a card that says who it
 /// is. Files go to the Trash, never away for good, and the last batch can be put back.
@@ -106,7 +106,7 @@ final class Assist {
                               allow: allow, keep: keep, mark: mark ?? (asker == .outside || asker == .agent ? who?.agent ?? .unknown : nil))
         pending = request
         answer = done
-        // In the chat when it's open and the question is its own (the card shows there); over the dock otherwise
+        // In the chat when it's open and the question is its own (the card shows there); under Petal's mark in the menu bar otherwise
         // (another chat or AI session asking).
         if let owner, app.paper.helpers.owns(owner) {
             // A helper in a note asks on the note itself.
@@ -114,10 +114,7 @@ final class Assist {
         } else if Headless.on {
             // A headless run (a check) never orders a window in: its question waits to be answered, shown nowhere.
         } else if !app.claude.isOpen || !showsInChat(request) {
-            // Over the dock; with no Petal dock showing (macOS's in use), in the chat asking, which shows the question.
-            if app.docks.focusedDock?.panel != nil { app.popups.showAsk() }
-            else if let owner, let note = app.claude.note(withID: owner) { app.claude.present(note) }
-            else if !app.claude.isOpen { app.claude.open(asking: nil) }
+            app.popups.showAsk()
         }
         // A helper's card waits on its note for as long as it takes (the run holds its place; Stop ends it). Anyone
         // else's goes after two minutes (five minutes for a vault form, since looking up a login takes longer), told
@@ -191,11 +188,10 @@ final class Assist {
 
     /// The chat panel shows `request` only when it's that chat's own (or nobody's in particular): another chat's
     /// question never shows in the one open, where it could be answered for the wrong chat. An AI session outside
-    /// Petal asks over the dock, or in the chat when there's no Petal dock.
+    /// Petal asks on its card under the menu bar.
     func showsInChat(_ request: Request) -> Bool {
-        guard let owner = request.owner, owner != app.claude.current.id.uuidString else { return true }
-        if app.claude.note(withID: owner) != nil { return false }
-        return app.docks.focusedDock?.panel == nil
+        guard let owner = request.owner else { return true }
+        return owner == app.claude.current.id.uuidString
     }
 
     /// The chat `owner` stopped, or moved on to another turn: its question waiting is answered Don't.
@@ -217,7 +213,7 @@ final class Assist {
         decline(owner: caller)
     }
 
-    /// The card went away without an explicit Don't/Cancel (Escape on a non-form card, dock switch): not a refusal.
+    /// The card went away without an explicit Don't/Cancel (Escape on a non-form card): not a refusal.
     func cardClosed() {
         if pending != nil { settle(false, dismissal: .dismissed) }
     }
@@ -937,7 +933,7 @@ final class Assist {
                     guard live() else { return }
                     if let appURL {
                         let configuration = NSWorkspace.OpenConfiguration()
-                        // A run's own copy of that browser is never the one this opens in (as DockController.launch).
+                        // A run's own copy of that browser is never the one this opens in (as Apps.open).
                         if RunApps.running(bundle: opener.bundle) { configuration.createsNewApplicationInstance = true }
                         NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: configuration)
                     } else {
@@ -1011,7 +1007,7 @@ final class Assist {
     }
 
     /// An app by its name or bundle id, on the person's screen: the name is looked up off the main thread (it scans
-    /// the Applications folders); the launch is the dock's.
+    /// the Applications folders).
     private func openApp(_ name: String, live: @escaping @Sendable () -> Bool, _ send: @escaping (Any) -> Void, _ fail: @escaping (String) -> Void) {
         var found: (id: String, url: URL?) = (name, nil)
         Self.off(live, {
@@ -1020,7 +1016,7 @@ final class Assist {
         }) { [weak self] ran in
             guard let self, ran, live() else { return }
             guard found.url != nil else { return fail("No app called \(name) is installed.") }
-            self.app.docks.launch(found.id)
+            Apps.open(found.id)
             self.app.displays.handedOver(bundle: found.id)
             send(["opened": Apps.name(found.id)])
         }
@@ -1171,7 +1167,7 @@ final class Assist {
                         return send(["windows": found.map { w in
                             var item: [String: Any] = ["id": w.id, "app": NSRunningApplication(processIdentifier: w.pid)?.localizedName ?? "",
                                                        "title": hidden.contains(w.pid) ? "" : titles[w.id] ?? UIMap.hidden,
-                                                       "minimized": w.minimized, "here": self.app.docks.isOnScreen(w)]
+                                                       "minimized": w.minimized, "here": Windows.isOnScreen(w)]
                             if mine(w) { item["display"] = "yours" }
                             return item
                         }])
@@ -1192,7 +1188,7 @@ final class Assist {
                     let title = titles[window.id] ?? UIMap.hidden
                     let label = title.isEmpty || self.privatePIDs.contains(window.pid) ? appName : title
                     switch action {
-                    case "focus": Windows.focus(window, onScreen: self.app.docks.isOnScreen(window)); send(["focused": label])
+                    case "focus": Windows.focus(window, onScreen: Windows.isOnScreen(window)); send(["focused": label])
                     case "minimize":
                         // Accessibility waits on the app (a hung one for its timeout): never on the main thread.
                         let element = window.element
@@ -1237,7 +1233,7 @@ final class Assist {
         }
     }
 
-    /// Where a window goes for a layout: its screen's room, less the dock.
+    /// Where a window goes for a layout: its screen's room, less the menu bar and the Dock.
     private func arranged(_ window: AppWindow, _ layout: String) -> CGRect? {
         let center = CGPoint(x: window.frame.midX, y: window.frame.midY)
         let screens = Windows.screens()
@@ -1247,7 +1243,7 @@ final class Assist {
             a = own.frame.insetBy(dx: 12, dy: 12)
         } else {
             guard let screen = screens.first(where: { $0.frame.contains(center) }) ?? screens.first else { return nil }
-            a = Windows.usableArea(frame: screen.frame, visible: screen.visible, respectClear: true)
+            a = screen.visible
         }
         switch layout {
         case "left": return CGRect(x: a.minX, y: a.minY, width: a.width / 2, height: a.height)

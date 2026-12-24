@@ -3,7 +3,7 @@ import CoreImage
 import SwiftUI
 
 /// `Petal --snapshot <folder>` draws each of Petal's views into a PNG, in an off-screen window, without showing
-/// anything or touching macOS's Dock: for checking the layout while working on Petal.
+/// anything: for checking the layout while working on Petal.
 @MainActor
 enum Snapshot {
     static func run(to folder: String) {
@@ -20,60 +20,20 @@ enum Snapshot {
             AgentAccess.Grant(item: vault.first { $0.kind == .login }?.id ?? "", title: "GitHub", project: home + "/petal", agent: .claude),
             AgentAccess.Grant(item: AgentAccess.Grant.newLogins, title: "New logins", project: home + "/edgetr", agent: .any),
         ])
-        let dock = ScreenDock()
-        dock.desktop = 1
-        // The dock's own apps, or (an empty dock, as in a throwaway folder) a few every Mac has.
-        let installed = Apps.installed().map(\.id)
-        let own = app.config.apps.filter(Apps.shows)
-        let sample = ["com.apple.Safari", "com.apple.mail", "com.apple.Notes", "com.apple.iCal", "com.apple.Music", "com.apple.Terminal",
-                      "com.apple.Preview"].filter(installed.contains)
-        let shownApps = ScreenDock.made(Array((own.isEmpty ? sample : own).filter { $0 != DockController.finder }.prefix(7)))
-        let kept = Stacks.resolve(app.config.strings("stackFolders")).map { (path: $0, file: false) }
-        dock.picture(shownApps, kept: kept, position: "bottom", length: 900)
         let agent = app.claude.agent
         agent.preview([
-            .init(kind: .user, text: "Make my dock icons a bit bigger"),
-            .init(kind: .step, text: "Looking at your dock"),
-            .init(kind: .step, text: "Changing  iconSize"),
-            .init(kind: .claude, text: "Done — icons are now **44 pt**, up from 36. Say *smaller* if it's too much."),
+            .init(kind: .user, text: "Make my notes look like glass"),
+            .init(kind: .step, text: "Looking at your settings"),
+            .init(kind: .step, text: "Changing  notesLook"),
+            .init(kind: .claude, text: "Done: your notes are on **Liquid Glass** now. Say *paper* to go back."),
             .init(kind: .ask, text: "defaults write com.apple.finder AppleShowAllFiles -bool true"),
         ])
-        // "+" with something typed: a row for each result over the field, up to eight.
-        let typed = AppSearch()
-        typed.query = "ca"
         var views: [(String, AnyView, CGSize?)] = [
-            ("dock", AnyView(DockPicture(dock: dock)), nil),
             ("welcome", AnyView(WelcomeView {}), CGSize(width: 640, height: WelcomeView.height)),
             ("claude-empty", AnyView(ClaudePanelView(panel: ClaudePanel())), nil),
             ("claude-chat", AnyView(ClaudePanelView(panel: app.claude)), nil),
-            ("search", AnyView(AppSearchView(search: app.search)), nil),
-            ("search-results", AnyView(AppSearchView(search: typed)), nil),
-            ("stack", AnyView(StackView(contents: StackContents(folder: "~/Downloads", entries: Stacks.entries("~/Downloads", limit: 12))) {}), nil),
         ]
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        // Everything the dock can hold: an app gone from the Mac, an installing one, badges, a download, a full Trash, a
-        // minimized window, an open app past the dock's own, and Petal's own buttons with a song playing.
-        app.signals.preview(trashEmpty: false,
-                            nowPlaying: NowPlaying(player: "com.spotify.client", title: "Slow morning", artist: "Paper Boats", playing: true, artwork: nil),
-                            badges: Dictionary(zip(shownApps.map(\.id), ["3", "128"]), uniquingKeysWith: { a, _ in a }),
-                            installing: shownApps.count > 3 ? [shownApps[3].id: 0.4] : [:], progress: kept.first.map { [$0.path: 0.6] } ?? [:])
-        let full = ScreenDock()
-        full.picture(shownApps + [DockItem(id: "com.example.gone", pinned: true, running: false, windows: 0, here: false, active: false, missing: true)],
-                     extras: [DockItem(id: "com.apple.calculator", pinned: false, running: true, windows: 1, here: true, active: false)], kept: kept,
-                     minimized: [AppWindow(id: "sample", pid: getpid(), title: "Notes", minimized: true, frame: .zero, element: AXUIElementCreateApplication(getpid()))],
-                     own: ["claude", DockView.padSlot, "add", "media"], position: "bottom", length: 1200)
-        write(render(AnyView(DockPicture(dock: full)), app: app, size: nil), name: "dock-extras", folder: folder)
-        for side in ["left", "right"] {
-            let beside = ScreenDock()
-            beside.picture(shownApps, kept: kept, position: side, length: 900)
-            write(render(AnyView(DockPicture(dock: beside)), app: app, size: nil), name: "dock-\(side)", folder: folder)
-        }
-        // Over the now-playing tile: the song and its controls. Over Spotify's icon: the controls above its windows.
-        write(render(AnyView(PreviewView(id: Previews.media) {}), app: app, size: nil), name: "preview-media", folder: folder)
-        let me = AXUIElementCreateApplication(getpid())
-        let sampleWindows = ["Liked Songs", "Paper Boats – Low tide", ""].enumerated().map { index, title in
-            AppWindow(id: "sample-\(index)", pid: getpid(), title: title, minimized: index == 2, frame: .zero, element: me)
-        }
         let picture = NSImage(size: NSSize(width: 240, height: 150), flipped: false) { rect in
             NSColor(white: 0.12, alpha: 1).setFill(); rect.fill()
             NSColor(red: 0.11, green: 0.73, blue: 0.33, alpha: 1).setFill(); NSRect(x: 0, y: 0, width: 56, height: rect.height).fill()
@@ -81,18 +41,7 @@ enum Snapshot {
             for row in 0..<5 { NSRect(x: 72, y: 120 - CGFloat(row) * 22, width: 140, height: 10).fill() }
             return true
         }
-        app.previews.preview(windows: Array(sampleWindows.prefix(2)), pictures: true, thumbnails: ["sample-0": picture])
-        write(render(AnyView(PreviewView(id: "com.spotify.client") {}), app: app, size: nil), name: "preview-music", folder: folder)
-        app.signals.preview(trashEmpty: true, nowPlaying: nil)
-        // Without Screen Recording: the windows by name.
-        app.previews.preview(windows: sampleWindows, pictures: false)
-        write(render(AnyView(PreviewView(id: "com.apple.Safari") {}), app: app, size: nil), name: "preview-titles", folder: folder)
-        // A player that hasn't been asked whether Petal may see what's playing: the line that asks, under its windows.
-        app.signals.preview(trashEmpty: true, nowPlaying: nil, playersWaiting: ["com.apple.Music"])
-        write(render(AnyView(PreviewView(id: "com.apple.Music") {}), app: app, size: nil), name: "preview-player-ask", folder: folder)
-        app.signals.preview(trashEmpty: true, nowPlaying: nil)
-        app.previews.preview(windows: [], pictures: false)
-        // Over the AI button: sticky notes at work in their windows in the background, one waiting for the person,
+        // What's at work: sticky notes in their windows in the background, one waiting for the person,
         // one done, and one in an app kept private (no picture).
         let editor = NSImage(size: NSSize(width: 240, height: 150), flipped: false) { rect in
             NSColor(white: 0.1, alpha: 1).setFill(); rect.fill()
@@ -113,9 +62,9 @@ enum Snapshot {
             NotePreviewItem(id: ids[2], app: "com.apple.mail", appName: "Mail", title: "Sort this week's receipts", line: "Done",
                             working: false, needsYou: false, hidden: true, pid: 0, window: nil, attached: true),
         ]
-        app.previews.preview(notes: notes, thumbnails: [ids[0]: picture, ids[1]: editor])
-        write(render(AnyView(PreviewView(id: Previews.notes) {}), app: app, size: nil), name: "preview-notes", folder: folder)
-        app.previews.preview(notes: nil)
+        app.atWork.preview(notes: notes, thumbnails: [ids[0]: picture, ids[1]: editor])
+        write(render(AnyView(AtWorkCard {}), app: app, size: nil), name: "at-work", folder: folder)
+        app.atWork.preview(notes: nil)
         // Hidden displays (runDisplays): a helper at work on a display of its own (its display, live, with Show me),
         // one waiting its turn for a display, and an AI session outside Petal on its own. The picture is made up.
         let display = NSImage(size: NSSize(width: 240, height: 150), flipped: false) { rect in
@@ -136,31 +85,17 @@ enum Snapshot {
             NotePreviewItem(id: shown[2], app: "", appName: "", title: "Claude Code in T3 Code", line: "Working on a hidden screen",
                             working: true, needsYou: false, hidden: false, pid: 0, window: nil, attached: false, display: shown[2], outside: true),
         ]
-        app.previews.preview(notes: onDisplays, displays: [shown[0]: display, shown[2]: editor])
-        write(render(AnyView(PreviewView(id: Previews.notes) {}), app: app, size: nil), name: "preview-notes-displays", folder: folder)
-        app.previews.preview(notes: nil)
-        // The sites' own icons, fetched from the sites (up to 10 s).
-        let samples = ["https://github.com", "https://www.figma.com"]
-        for id in samples { _ = Sites.shared.icon(id) }
-        let until = Date().addingTimeInterval(10)
-        while Date() < until && samples.contains(where: { Sites.shared.icon($0) == nil }) { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
-        let sites = ScreenDock()
-        sites.desktop = 2
-        sites.picture(Array(shownApps.prefix(3)) + ["https://github.com", "https://www.figma.com", "https://example.invalid"].map {
-            DockItem(id: $0, pinned: true, running: false, windows: 0, here: false, active: false)
-        }, position: "bottom", length: 900)
-        views.append(("dock-sites", AnyView(DockPicture(dock: sites)), nil))
+        app.atWork.preview(notes: onDisplays, displays: [shown[0]: display, shown[2]: editor])
+        write(render(AnyView(AtWorkCard {}), app: app, size: nil), name: "at-work-displays", folder: folder)
+        app.atWork.preview(notes: nil)
         // Petal Notes: a note folded, open, turned over, on glass, resting as tabs on a window's edge, and the quick
         // question with Stick here (NoteSnapshot.swift).
         paperNotes(app: app, folder: folder)
-        // The Petal Notes window (grid, canvas, a Private notebook), a notebook's stack in the dock, a note on a person
+        // The Petal Notes window (grid, canvas, a Private notebook), a note on a person
         // (NoteLibrarySnapshot.swift).
         notesLibrary(app: app, folder: folder)
         // Petal's viewer: a PDF with margin notes and highlights, a deck with notes per slide, versions on copies.
         viewer(app: app, folder: folder)
-        views.append(("site-icons", AnyView(HStack(spacing: 14) {
-            ForEach(["https://github.com", "https://www.figma.com", "https://example.invalid"], id: \.self) { SiteIcon(id: $0, size: 64) }
-        }.padding(14)), nil))
         // What's New as it opens by itself after an update: one version, and three missed (made-up notes in the
         // shape of macos/notes: a first line, then groups of bullets).
         let release = { (version: String, lead: String) in
@@ -168,11 +103,11 @@ enum Snapshot {
                 \(lead)
 
                 ## Notes
-                - Drag a paper off the note pad and let it go anywhere. It stays where you leave it.
+                - Drag a paper off New note and let it go anywhere. It stays where you leave it.
                 - Press ⌃⌥N for a new note on what's in front, or choose **Note** by selected text.
 
                 ## Also
-                - The dock's icons shrink to fit when there are many.
+                - A notebook opens where you left it.
                 - A note no longer covers the update notice.
                 """)
         }
@@ -180,12 +115,12 @@ enum Snapshot {
                       CGSize(width: 560, height: 600)))
         views.append(("whats-new-missed", AnyView(ReleaseNotesView(sections: [
             release("2.2.0", "Notes stick anywhere, and stay where you put them."),
-            release("2.1.4", "The dock is quicker, and Petal AI asks less often."),
+            release("2.1.4", "Notes open quicker, and Petal AI asks less often."),
             ReleaseNotes.Section(version: "2.1.3", body: "Petal checks who made an update before installing it.\n\n- Nothing changes in how you use Petal."),
         ])), CGSize(width: 560, height: 1100)))
-        // Groups of the settings window on their own, with every row whatever the settings say: tiling's keys, using
+        // Groups of the settings window on their own, with every row whatever the settings say: using
         // your apps with the switch for a hidden display for each run, and paying with a subscription or an API key.
-        for (name, block, height) in [("settings-windows", SettingsList.windows, 420.0), ("settings-run-displays", SettingsList.usingApps, 260.0),
+        for (name, block, height) in [("settings-run-displays", SettingsList.usingApps, 260.0),
                                       ("settings-api-keys", SettingsList.paying, 260.0)] {
             views.append((name, AnyView(VStack { SettingsBlocks(blocks: [block], whatever: true) }.padding(20)), CGSize(width: 640, height: height)))
         }
@@ -239,7 +174,7 @@ enum Snapshot {
         for section in SettingsSection.allCases {
             write(settingsPage(SettingsView(selection: section), app: app), name: "settings-\(section.rawValue)", folder: folder)
         }
-        write(settingsPage(SettingsView(selection: .dock, asking: "hover"), app: app), name: "settings-search", folder: folder)
+        write(settingsPage(SettingsView(selection: .notes, asking: "color"), app: app), name: "settings-search", folder: folder)
         // The Petal AI page with the notes changed elsewhere while the person typed: their typing kept, and the
         // line under the editor to pick theirs or mine.
         app.instructions.preview(changedElsewhere: true)
@@ -252,14 +187,6 @@ enum Snapshot {
         views.append(("whats-new-long", AnyView(ReleaseNotesView(sections: BenchTargets.releaseNotes)),
                       CGSize(width: 560, height: 3200)))
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        // Magnification, with the pointer over the third app.
-        Magnifier.forced = true
-        let magnified = ScreenDock()
-        magnified.desktop = 1
-        magnified.picture(shownApps, kept: kept, position: "bottom", length: 900)
-        if shownApps.count > 2, let slot = magnified.layout.slots[shownApps[2].id] { magnified.magnifier.preview(pointer: slot.midX + slot.width * 0.25) }
-        write(render(AnyView(DockPicture(dock: magnified)), app: app, size: nil), name: "dock-magnified", folder: folder)
-        Magnifier.forced = false
         for (name, view, size) in views {
             write(render(view, app: app, size: size), name: name, folder: folder)
         }

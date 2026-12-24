@@ -585,7 +585,3 @@ struct EdgeTabView: View {
         }
     }
 }
-
-extension NSAppearance {
-    var isDark: Bool { bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
-}

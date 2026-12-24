@@ -3,7 +3,7 @@ import Foundation
 /// A sticky note works in its own window in the background (ComputerUse.swift): it presses, types and scrolls there
 /// through Accessibility alone, while the person works elsewhere, and nothing comes forward. These are its pure
 /// decisions, checked by macos/checks/run.sh: which way an act goes, what it does in the background for each kind of
-/// action, what needs the window in front, and what each note's line says in the AI button's preview.
+/// action, what needs the window in front, and what each note's line says in what's at work.
 enum Background {
     /// What the person and the note's app are doing, read right before an act.
     struct Situation: Equatable {
@@ -370,7 +370,7 @@ enum Background {
             case .opens: why = "That opens something (a link, a file, a window, or another app), which could come up in front of the person."
             case .tab: why = "Another tab is showing in its window."
             }
-            return why + " Nothing was done. This window is on your own display, where nothing comes forward. Try another way (type into the field itself, press a button instead of a key or a menu), or wait until the person isn't using \(app); if it can only be done in front of them, say in one line what you need and ask them to press Show me (on this run in the AI button's preview), which brings the window to their screen, then petal_ui again."
+            return why + " Nothing was done. This window is on your own display, where nothing comes forward. Try another way (type into the field itself, press a button instead of a key or a menu), or wait until the person isn't using \(app); if it can only be done in front of them, say in one line what you need and ask them to press Show me (on this run in what's at work), which brings the window to their screen, then petal_ui again."
         }
     }
 
@@ -597,7 +597,7 @@ enum Background {
     }
 }
 
-/// The AI button's preview of a note's window: never a private app's (whether or not its window is still there),
+/// The picture of a note's window in the card of what's at work: never a private app's (whether or not its window is still there),
 /// and never a stale one.
 enum NotePicture {
     /// A note as the preview sees it.
@@ -668,7 +668,7 @@ enum NotePicture {
     }
 }
 
-/// Each note's line in the AI button's preview and on the note: what it's doing, done, or waiting for the person.
+/// Each note's line in what's at work and on the note: what it's doing, done, or waiting for the person.
 enum NoteStatus {
     struct Facts: Equatable {
         var running = false
@@ -706,7 +706,7 @@ enum NoteStatus {
     /// Shown in the preview: working (or queued for room: `running`), waiting for the person, or done and not seen.
     static func shows(_ facts: Facts) -> Bool { facts.running || facts.ready || needsYou(facts) || turn(facts) != nil }
 
-    /// Waiting for the person: the AI button gets a small badge.
+    /// Waiting for the person: Petal's icon in the Dock gets a badge.
     static func needsYou(_ facts: Facts) -> Bool { facts.asking != nil || facts.needs != nil }
 
     static func line(_ facts: Facts) -> String {

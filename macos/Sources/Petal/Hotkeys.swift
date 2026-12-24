@@ -2,9 +2,9 @@ import AppKit
 import Carbon.HIToolbox
 import Observation
 
-/// Petal's keyboard shortcuts, global while `shortcuts` is on: Control-Option-Space opens the AI panel,
-/// Control-Option-= the "+" search, Control-Option-N a new Petal Note on what's in front (with notes on). A
-/// combination macOS or another app already uses is left alone.
+/// Petal's keyboard shortcuts, global while `shortcuts` is on: Control-Option-Space opens the AI panel (with an AI),
+/// Control-Option-N a new Petal Note on what's in front. A combination macOS or another app already uses
+/// is left alone.
 @MainActor @Observable
 final class Hotkeys {
     struct Key: Identifiable {
@@ -21,28 +21,20 @@ final class Hotkeys {
 
     static let modifiers = UInt32(controlKey | optionKey)
     static let ask: UInt32 = 100
-    static let search: UInt32 = 101
     static let note: UInt32 = 102
 
     var app: PetalApp { PetalApp.shared }
 
-    /// The keys Petal would use now: the AI panel when there's an AI, "+", and a new note.
-    var keys: [Key] { dockKeys + noteKeys }
-
-    /// The dock's: the AI panel when there's an AI, and "+".
-    private var dockKeys: [Key] {
-        (app.providers.isEmpty ? [] : [Key(id: Self.ask, code: kVK_Space, label: "⌃⌥Space")])
-            + [Key(id: Self.search, code: kVK_ANSI_Equal, label: "⌃⌥=")]
+    /// The keys Petal uses with these settings.
+    var keys: [Key] {
+        guard app.config.bool("shortcuts") else { return [] }
+        return (app.providers.isEmpty ? [] : [Key(id: Self.ask, code: kVK_Space, label: "⌃⌥Space")])
+            + [Key(id: Self.note, code: kVK_ANSI_N, label: "⌃⌥N")]
     }
 
-    /// Petal Notes' (⌃⌥N): a group of its own, kept while notes are on whichever dock is chosen.
-    private var noteKeys: [Key] { app.config.bool("notes") ? [Key(id: Self.note, code: kVK_ANSI_N, label: "⌃⌥N")] : [] }
-
-    /// Registers what the settings ask for, and nothing else (NoteShelf.shortcutGroups: the dock's while it shows,
-    /// the notes' while they're on). Called when settings change, and when the dock shows or hides.
+    /// Registers what the settings ask for, and nothing else. Called at start and when settings change.
     func refresh() {
-        let groups = NoteShelf.shortcutGroups(shortcuts: app.config.bool("shortcuts"), dockShown: app.docks.shown, notes: app.config.bool("notes"))
-        let wanted = (groups.dock ? dockKeys : []) + (groups.notes ? noteKeys : [])
+        let wanted = keys
         guard wanted.map(\.id) != registered else { return }
         for ref in refs { UnregisterEventHotKey(ref) }
         refs = []
@@ -59,17 +51,6 @@ final class Hotkeys {
             if status == noErr, let ref { refs.append(ref) } else { taken.insert(key.id) }
         }
         if taken != self.taken { self.taken = taken }
-    }
-
-    /// A key another part of Petal holds (tiling's, ids from 200 up, which `fire` sends to Tiling). Nil when macOS
-    /// or another app already has the combination.
-    func register(_ code: Int, modifiers: UInt32, id: UInt32) -> EventHotKeyRef? {
-        installHandler()
-        if Self.systemShortcuts().contains(Self.combo(code, modifiers)) { return nil }
-        var ref: EventHotKeyRef?
-        let status = RegisterEventHotKey(UInt32(code), modifiers, EventHotKeyID(signature: OSType(0x5045_544C), id: id),
-                                         GetApplicationEventTarget(), OptionBits(kEventHotKeyExclusive), &ref)
-        return status == noErr ? ref : nil
     }
 
     private func installHandler() {
@@ -89,12 +70,8 @@ final class Hotkeys {
         switch key {
         case Self.ask:
             app.claude.toggle()
-        case Self.search:
-            if app.search.isOpen { app.search.close() } else { app.search.open(in: nil) }
         case Self.note:
             app.paper.newHere()
-        case 200...:
-            Tiling.hotkey(key)
         default:
             break
         }

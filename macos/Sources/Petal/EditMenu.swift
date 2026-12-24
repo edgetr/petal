@@ -1,9 +1,7 @@
 import AppKit
 
-/// Petal's main menu, never shown: Petal is an accessory app, so it has no menu bar. It's there only so the standard
-/// editing keys (⌘Z, ⇧⌘Z, ⌘X, ⌘C, ⌘V, ⌥⇧⌘V, ⌘A, ⌘F) reach every text view the standard way: notes, the chat,
-/// Settings fields and vault cards alike. The app menu is empty on purpose: no Quit, Hide or Settings key that could
-/// act unexpectedly.
+/// Petal's app menu (empty: `MainMenu` fills it) and the Edit menu: the standard editing keys (⌘Z, ⇧⌘Z, ⌘X, ⌘C, ⌘V,
+/// ⌥⇧⌘V, ⌘A, ⌘F) reach every text view the standard way: notes, the chat, Settings fields and vault cards alike.
 enum EditMenu {
     @MainActor static func make() -> NSMenu {
         let main = NSMenu(title: "Main")

@@ -39,9 +39,9 @@ enum Radius {
     static let tile: CGFloat = 12
     /// A card, a paper, a popover's inner group.
     static let card: CGFloat = 16
-    /// A popover, a panel over the dock.
+    /// A popover, a panel.
     static let panel: CGFloat = 20
-    /// A window's own glass, the dock's largest panels.
+    /// A window's own glass, the largest panels.
     static let window: CGFloat = 24
 
     static let all: [CGFloat] = [chip, control, tile, card, panel, window]
@@ -56,24 +56,23 @@ enum Radius {
 /// Petal's parts, each in its own color: the notes' paper colors, the same ones the site and the video use for the
 /// same part. Color goes on content (a tile, a symbol, a dot), never tinted into glass.
 enum Part: String, CaseIterable {
-    case dock, look, notes, ai, vault, routines, privacy, about
+    case notes, ai, vault, routines, general, privacy, about
 
     var color: Color {
         switch self {
-        case .dock: Color(red: 0xd9 / 255, green: 0x36 / 255, blue: 0x7f / 255)       // pink, Petal's accent
-        case .look: Color(red: 0xf6 / 255, green: 0xc7 / 255, blue: 0x44 / 255)       // yellow
         case .notes: Color(red: 0xf2 / 255, green: 0x91 / 255, blue: 0x2e / 255)      // orange
         case .ai: Color(red: 0x2b / 255, green: 0x6f / 255, blue: 0xe6 / 255)         // blue
         case .vault: Color(red: 0x9a / 255, green: 0x52 / 255, blue: 0xb5 / 255)      // purple
         case .routines: Color(red: 0x2f / 255, green: 0xa8 / 255, blue: 0x68 / 255)   // green
+        case .general: Color(red: 0xd9 / 255, green: 0x36 / 255, blue: 0x7f / 255)    // pink, Petal's accent
         case .privacy, .about: Color(red: 0x8a / 255, green: 0x8c / 255, blue: 0x93 / 255)   // ink on paper: neutral
         }
     }
 
-    /// What's drawn on the color: ink on the light ones, white on the rest.
+    /// What's drawn on the color: ink on the light one, white on the rest.
     var onColor: Color {
         switch self {
-        case .look, .notes: Color(red: 0x17 / 255, green: 0x18 / 255, blue: 0x1c / 255)
+        case .notes: Color(red: 0x17 / 255, green: 0x18 / 255, blue: 0x1c / 255)
         default: .white
         }
     }

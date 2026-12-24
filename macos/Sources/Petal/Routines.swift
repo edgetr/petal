@@ -194,7 +194,7 @@ final class Routines {
     private(set) var list: [Routine] = []
     private(set) var log: [Entry] = []
 
-    /// The check (`Petal --routines-check`) runs routines without the rest of Petal: no dock, no settings, no
+    /// The check (`Petal --routines-check`) runs routines without the rest of Petal: no notes, no settings, no
     /// asking; `quickCall` stands in for the quick AI (nil: sorting by kind).
     @ObservationIgnored var standalone = false
     @ObservationIgnored var quickCall: ((String, String, @escaping ([String: Any]?) -> Void) -> Void)?
@@ -677,7 +677,6 @@ final class Routines {
     /// change there right after reading `stop` (its asker hung up, the routine changed or went).
     private func perform(_ action: Action, stop: RoutineStop, done: @escaping (String?) -> Void) {
         guard !standalone else { return done(nil) }
-        let app = PetalApp.shared
         switch action.kind {
         case "open":
             // Apps, web addresses and documents only (RoutineRules.opens): never a script, a program or another
@@ -696,7 +695,7 @@ final class Routines {
                     files.append(URL(fileURLWithPath: path))
                 case .app(let id):
                     if !NSWorkspace.shared.personsApplications.contains(where: { $0.bundleIdentifier == id }) {
-                        app.docks.launch(id)   // Launch Services' own asynchronous open (and the dock's launch pulse)
+                        Apps.open(id)   // Launch Services' own asynchronous open
                         launched.append(id)
                         opened.append(Apps.name(id))
                     }

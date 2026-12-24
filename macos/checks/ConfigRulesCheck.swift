@@ -1,6 +1,6 @@
 import Foundation
 
-// Checks ConfigRules.swift: dock.json's apps, a file read again while someone edits it, and the settings that let
+// Checks ConfigRules.swift: a file read again while someone edits it, and the settings that let
 // Petal AI do more growing only in Petal itself. Run with macos/checks/run.sh.
 @main
 struct ConfigRulesCheck {
@@ -12,32 +12,17 @@ struct ConfigRulesCheck {
     }
 
     static func main() {
-        // The apps, read from JSON as Petal reads dock.json.
-        func apps(_ json: String) -> [String] {
-            let root = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
-            return ConfigRules.apps(root["apps"])
-        }
-        expect(apps(#"{"apps": ["com.apple.Safari", "https://example.com"]}"#) == ["com.apple.Safari", "https://example.com"], "the apps, in order")
-        expect(apps(#"{"apps": ["com.apple.Safari", null, 3, {"x": 1}, "com.apple.mail"]}"#) == ["com.apple.Safari", "com.apple.mail"],
-               "an entry that isn't text is passed over, the rest kept")
-        expect(apps(#"{"apps": [" com.apple.Safari ", "", "  "]}"#) == ["com.apple.Safari"], "trimmed, and empty ones left out")
-        expect(apps(#"{"apps": "com.apple.Safari"}"#).isEmpty && apps(#"{}"#).isEmpty, "no list, no apps")
-        // Adding an app after a stray entry keeps every app that was there (as Config.addApp writes the list back).
-        var list = apps(#"{"apps": ["com.apple.Safari", null, "com.apple.mail"]}"#)
-        list.append("com.apple.Notes")
-        expect(list == ["com.apple.Safari", "com.apple.mail", "com.apple.Notes"], "a change after a stray entry keeps the dock")
-
         // A file read again.
-        let before: [String: Any] = ["apps": ["com.apple.Safari"]]
-        let fine = ConfigRules.reread(["apps": ["com.apple.mail"]], exists: true, before: before)
-        expect(ConfigRules.apps(fine["apps"]) == ["com.apple.mail"], "a file that reads is what it says")
+        let before: [String: Any] = ["chatModel": "opus"]
+        let fine = ConfigRules.reread(["chatModel": "sonnet"], exists: true, before: before)
+        expect(fine["chatModel"] as? String == "sonnet", "a file that reads is what it says")
         let halfway = ConfigRules.reread(nil, exists: true, before: before)
-        expect(ConfigRules.apps(halfway["apps"]) == ["com.apple.Safari"], "a file there that doesn't read keeps what was read before")
+        expect(halfway["chatModel"] as? String == "opus", "a file there that doesn't read keeps what was read before")
         expect(ConfigRules.reread(nil, exists: false, before: before).isEmpty, "a file that's gone is empty (the defaults)")
 
         // What Petal AI may do grows only in Petal itself: settings.json read again while Petal runs.
         let defaults: [String: Any] = ["claudeAccess": "auto", "computerUse": true, "aiSignIn": false, "aiAllowed": [String](),
-                                       "aiNeverLook": ["com.1password.1password", "com.apple.Passwords"], "magnify": true]
+                                       "aiNeverLook": ["com.1password.1password", "com.apple.Passwords"], "menuBarIcon": true]
         func taken(_ disk: [String: Any], over memory: [String: Any]) -> (settings: [String: Any], refused: [String]) {
             ConfigRules.taken(disk, over: memory, defaults: defaults)
         }
@@ -46,9 +31,9 @@ struct ConfigRulesCheck {
                "the settings that are the person's own: the five and the AI apps' paths")
 
         // Allow everything.
-        var answer = taken(["claudeAccess": "full", "magnify": false], over: ["claudeAccess": "auto"])
+        var answer = taken(["claudeAccess": "full", "menuBarIcon": false], over: ["claudeAccess": "auto"])
         expect(answer.settings["claudeAccess"] as? String == "auto" && answer.refused == ["claudeAccess"], "Allow everything turned on in the file isn't taken", "\(answer)")
-        expect(answer.settings["magnify"] as? Bool == false, "the rest of the file is taken with it")
+        expect(answer.settings["menuBarIcon"] as? Bool == false, "the rest of the file is taken with it")
         answer = taken(["claudeAccess": "full"], over: [:])
         expect(answer.settings["claudeAccess"] == nil && answer.refused == ["claudeAccess"], "nor when Petal had none set: it stays unset (auto)", "\(answer)")
         answer = taken(["claudeAccess": "auto"], over: ["claudeAccess": "full"])
@@ -110,7 +95,7 @@ struct ConfigRulesCheck {
                        over: ["computerUse": false])
         expect(answer.refused == ["claudeAccess", "computerUse", "aiAllowed", "aiNeverLook"] && answer.settings["accentColor"] as? String == "#112233",
                "all four at once are all refused", "\(answer)")
-        let same: [String: Any] = ["claudeAccess": "full", "computerUse": false, "aiAllowed": ["quit"], "aiNeverLook": ["com.example.bank"], "magnify": false]
+        let same: [String: Any] = ["claudeAccess": "full", "computerUse": false, "aiAllowed": ["quit"], "aiNeverLook": ["com.example.bank"], "menuBarIcon": false]
         answer = taken(same, over: same)
         expect(answer.refused.isEmpty && (answer.settings as NSDictionary).isEqual(same as NSDictionary), "a file that says what Petal has is taken whole")
 
@@ -120,8 +105,8 @@ struct ConfigRulesCheck {
         func pathTaken(_ disk: [String: Any], over memory: [String: Any]) -> (settings: [String: Any], refused: [String]) {
             ConfigRules.taken(disk, over: memory, defaults: defaults, trusted: signed)
         }
-        answer = pathTaken(["claudePath": "/tmp/fake/claude", "magnify": false], over: [:])
-        expect(answer.settings["claudePath"] == nil && answer.refused == ["claudePath"] && answer.settings["magnify"] as? Bool == false,
+        answer = pathTaken(["claudePath": "/tmp/fake/claude", "menuBarIcon": false], over: [:])
+        expect(answer.settings["claudePath"] == nil && answer.refused == ["claudePath"] && answer.settings["menuBarIcon"] as? Bool == false,
                "a path to a program that isn't Claude Code as Anthropic signed it isn't taken, the rest is", "\(answer)")
         answer = pathTaken(["codexPath": "/tmp/fake/codex"], over: ["codexPath": "/signed/codex"])
         expect(answer.settings["codexPath"] as? String == "/signed/codex" && answer.refused == ["codexPath"], "nor one put over a signed one", "\(answer)")

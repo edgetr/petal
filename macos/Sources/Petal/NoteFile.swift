@@ -1612,7 +1612,7 @@ enum NoteShelf {
     /// one, and can't show what was just hidden (NoteShelf.mayBecomeActive compares looks).
     static func hidingLook(_ look: Int) -> Int { look + 1 }
 
-    /// A paper dragged out of the AI button: the window under the real pointer is the one it goes on (and the
+    /// A paper dragged out of New note: the window under the real pointer is the one it goes on (and the
     /// Desktop of the screen under it); only where the paper lands is offset from it (the ghost's corner).
     static func dropPoints(pointer: CGPoint) -> (hit: CGPoint, paper: CGPoint) {
         (pointer, CGPoint(x: pointer.x - 20, y: pointer.y + 20))
@@ -1668,12 +1668,6 @@ enum NoteShelf {
             defer { deferred = false }
             return deferred
         }
-    }
-
-    /// Which of Petal's shortcuts are registered: the dock's (the AI, "+") while its dock shows, the notes'
-    /// (⌃⌥N) while notes are on, whichever dock is chosen; none while shortcuts are off.
-    static func shortcutGroups(shortcuts: Bool, dockShown: Bool, notes: Bool) -> (dock: Bool, notes: Bool) {
-        (shortcuts && dockShown, shortcuts && notes)
     }
 
     /// A queued move whose note's flush before it was kept beside the file (a conflict copy now shares its pictures'
@@ -1775,21 +1769,13 @@ enum NoteShelf {
     static func onPermission(live: Bool) -> (hide: Bool, freshRead: Bool) { (!live, true) }
 
     /// The Accessibility permission is polled (every second) while anyone listens to windows' events, whichever of
-    /// them (the dock, Petal Notes, the Mission Control watcher): granting it takes effect without Petal's dock.
+    /// them (Petal Notes, the Mission Control watcher).
     static func permissionPoll(consumers: Set<String>) -> Bool { !consumers.isEmpty }
 
     /// The Mission Control watcher's safety net: still open while macOS's Dock shows a window of Mission Control's own
-    /// (any on-screen Dock window but its bar, "Dock"), or its bar while Petal is the one keeping it hidden (it comes
-    /// out only for Mission Control then); never longer than `missionControlLimit` seconds since it was last said
-    /// open. With macOS's Dock showing as usual, its bar alone says nothing.
-    static let missionControlLimit: TimeInterval = 60
-
-    static func missionControlOpen(dockWindows: [(name: String, onScreen: Bool)], barHiddenByPetal: Bool, lastOpened: Date, now: Date) -> Bool {
-        // Positive evidence (a window of Mission Control's own) beats the time limit.
-        if dockWindows.contains(where: { $0.onScreen && $0.name != "Dock" }) { return true }
-        // Only the bar coming out while Petal hides it, or nothing: never longer than the limit.
-        guard now.timeIntervalSince(lastOpened) < missionControlLimit else { return false }
-        return barHiddenByPetal && dockWindows.contains { $0.onScreen && $0.name == "Dock" }
+    /// (any on-screen Dock window but its bar, "Dock").
+    static func missionControlOpen(dockWindows: [(name: String, onScreen: Bool)]) -> Bool {
+        dockWindows.contains { $0.onScreen && $0.name != "Dock" }
     }
 
     /// The words selected when a note was made, as the note's first lines (a Markdown quote, then a blank line to
@@ -1809,33 +1795,6 @@ enum NoteShelf {
         return now.isEmpty || now == (madeWith ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// macOS's Dock's bar is showing: it has a size and at least half of it sits on a screen. Hidden, it waits just
-    /// past its screen's edge; a Dock that just started has no size yet.
-    static func dockBarShowing(_ bar: CGRect, screens: [CGRect]) -> Bool {
-        guard bar.width > 1, bar.height > 1 else { return false }
-        let area = bar.width * bar.height
-        return screens.contains { screen in
-            let seen = screen.intersection(bar)
-            return !seen.isNull && seen.width * seen.height >= area / 2
-        }
-    }
-
-    /// What macOS's Dock coming onto the screen (`dockOut`) or leaving it says about Mission Control while Petal's
-    /// dock is shown and keeps macOS's hidden: out is Mission Control open, gone is closed. Except in a full-screen
-    /// app's Space, where macOS shows its Dock whenever the pointer pushes on the screen's edge: coming out there says
-    /// nothing (nil), while leaving still closes one that was open.
-    static func missionControl(dockOut: Bool, fullScreen: Bool, open: Bool) -> Bool? {
-        if dockOut { return fullScreen ? nil : true }
-        return open ? false : nil
-    }
-
-    /// Who needs a shared watcher (Mission Control's): it runs while anyone does, whichever of them.
-    struct TrackerUsers: Equatable {
-        private(set) var users: Set<String> = []
-        var listening: Bool { !users.isEmpty }
-        mutating func need(_ who: String, _ on: Bool) { if on { users.insert(who) } else { users.remove(who) } }
-    }
-
     /// A per-paper record moved to a paper's new key (its file moved or renamed): every one of the desk's.
     static func rekeyed<V>(_ records: [String: V], _ old: String, _ new: String) -> [String: V] {
         guard old != new, let value = records[old] else { return records }
@@ -1848,7 +1807,7 @@ enum NoteShelf {
     /// Where a paper shows right now (its one placement): by the window in front when one of its places fits it, else
     /// on a Desktop showing now that it's stuck to (`desktops`: its Desktop places' numbers; `showing`: the Desktops the
     /// screens show), else nowhere.
-    /// `standalone`: the person opened it on its own (from the Petal Notes window or a notebook's stack): it shows
+    /// `standalone`: the person opened it on its own (from the Petal Notes window): it shows
     /// there, before anything else, until it's folded or put away.
     /// `screen`: it's kept on this Mac's screen (`onScreen`): it shows there whatever is in front and whichever
     /// Desktop shows, unless the window in front is one of its places (the window wins).
@@ -2331,25 +2290,6 @@ enum NoteRoom {
     /// window).
     static func leftBeside(_ paper: CGRect, window: CGRect) -> Bool {
         paper.midX >= window.maxX && paper.minX <= window.maxX + 40 && paper.maxY > window.minY && paper.minY < window.maxY
-    }
-
-    /// A screen's visible area (`visible`, AppKit's coordinates, y up) less the strip Petal's own dock takes along
-    /// `position`'s edge of the screen (`screen`), reaching `reach` in from it: macOS leaves room only for its own
-    /// Dock, and Petal's draws over papers. `reach` nil: no dock there, or it hides.
-    static func freeOfDock(visible: CGRect, screen: CGRect, reach: CGFloat?, position: String) -> CGRect {
-        guard let reach, reach > 0 else { return visible }
-        var free = visible
-        switch position {
-        case "left":
-            let edge = min(max(visible.minX, screen.minX + reach), visible.maxX)
-            free = CGRect(x: edge, y: visible.minY, width: visible.maxX - edge, height: visible.height)
-        case "right":
-            free.size.width = max(0, min(visible.maxX, screen.maxX - reach) - visible.minX)
-        default:
-            let edge = min(max(visible.minY, screen.minY + reach), visible.maxY)
-            free = CGRect(x: visible.minX, y: edge, width: visible.width, height: visible.maxY - edge)
-        }
-        return free
     }
 
     /// The window's frame with room for a note `width` wide on its right, or nil when it has room already or can't

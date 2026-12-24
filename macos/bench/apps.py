@@ -53,7 +53,7 @@ TASKS = [
 
 
 def bundle(root, app):
-    """The made-up app, and a copy of Petal under a bundle id of its own, so nothing takes it for the person's dock."""
+    """The made-up app, and a copy of Petal under a bundle id of its own, so nothing takes it for the person's Petal."""
     desk = root / "BenchDesk.app/Contents"
     (desk / "MacOS").mkdir(parents=True)
     (desk / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "tech.edgetr.petal.benchdesk", "CFBundleName": "BenchDesk",

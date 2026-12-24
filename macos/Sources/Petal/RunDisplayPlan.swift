@@ -154,7 +154,7 @@ enum RunDisplayRules {
     // MARK: The person's screens
 
     /// The displays that are the person's screens: every one that isn't a run's. Everything Petal shows the person
-    /// (the dock, notes, cards, the pointer) and everything it takes for "the screen" goes by this.
+    /// (notes, cards, the pointer) and everything it takes for "the screen" goes by this.
     static func persons<ID: Hashable>(_ displays: [ID], runs: Set<ID>) -> [ID] {
         displays.filter { !runs.contains($0) }
     }

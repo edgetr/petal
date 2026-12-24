@@ -3,8 +3,8 @@ import Observation
 
 /// Petal Notes' helpers (Phase 2): @Petal in a note, run only when the person presses Return on that line in that
 /// note (never from pasted, imported, synced or tool-written text). It runs the person's chat AI (Claude Code or
-/// Codex) with Petal's tools on the note's place, as the old AI notes' agents did (background acting, the AI button's
-/// preview, no more than `ClaudePanel.atOnce` at once); its answer is one block of ink on the note's front (the next
+/// Codex) with Petal's tools on the note's place, as the old AI notes' agents did (background acting, what's
+/// at work, no more than `ClaudePanel.atOnce` at once); its answer is one block of ink on the note's front (the next
 /// answer replaces it), its steps and the stamps for what was allowed on the back. Things said in words (bring this
 /// back Friday, remember, put this away, check this every morning, recalculate, chains, morning notes) are done here,
 /// most without any AI.
@@ -16,7 +16,7 @@ import Observation
 /// - **Every helper run is one `RunToken`**, made before any setup and carried by everything the run starts:
 ///   Brain's queue, the chat's waiting queue, each git step and each process are admitted only while it runs and
 ///   end when it's paused or stopped, and what it does in the person's apps ends first on every change of its state.
-///   Every Stop (the note's, the AI button's preview, the pointer's) goes through `stop`; a stamp taken back cancels
+///   Every Stop (the note's, what's at work, the pointer's) goes through `stop`; a stamp taken back cancels
 ///   a run holding it (a run holds every authorization its note was given); only the agent's explicit successful
 ///   outcome finishes a run, and only a finished run advances anything.
 /// - **Every run ends through `end`, with one result** (`NoteHelp.Result`: all it produced, one journal entry and
@@ -694,7 +694,7 @@ final class NoteHelpers {
     /// no helper is at work.
     private func stopped(_ run: Run, saying words: Shielded? = nil) { end(run, .stopped(words)) }
 
-    /// Stop, wherever it's pressed (the note, the AI button's preview, the pointer's Stop): the run ends where it is,
+    /// Stop, wherever it's pressed (the note, what's at work, the pointer's Stop): the run ends where it is,
     /// its helper line cleared and nothing else written (the note's ink stays as it was; a faint "Stopped." says so).
     /// Nothing waiting on it moves.
     func stop(_ noteID: String) {
@@ -1880,7 +1880,7 @@ final class NoteHelpers {
         }
     }
 
-    /// Whether a helper of this note may show in the AI button's previews: only one in a notebook known to be open.
+    /// Whether a helper of this note may show in what's at work: only one in a notebook known to be open.
     func previewable(_ sticky: StickyNote) -> Bool {
         guard let noteID = sticky.paper else { return true }
         if sticky.secret { return false }
@@ -2295,7 +2295,7 @@ final class NoteHelpers {
         return NoteHelp.helperDocument(required: runs[noteID]?.requiredPlace, places: paper.file.places, isFile: ViewerFiles.namesFile)
     }
 
-    /// A note picked from the AI button's preview, or a quick question's source chip.
+    /// A note picked from what's at work, or a quick question's source chip.
     func show(_ sticky: StickyNote) { if let noteID = sticky.paper { summon(noteID, open: true) } }
 
     // MARK: The clock: coming back, watchers, chains, morning notes, merged worktrees

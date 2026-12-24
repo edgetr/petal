@@ -27,7 +27,7 @@ enum NoteDrag {
 
 /// The Petal Notes window: every note, by notebook (its cover first, then a grid of its notes, or its canvas), the
 /// views across notebooks (Coming back, Watching, Helpers at work) and search. A window of Liquid Glass like the
-/// settings, opened from the menu bar's mark and from a notebook's stack in the dock. Everything it changes goes
+/// settings, opened from Petal's icon in the Dock and the menu bar's mark. Everything it changes goes
 /// through the notes' own paths (each note's session, the one move, a notebook's cover); nothing here writes a file.
 @MainActor
 final class NotesWindow {
@@ -66,6 +66,7 @@ final class NotesWindow {
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 820, height: 560)
         window.title = "Petal Notes"
+        window.isExcludedFromWindowsMenu = true   // the Window menu has its own Petal Notes, with its shortcut
         window.center()
         window.letContentGoWhenClosed()
         self.window = window
@@ -262,15 +263,9 @@ final class NotesModel {
         // What's typed in its notes is saved first, and the rename waits for it (and anything else being written).
         for paper in store.notes where NoteLibrary.same(paper.notebook, book.name) { desk.editors[paper.key]?.flush() }
         let wasDefault = NoteLibrary.same(desk.defaultNotebook, book.name)
-        let oldStack = Self.stackPath(book.folder)
         whenSettled(book.name, as: captured) { [weak self] now, binding in self?.store.renameNotebook(now, to: name, binding: binding) { [weak self] made in
             guard let self, let made else { return }
-            let config = PetalApp.shared.config
-            if wasDefault { config.set("notesNotebook", made) }
-            let stacks = config.strings("stackFolders")
-            if stacks.contains(oldStack) {
-                config.set("stackFolders", stacks.map { $0 == oldStack ? Self.stackPath(self.store.root.appending(path: made)) : $0 })
-            }
+            if wasDefault { PetalApp.shared.config.set("notesNotebook", made) }
             self.desk.renamedNotebook(book.name, to: made)
             if case .notebook(let now) = self.shelf, NoteLibrary.same(now, book.name) { self.shelf = .notebook(made) }
         } }
@@ -312,20 +307,6 @@ final class NotesModel {
         if view == .canvas { loadCanvas(book.name) }
     }
 
-    /// In the dock as a stack: the notebook's folder among the dock's folder stacks (the setting every stack uses).
-    func inDock(_ book: Notebook) -> Bool { PetalApp.shared.config.strings("stackFolders").contains(Self.stackPath(book.folder)) }
-
-    func toggleDock(_ book: Notebook) {
-        let config = PetalApp.shared.config
-        let path = Self.stackPath(book.folder)
-        var stacks = config.strings("stackFolders")
-        if stacks.contains(path) { stacks.removeAll { $0 == path } } else {
-            stacks.append(path)
-            if !config.bool("stacks") { config.set("stacks", true) }
-        }
-        config.set("stackFolders", stacks)
-    }
-
     /// Asked first; all of it to the Trash (never deleted), its notes put away first. The default notebook stays.
     func trash(_ book: Notebook) {
         guard !NoteLibrary.same(desk.defaultNotebook, book.name), !NoteLibrary.same(book.name, NoteShelf.inbox) else {
@@ -344,19 +325,10 @@ final class NotesModel {
             desk.editors[paper.key]?.flush()
             desk.hide(paper.key)
         }
-        let path = Self.stackPath(book.folder)
         whenSettled(book.name, as: captured) { [weak self] now, binding in self?.store.trashNotebook(now, binding: binding) { [weak self] done in
             guard let self, done else { return }
-            let config = PetalApp.shared.config
-            if config.strings("stackFolders").contains(path) { config.set("stackFolders", config.strings("stackFolders").filter { $0 != path }) }
             if case .notebook(let now) = self.shelf, NoteLibrary.same(now, book.name) { self.shelf = .notebook(self.desk.defaultNotebook) }
         } }
-    }
-
-    /// A folder as the dock's stacks name it ("~/…").
-    static func stackPath(_ folder: URL) -> String {
-        let path = folder.standardizedFileURL.path, home = NSHomeDirectory()
-        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
     }
 
     /// Only through `dialog`: never opened on its own. True when the person said Move to Trash.
@@ -513,13 +485,12 @@ struct NotesWindowView: View {
     /// window's glass misbehaves as a settings page's does). While snapshotting, where scroll views draw as
     /// placeholders, a stand-in of the same size: the rows from the top, cut where the scroll view ends.
     @ViewBuilder private func notebookList(_ books: [Notebook]) -> some View {
-        let stacks = Set(app.config.strings("stackFolders"))
         let rows = VStack(alignment: .leading, spacing: 1) {
             ForEach(books) { book in
                 // Drawn again only when something it shows changed (not for every character typed in the search).
                 NotebookRow(book: book, on: model.query.isEmpty && model.shelf == .notebook(book.name),
                             isDefault: NoteLibrary.same(app.paper.defaultNotebook, book.name), color: store.color(of: book.name),
-                            inDock: stacks.contains(NotesModel.stackPath(book.folder)), look: look, droppable: !snapshotting, model: model)
+                            look: look, droppable: !snapshotting, model: model)
                     .equatable()
             }
         }
@@ -654,7 +625,6 @@ struct NotebookMenuItems: View {
     let book: Notebook
     let model: NotesModel
     let isDefault: Bool
-    let inDock: Bool
 
     var body: some View {
         Button("Rename…") { model.rename(book) }.disabled(NoteLibrary.same(book.name, NoteShelf.inbox))
@@ -667,7 +637,6 @@ struct NotebookMenuItems: View {
         Divider()
         Button("Put new notes here") { model.makeDefault(book) }.disabled(isDefault)
         Toggle("Private", isOn: Binding(get: { book.isPrivate }, set: { model.setPrivate(book, $0) }))
-        Toggle("In the dock as a stack", isOn: Binding(get: { inDock }, set: { _ in model.toggleDock(book) }))
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([book.folder]) }
         Divider()
         Button("Move to Trash…") { model.trash(book) }.disabled(isDefault || NoteLibrary.same(book.name, NoteShelf.inbox))
@@ -694,10 +663,14 @@ struct NotebookBar: View {
                 Label("New note", systemImage: "plus").font(.system(size: TextSize.callout)).foregroundStyle(look.text)
             }
             .buttonStyle(.plain)
+            .help("Click, or drag a paper to where you want it")
+            .simultaneousGesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                .onChanged { _ in app.paper.dragPaper(ended: false) }
+                .onEnded { _ in app.paper.dragPaper(ended: true) })
             // (A menu draws as a placeholder in a snapshot: its mark stands in for it there.)
             if snapshotting { more } else {
             Menu {
-                NotebookMenuItems(book: book, model: model, isDefault: NoteLibrary.same(app.paper.defaultNotebook, book.name), inDock: model.inDock(book))
+                NotebookMenuItems(book: book, model: model, isDefault: NoteLibrary.same(app.paper.defaultNotebook, book.name))
                 if let layout {
                     Divider()
                     CanvasMenuItems(model: model, book: book, layout: layout)
@@ -729,13 +702,12 @@ struct NotebookRow: View, Equatable {
     let on: Bool
     let isDefault: Bool
     let color: NSColor
-    let inDock: Bool
     let look: NotesLook
     let droppable: Bool
     let model: NotesModel
 
     static func == (a: NotebookRow, b: NotebookRow) -> Bool {
-        a.book == b.book && a.on == b.on && a.isDefault == b.isDefault && a.color == b.color && a.inDock == b.inDock && a.look == b.look
+        a.book == b.book && a.on == b.on && a.isDefault == b.isDefault && a.color == b.color && a.look == b.look
             && a.droppable == b.droppable && a.model === b.model
     }
 
@@ -758,7 +730,7 @@ struct NotebookRow: View, Equatable {
         .contextMenu { menu }
     }
 
-    private var menu: some View { NotebookMenuItems(book: book, model: model, isDefault: isDefault, inDock: inDock) }
+    private var menu: some View { NotebookMenuItems(book: book, model: model, isDefault: isDefault) }
 
     /// Notes dropped on a notebook: each moved there (the one move: what's typed goes along).
     private func drop(_ providers: [NSItemProvider], into notebook: String) {
@@ -811,7 +783,7 @@ struct NotesViewToggle: View {
     }
 }
 
-/// A note dragged out (to a notebook in the sidebar, or an app in the dock).
+/// A note dragged out (to a notebook in the sidebar, or an app).
 struct NoteDragSource: ViewModifier {
     let paper: PaperNote
     let on: Bool
@@ -962,7 +934,7 @@ struct GridSlots: Layout {
 }
 
 /// One note in the grid: its words on its notebook's paper, and the one line of what's coming or where it's stuck.
-/// Clicking it opens it on its own; it can be dragged to another notebook or onto an app in the dock.
+/// Clicking it opens it on its own; it can be dragged to another notebook or into an app.
 struct GridPaper: View, Equatable {
     /// Drawn again only when the note or how it's shown changed (not whenever the grid around it is laid out again).
     static func == (a: GridPaper, b: GridPaper) -> Bool {
@@ -976,7 +948,7 @@ struct GridPaper: View, Equatable {
     var size: CGFloat = NotesGrid.cell
     /// Before it opens on its own (a stack's fan closes).
     var opening: () -> Void = {}
-    /// Dragged out to another notebook or an app in the dock (not on a canvas, where dragging moves it).
+    /// Dragged out to another notebook or an app (not on a canvas, where dragging moves it).
     var draggable = true
     /// Its words' size: a step smaller in the grid, a note's own on a canvas (the sketch's).
     var words: CGFloat = TextSize.callout

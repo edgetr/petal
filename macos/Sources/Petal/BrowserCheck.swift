@@ -1534,9 +1534,9 @@ enum BrowserLiveCheck {
         let persons = NSWorkspace.shared.personsApplications.filter { $0.activationPolicy == .regular }.map(\.processIdentifier)
         step(!persons.contains(pid) && Set(persons).subtracting(personsBefore).isEmpty, "Petal's list of the person's apps has no extra browser",
              "\(persons.count) apps, \(personsBefore.count) before")
-        let dock = DockController.runningApps()[spec.bundle]
-        step(dock?.processIdentifier != pid, "Petal's dock doesn't take it for \(spec.name)", dock.map { "the dock's \(spec.name) is pid \($0.processIdentifier), the person's own" } ?? "\(spec.name) isn't running for the dock")
-        step(!WindowList.current().onScreenWindows.contains { $0.pid == pid }, "and its window isn't in the dock's window list")
+        let app = Apps.running()[spec.bundle]
+        step(app?.processIdentifier != pid, "Petal doesn't take it for \(spec.name)", app.map { "the running \(spec.name) is pid \($0.processIdentifier), the person's own" } ?? "\(spec.name) isn't running for the person")
+        step(!Windows.onScreen().contains { $0.pid == pid }, "and its window isn't in Petal's window list")
         if cameForward, let back = NSRunningApplication(processIdentifier: before.pid) {
             back.activate()
             say("it came forward, so \(before.name) was given the front back")

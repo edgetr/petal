@@ -1,102 +1,16 @@
 import AppKit
 import SwiftUI
 
-// The note pad in the dock, the paper that comes off it, and what picks a paper up on the screen.
+// A paper on its way: the blank one dragged off New Note in the Petal Notes window, and what picks a paper up on the
+// screen.
 //
-// Making a note is physical: a pad of paper sits before Finder, for who has it on; a click takes a sheet for what's in front, a drag
-// takes one anywhere. A paper on the screen is picked up from anywhere on it that isn't a control or the writing
-// being edited, and stays where it's let go (NoteDesk.moved).
-
-// MARK: - The pad
-
-/// The note pad, as its own button before Finder (`notesPad`, while `notes` is on): a small stack of
-/// paper in the default notebook's color on clear glass. A click makes a blank note on
-/// what's in front, open to write in (as ⌃⌥N does); a drag takes a paper off it, and wherever that's let go the note
-/// is made, stuck to the window under it at that spot, else on that Desktop (holding Option: on the screen itself).
-/// A surface to click never moves or grows on hover: nothing here does.
-struct NotePadButton: View {
-    @Environment(PetalApp.self) private var app
-    let dock: ScreenDock
-    let size: CGFloat
-    @State private var pressed = false
-
-    static let tip = local("New note. Click, or drag it anywhere.")
-
-    var body: some View {
-        NotePadMark(color: app.paper.store.color(of: app.paper.defaultNotebook))
-            .frame(width: size * 0.6, height: size * 0.6)
-            .frame(width: size, height: size)
-            .clearGlass(in: .circle, pressed: pressed)
-            .accessibilityElement()
-            .accessibilityLabel(local("New Note"))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { app.paper.newHere() }
-            .slotMouse(SlotMouse(left: {
-                                     app.popups.closeAll()
-                                     app.tooltips.hide()
-                                     app.paper.newHere()
-                                 },
-                                 right: { Menus.notePad() },
-                                 hover: { on in app.tooltips.show(on ? Self.tip : nil, over: DockView.padSlot, in: dock) },
-                                 drag: { _, ended in
-                                     app.tooltips.hide()
-                                     app.paper.dragPaper(ended: ended)
-                                 },
-                                 press: { pressed = $0 }))
-    }
-}
-
-/// The pad's picture: a small stack of paper squares, each a step down and right of the one above, the top one
-/// paper in its notebook's color with the strip a note has on top and its folded corner.
-struct NotePadMark: View {
-    let color: NSColor
-
-    var body: some View {
-        GeometryReader { geometry in
-            let side = min(geometry.size.width, geometry.size.height)
-            let tint = PaperLook.rgb(color)
-            let step = max(1.5, side * 0.1)
-            let sheet = side - step * 2
-            let radius = sheet * 0.16
-            ZStack(alignment: .topLeading) {
-                self.sheet(NoteInk.mix(tint, 0.5, NoteInk.paper), radius: radius).frame(width: sheet, height: sheet).offset(x: step * 2, y: step * 2)
-                self.sheet(NoteInk.mix(tint, 0.32, NoteInk.paper), radius: radius).frame(width: sheet, height: sheet).offset(x: step, y: step)
-                self.sheet(NoteInk.paper(tint), radius: radius)
-                    .overlay(alignment: .top) { Rectangle().fill(Color(nsColor: color)).frame(height: max(2, sheet * 0.15)) }
-                    .overlay(alignment: .bottomTrailing) { FoldCorner().fill(Color.black.opacity(0.18)).frame(width: sheet * 0.3, height: sheet * 0.3) }
-                    .clipShape(.rect(cornerRadius: radius))
-                    .frame(width: sheet, height: sheet)
-            }
-            .frame(width: side, height: side, alignment: .topLeading)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    private func sheet(_ fill: NoteInk.RGB, radius: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: radius).fill(PaperLook.color(fill))
-            .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5) }
-    }
-}
-
-extension Menus {
-    /// The note pad's menu: a note here, the Petal Notes window, and the pad itself.
-    static func notePad() {
-        let app = PetalApp.shared
-        let menu = NSMenu()
-        menu.addItem(ClosureMenuItem(title: "New note here") { app.paper.newHere() })
-        menu.addItem(ClosureMenuItem(title: "Open Petal Notes") { app.notesWindow.show() })
-        menu.addItem(.separator())
-        menu.addItem(toggle("Show the note pad", app.config.bool("notesPad")) { app.config.set("notesPad", !app.config.bool("notesPad")) })
-        app.tooltips.hide()
-        app.previews.hold(true)   // none behind the menu, nor one that was about to open
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
-        app.previews.hold(false)
-    }
-}
+// Making a note is physical: a click takes a sheet for what's in front, a drag takes one anywhere. A paper on the
+// screen is picked up from anywhere on it that isn't a control or the writing being edited, and stays where it's let go
+// (NoteDesk.moved).
 
 // MARK: - The paper being dragged
 
-/// The blank paper that follows the pointer out of the note pad (or the AI button): where it's let go, the note is
+/// The blank paper that follows the pointer off New Note: where it's let go, the note is
 /// made. Holding Option it says the note will stay on the screen.
 struct PaperGhost: View {
     let color: NSColor
@@ -239,9 +153,9 @@ struct PaperGrab: NSViewRepresentable {
     }
 }
 
-/// The pointer's shape while another app is in front. Petal is a background app, and macOS lets only the app in
+/// The pointer's shape while another app is in front. A note never brings Petal forward, and macOS lets only the app in
 /// front set the pointer; the window server's own switch for that ("SetsCursorInBackground", a connection property,
-/// as other background apps with things to pick up use it) is looked up at run time, turned on only while the
+/// as background apps with things to pick up use it) is looked up at run time, turned on only while the
 /// pointer is on a paper and off again as it leaves. A macOS without it leaves the pointer an arrow: nothing else
 /// depends on it.
 @MainActor

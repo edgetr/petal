@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#f3f2ee" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)">
   <title>Petal AI: Petal docs</title>
-  <meta name="description" content="Ask Petal AI from the dock or selected text, review what it sees, approve actions and let it work on a hidden screen.">
+  <meta name="description" content="Ask Petal AI from anywhere or about selected text, review what it sees, approve actions and let it work on a hidden screen.">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Petal">
   <meta property="og:title" content="Petal AI: Petal docs">
-  <meta property="og:description" content="Ask Petal AI from the dock or selected text, review what it sees, approve actions and let it work on a hidden screen.">
+  <meta property="og:description" content="Ask Petal AI from anywhere or about selected text, review what it sees, approve actions and let it work on a hidden screen.">
   <meta property="og:url" content="https://petal.codes/docs/petal-ai">
   <meta property="og:image" content="https://petal.codes/og.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -40,7 +40,7 @@
   <div class="blue dhead">
     <div class="dwrap">
       <h1>Petal AI</h1>
-      <p class="lede">Petal AI answers quick questions from the dock, helps with selected text and can use your apps on a hidden screen. It asks before risky steps.</p>
+      <p class="lede">Petal AI answers quick questions from anywhere, helps with selected text and can use your apps on a hidden screen. It asks before risky steps.</p>
     </div>
   </div>
 
@@ -48,20 +48,20 @@
     <main id="main" class="dmain">
       <article class="prose">
 <h2 id="asking-petal-ai">Asking Petal AI</h2>
-<p>Press <kbd>⌃⌥Space</kbd>, or choose “Petal AI” from the menu-bar mark, to open the AI panel. For a button in the dock, turn on Settings › Dock › “Before Finder” › “Petal AI”; it also shows by itself while Petal AI is at work. An empty chat offers “Explain what I'm looking at”, “Tidy up my Downloads” and “Something in Petal isn't working right”. Drop files onto the AI button to attach them. Once an answer is done, choose “Stick here” to turn the conversation into a <a href="/docs/notes">Petal Note</a> on what was in front.</p>
+<p>Press <kbd>⌃⌥Space</kbd>, or choose “Ask Petal AI” from the menu-bar mark, to open the AI panel at the bottom of the screen. An empty chat offers “Explain what I'm looking at”, “Tidy up my Downloads” and “Something in Petal isn't working right”. Drop files onto the panel to attach them. Once an answer is done, choose “Stick here” to turn the conversation into a <a href="/docs/notes">Petal Note</a> on what was in front.</p>
 <p>Select text in any app to use the “Ask Petal AI” bar, or choose “Ask Petal AI” or “Add to Petal AI” from the macOS Services menu.</p>
-<p>Hover over the AI button to see each note or run currently at work (with “Stop”), or your remaining plan usage when idle and the ring is on. A badge on the button means an answer you haven't seen, or a note waiting for you. The ring around the button (“Usage ring around the AI button”) tracks plan usage, turning amber at 70% and red at 90%.</p>
+<p>The menu-bar mark's menu shows each note or run at work, with “Stop”. An answer that finishes while the panel is closed says so under the mark, and Petal's icon in the Dock wears a badge while Petal AI waits for you. How much of your plan is used shows in Settings › Petal AI.</p>
 <h2 id="what-it-sees">What it sees</h2>
 <p>When it looks, Petal AI can see the front app and window, the active tab's address and title, selected text, open apps, the window's text, and a screenshot when asked. Password, card, code and key fields are blacked out in screenshots.</p>
 <p>For apps under Settings › Privacy › “Private apps” (by default: 1Password, Bitwarden, Passwords and Keychain Access), Petal AI sees only their names.</p>
 <h2 id="approvals-and-undo">Approvals and undo</h2>
-<p>When a step needs permission, Petal shows a card with “Allow”, “Always allow” and “Don't allow”. Purchases and mismatched details default to “Cancel” and never offer “Always allow”.</p>
+<p>When a step needs permission, Petal shows a card under the menu-bar mark, or on the note that asked, with “Allow”, “Always allow” and “Don't allow”. Purchases and mismatched details default to “Cancel” and never offer “Always allow”.</p>
 <p>Petal AI asks before risky steps. Turn on Settings › Petal AI › “Allow everything” and it never asks before a step; paying and your vault still ask. “Allow everything” and “Always allow” cover Petal's own chats, note helpers and your own Claude Code and Codex; any other program is asked every time. Only you can turn it on, in Petal itself. Review or remove past approvals in Settings › Privacy › “Allowed without asking”.</p>
 <p>Besides apps, Petal AI can open web addresses, documents and folders — never a script or program. Any file it removes goes to the Trash, never deleted outright. See and undo past actions in Settings › Privacy › “What Petal AI did”.</p>
 <h2 id="using-your-apps-and-hidden-screens">Using your apps and hidden screens</h2>
 <p>With Settings › Petal AI › “Let Petal AI use your apps” on (it is by default), it can read a window, press, type and choose menus with its own pointer (pink by default; change it in “Petal AI’s pointer”). It asks before each app (“Let Petal AI use &lt;App&gt;?”). A few buttons need a real click: Petal AI asks once for that app, clicks only while you aren't using the mouse or keyboard, and puts your pointer back. “Stop” or <kbd>Esc</kbd> stops it immediately. It never acts inside private apps, password fields or Petal's own windows.</p>
 <p>“Let Petal AI sign in for you” is off until you turn it on. On, Petal AI fills your <a href="/docs/vault">saved logins</a> on their own sites without asking each time, and can type in one-time codes it finds in your mail or messages. Paying still stops for you, and it never sees a saved password.</p>
-<p>With “Let Petal AI work on a hidden screen” (on by default), background runs open their windows on a screen you don't see: one per 8 GB of memory (1 to 4). Extra runs show “Waiting for a hidden screen”, and two runs needing the same app take turns (such as “Waiting for TextEdit”). Hover the AI button to watch a run live with “Stop” and “Show me”. When it finishes, apps it started that you never used and that have nothing unsaved are asked to quit; anything else returns to your screen. Quick questions from the AI panel still run on your screen.</p>
+<p>With “Let Petal AI work on a hidden screen” (on by default), background runs open their windows on a screen you don't see: one per 8 GB of memory (1 to 4). Extra runs show “Waiting for a hidden screen”, and two runs needing the same app take turns (such as “Waiting for TextEdit”). Open the menu-bar mark to watch a run live, with “Stop” and “Show me”. When it finishes, apps it started that you never used and that have nothing unsaved are asked to quit; anything else returns to your screen. Quick questions from the AI panel still run on your screen.</p>
 <p>For web tasks, a run can ask “Let Petal AI use a browser of its own?” and open a fresh, signed-out copy of Chrome, Edge, Brave, Vivaldi or Helium already on your Mac — never your default browser. Petal installs no browser, blocks downloads and file picking in it, and closes it when the work ends.</p>
 <h2 id="memory-and-standing-notes">Memory and standing notes</h2>
 <p>With Settings › Privacy › “Remember what helps” on, Petal AI keeps useful facts across chats; view or delete them in “What it remembers”. For standing instructions you write yourself, use Settings › Petal AI › “What Petal AI should always know” (<code>instructions.md</code>).</p>
@@ -72,15 +72,14 @@
         <nav class="side" aria-label="Docs">
         <a href="/docs">Overview</a>
         <a class="s-paper" href="/docs/getting-started">Getting started</a>
-        <a class="s-pink" href="/docs/dock">The dock</a>
-        <a class="s-yellow" href="/docs/customize">Customize Petal</a>
-        <a class="s-yellow" href="/docs/settings">Settings</a>
         <a class="s-orange" href="/docs/notes">Petal Notes</a>
         <a class="s-orange" href="/docs/helpers">Helpers in notes</a>
         <a class="s-blue" href="/docs/petal-ai" aria-current="page">Petal AI</a>
         <a class="s-green" href="/docs/routines">Routines</a>
         <a class="s-purple" href="/docs/vault">The vault</a>
         <a class="s-purple" href="/docs/agents">Other AI agents</a>
+        <a class="s-yellow" href="/docs/customize">Customize Petal</a>
+        <a class="s-yellow" href="/docs/settings">Settings</a>
         <a class="s-paper" href="/docs/support">Support</a>
         </nav>
     </div>

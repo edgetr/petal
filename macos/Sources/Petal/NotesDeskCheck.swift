@@ -122,8 +122,7 @@ private final class DeskChecker {
 
     func trashed() -> Int { ((try? fm.contentsOfDirectory(atPath: trash.path)) ?? []).count }
 
-    /// The main screen's visible area in Accessibility's coordinates (y down from the main screen's top), less
-    /// Petal's dock (none in a headless run).
+    /// The main screen's visible area in Accessibility's coordinates (y down from the main screen's top).
     var screen: CGRect {
         let main = Screens.all.first
         let visible = main?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 875)

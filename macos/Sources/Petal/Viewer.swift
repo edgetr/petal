@@ -26,7 +26,7 @@ final class Viewers {
     var app: PetalApp { PetalApp.shared }
 
     init() {
-        // Only the dock itself sweeps at launch (never a snapshot, bench, check or command, which may run beside it):
+        // Only the app itself sweeps at launch (never a snapshot, bench, check or command, which may run beside it):
         // Quick Look exports a Petal before this one left behind (it quit or crashed mid-load), and version sets
         // older than a day (a Petal that quit or crashed with a viewer open).
         guard Self.sweepsAtLaunch(arguments: CommandLine.arguments, headless: Headless.on) else { return }
@@ -36,10 +36,10 @@ final class Viewers {
         }
     }
 
-    /// Whether this process sweeps what a Petal before it left behind: only the real dock (`PetalProcess`), never
+    /// Whether this process sweeps what a Petal before it left behind: only the real app (`PetalProcess`), never
     /// a headless run.
     nonisolated static func sweepsAtLaunch(arguments: [String], headless: Bool) -> Bool {
-        !headless && PetalProcess.isDock(arguments: arguments)
+        !headless && PetalProcess.isApp(arguments: arguments)
     }
 
     /// Opens `path` (a note's file, a drop, an agent's path): checked off the main thread (ViewerPath: a regular file

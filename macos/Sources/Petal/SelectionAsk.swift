@@ -104,7 +104,7 @@ final class SelectionAsk {
         let screen = Screens.all.first { $0.frame.contains(mouse) } ?? Screens.main ?? Screens.all[0]
         toldLater?.cancel()
         shownAt = (anchor, screen)
-        panel.show(SelectionButton(note: app.paper.on, ask: { [weak self] in self?.ask() }, write: { [weak self] in self?.note() }), near: anchor, on: screen)
+        panel.show(SelectionButton(note: app.paper.on, ask: { [weak self] in self?.ask() }, write: { [weak self] in self?.note() }), over: anchor, on: screen)
         hideLater?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.hide() }
         hideLater = work
@@ -135,7 +135,7 @@ final class SelectionAsk {
     private func tell(_ words: String, at: (anchor: CGRect, screen: NSScreen)) {
         hideLater?.cancel()
         toldLater?.cancel()
-        panel.show(SelectionWords(words: words), near: at.anchor, on: at.screen)
+        panel.show(SelectionWords(words: words), over: at.anchor, on: at.screen)
         let work = DispatchWorkItem { [weak self] in self?.panel.hide() }
         toldLater = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
@@ -147,17 +147,6 @@ final class SelectionAsk {
         looking += 1   // a look still on its way is for a selection that's gone
         found = nil
         panel.hide()
-    }
-}
-
-extension GlassPanel {
-    /// Just above `anchor` (Cocoa coordinates), kept on `screen`.
-    func show<Content: View>(_ content: Content, near anchor: CGRect, on screen: NSScreen) {
-        show(content, over: anchor, dock: nil, gap: 4)
-        var frame = self.frame
-        frame.origin.x = min(max(anchor.midX - frame.width / 2, screen.visibleFrame.minX + 4), screen.visibleFrame.maxX - frame.width - 4)
-        frame.origin.y = min(anchor.maxY + 4, screen.visibleFrame.maxY - frame.height - 4)
-        setFrame(frame, display: true)
     }
 }
 

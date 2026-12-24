@@ -1530,14 +1530,14 @@ enum ViewerCheck {
     }
 
     /// Round 21: closing a viewer while it loads answers whoever waits at once (`petal_view` says it was closed;
-    /// a place on its way and a selection waited for are told closed); only the dock sweeps at launch, and this
+    /// a place on its way and a selection waited for are told closed); only the app sweeps at launch, and this
     /// check keeps versions' copies in a root of its own.
     private static func twentyfirst(_ source: URL, app: PetalApp, versionsRoot: URL) -> Bool {
         var ok = true
         func expect(_ condition: Bool, _ what: String) { if !condition { print("twentyfirst: FAIL \(what)"); ok = false } }
         expect(ViewerVersionStore.location == versionsRoot && ViewerVersionStore.shared?.root == versionsRoot,
                "the check's versions in a throwaway root of its own (\(ViewerVersionStore.shared?.root.path ?? "none"))")
-        expect(Viewers.sweepsAtLaunch(arguments: ["/Applications/Petal.app/Contents/MacOS/Petal"], headless: false), "the dock sweeps at launch")
+        expect(Viewers.sweepsAtLaunch(arguments: ["/Applications/Petal.app/Contents/MacOS/Petal"], headless: false), "the app sweeps at launch")
         for words in [["--snapshot", "/tmp/x"], ["--viewer-check", "a.pdf"], ["--bench"], ["--mcp"], ["version"]] {
             expect(!Viewers.sweepsAtLaunch(arguments: ["/Applications/Petal.app/Contents/MacOS/Petal"] + words, headless: false), "\(words[0]) never sweeps")
         }
@@ -1576,7 +1576,7 @@ enum ViewerCheck {
         model.whenLoaded(within: 5) { late = $0 }
         expect(late == .closed, "asked after closing: closed at once")
         pause(2)
-        print("twentyfirst: " + (ok ? "closing a loading viewer settles every waiter (petal_view says it was closed); only the dock sweeps; the check's own versions root" : "failed"))
+        print("twentyfirst: " + (ok ? "closing a loading viewer settles every waiter (petal_view says it was closed); only the app sweeps; the check's own versions root" : "failed"))
         return ok
     }
 

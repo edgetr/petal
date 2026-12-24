@@ -7,7 +7,7 @@ struct InstalledApp: Identifiable, Hashable {
     let url: URL
 }
 
-/// Installed apps by bundle id, their names and icons, and the "+" search.
+/// Installed apps by bundle id: where they are, their names and icons, which are running, and opening one.
 @MainActor
 enum Apps {
     private static var icons: [String: NSImage] = [:]
@@ -20,9 +20,9 @@ enum Apps {
     /// When each app whose icon is kept was last changed on the disk: an update brings a new icon.
     private static var stamps: [String: Date] = [:]
 
-    /// Where an app is: its own path, when the dock knows it by that (AppKey), or where Launch Services says. Kept, and
+    /// Where an app is: its own path, when it's known by that (AppKey), or where Launch Services says. Kept, and
     /// looked up again off the main thread once a minute (an app moved, installed, updated or removed; every few seconds
-    /// while one isn't there), so the dock never waits on Launch Services while it draws.
+    /// while one isn't there), so nothing waits on Launch Services while it draws.
     static func url(_ id: String) -> URL? {
         if Date().timeIntervalSince(urlsAt) > (urls.values.contains { $0 == nil } ? 5 : 60) { recheckURLs() }
         if let known = urls[id] { return known }
@@ -36,7 +36,7 @@ enum Apps {
     nonisolated static func locate(_ id: String) -> URL? {
         guard !Sites.isWeb(id) else { return nil }
         if AppKey.isPath(id) { return FileManager.default.fileExists(atPath: id) ? URL(fileURLWithPath: id) : nil }
-        let trash = Stacks.trash.path + "/"
+        let trash = NSHomeDirectory() + "/.Trash/"
         func here(_ url: URL) -> Bool { !url.path.hasPrefix(trash) && FileManager.default.fileExists(atPath: url.path) }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
         return here(url) ? url : NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id).first(where: here)
@@ -58,17 +58,14 @@ enum Apps {
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    var moved = false
                     for (id, url) in fresh where urls[id] != url {
                         urls[id] = url
                         renew(id)
-                        moved = true
                     }
                     for (id, date) in changed {
                         if let old = stamps[id], old != date { renew(id) }
                         stamps[id] = date
                     }
-                    if moved { PetalApp.shared.docks?.refresh(quick: true) }
                 }
             }
         }
@@ -78,22 +75,7 @@ enum Apps {
     private static func renew(_ id: String) {
         icons[id] = nil
         names[id] = nil
-        KeptApps.changed(id)
-        LiveIcons.shared.changed(id)
     }
-
-    /// The icons' look changed: every one is read again. `drawn`: those that draw their own (Calendar, Clock) keep the
-    /// picture they have until the new one is in, never their plain icon in between.
-    static func forgetIcons(except drawn: [String]) { icons = icons.filter { drawn.contains($0.key) } }
-
-    /// An app's own live icon (Calendar's date, Clock's hands: LiveIcons).
-    static func setIcon(_ image: NSImage, for id: String) {
-        icons[id] = image
-        LiveIcons.shared.changed(id)
-    }
-
-    /// Goes up each time an app's icon is another one.
-    static func iconVersion(_ id: String) -> Int { LiveIcons.shared.version(of: id) }
 
     /// An app's name as Finder and macOS's Dock say it, in the Mac's language.
     nonisolated static func title(of url: URL) -> String {
@@ -117,71 +99,18 @@ enum Apps {
         }
     }
 
-    /// Something the dock can show: an installed app, or a website shortcut.
-    static func shows(_ id: String) -> Bool { Sites.isWeb(id) || url(id) != nil }
-
-    // MARK: What ⌘N does
-
-    /// The title of the app's own menu item for ⌘N ("New Window", "New Message"), "" when it has none; nil until
-    /// looked up. Its right-click menu names "New Window" by it.
-    static func newItem(_ id: String) -> String? { newItems[id] }
-    private static var newItems: [String: String] = [:]
-    private static var lookingNew: Set<String> = []
-
-    /// Looks up what ⌘N is in a running app, off the main thread, once per app.
-    static func prefetchNewItem(_ id: String) {
-        guard newItems[id] == nil, !lookingNew.contains(id),
-              let pid = NSRunningApplication.persons(withBundleIdentifier: id).first?.processIdentifier else { return }
-        lookingNew.insert(id)
-        DispatchQueue.global(qos: .utility).async {
-            let title = newItemTitle(pid: pid)
-            DispatchQueue.main.async { MainActor.assumeIsolated { found(title, newItemFor: id) } }
-        }
-    }
-
-    static func found(_ title: String?, newItemFor id: String) {
-        lookingNew.remove(id)
-        if let title { newItems[id] = title }
-    }
-
-    /// The title of the menu item whose shortcut is ⌘N alone (the one "New Window" presses), "" when there's none,
-    /// nil when the app's menus can't be read. Off the main thread.
-    nonisolated static func newItemTitle(pid: pid_t) -> String? {
-        guard Windows.trusted else { return nil }
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.3)
-        guard let bar: AXUIElement = Windows.value(app, kAXMenuBarAttribute),
-              let menus: [AXUIElement] = Windows.value(bar, kAXChildrenAttribute) else { return nil }
-        func find(_ element: AXUIElement, depth: Int) -> String? {
-            guard depth < 4, let children: [AXUIElement] = Windows.value(element, kAXChildrenAttribute) else { return nil }
-            for child in children {
-                if let char: String = Windows.value(child, kAXMenuItemCmdCharAttribute), char.uppercased() == "N",
-                   let modifiers: Int = Windows.value(child, kAXMenuItemCmdModifiersAttribute), modifiers == 0 {
-                    return Windows.value(child, kAXTitleAttribute) ?? ""
-                }
-                if let found = find(child, depth: depth + 1) { return found }
-            }
-            return nil
-        }
-        for menu in menus.dropFirst() {   // past the Apple menu, as Windows.pressMenuItem
-            if let title = find(menu, depth: 0) { return title }
-        }
-        return ""
-    }
-
     static func name(_ id: String) -> String {
-        if Sites.isWeb(id) { return Sites.domain(id) ?? id }   // a website shortcut is called by its site
+        if Sites.isWeb(id) { return Sites.domain(id) ?? id }   // a website is called by its site
         if let name = names[id] { return name }
-        guard let url = url(id) else { return KeptApps.name(id) ?? (AppKey.isPath(id) ? title(of: URL(fileURLWithPath: id)) : id) }
+        guard let url = url(id) else { return AppKey.isPath(id) ? title(of: URL(fileURLWithPath: id)) : id }
         let name = title(of: url)
         names[id] = name
         return name
     }
 
     static func icon(_ id: String) -> NSImage {
-        if Sites.isWeb(id) { return Sites.shared.tile(id) }
         if let icon = icons[id] { return icon }
-        let icon = url(id).map { NSWorkspace.shared.icon(forFile: $0.path) } ?? KeptApps.picture(id) ?? NSImage(systemSymbolName: "app", accessibilityDescription: nil)!
+        let icon = url(id).map { NSWorkspace.shared.icon(forFile: $0.path) } ?? NSImage(systemSymbolName: "app", accessibilityDescription: nil)!
         icons[id] = icon
         return icon
     }
@@ -224,7 +153,7 @@ enum Apps {
     }
 
     /// Every app in the usual places. Read once (ahead of time, by `warm`), then again off the main thread at most
-    /// once a minute, so the "+" search never waits for the disk.
+    /// once a minute, so a search never waits for the disk.
     static func installed() -> [InstalledApp] {
         if cachedList == nil { adopt(scan()) }
         if Date().timeIntervalSince(listedAt) > 60 && !scanning {
@@ -265,7 +194,7 @@ enum Apps {
         return list
     }
 
-    /// At launch, off the main thread: the installed apps and their icons, so the first "+" search opens at once.
+    /// At launch, off the main thread: the installed apps and their icons, so the first look for one is quick.
     static func warm() {
         DispatchQueue.global(qos: .utility).async {
             let list = scan()
@@ -291,5 +220,32 @@ enum Apps {
             if found.lowerBound == app.name.startIndex { starts.append(app) } else { contains.append(app) }
         }
         return starts + contains
+    }
+
+    // MARK: Running and opening
+
+    /// The running apps the person sees in the Dock, by how Petal knows them (`AppKey`): never a browser Petal started
+    /// for a run (the same app as the person's, as a second process).
+    nonisolated static func running() -> [String: NSRunningApplication] {
+        var running: [String: NSRunningApplication] = [:]
+        for app in NSWorkspace.shared.personsApplications where app.activationPolicy == .regular {
+            if let id = AppKey.of(app), running[id] == nil { running[id] = app }
+        }
+        return running
+    }
+
+    /// Opens an app, with files when given.
+    static func open(_ id: String, files: [URL] = []) {
+        guard let url = url(id) else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        // While a run has a browser of its own going, macOS would take that copy for the app: the person's own is
+        // opened as a new one.
+        if RunBrowsers.running(bundle: id) { configuration.createsNewApplicationInstance = true }
+        if files.isEmpty {
+            NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        } else {
+            NSWorkspace.shared.open(files, withApplicationAt: url, configuration: configuration)
+        }
     }
 }

@@ -3,7 +3,7 @@ import Observation
 import ServiceManagement
 import SwiftUI
 
-/// Petal for macOS: everything the dock, its popups, Claude and the settings window share.
+/// Petal for macOS: everything the notes, Petal AI, its cards and Petal's windows share.
 @MainActor @Observable
 final class PetalApp {
     private static var instance: PetalApp?
@@ -12,16 +12,16 @@ final class PetalApp {
 
     let config = Config()
     let usage = Usage()
-    let signals = Signals()
     let popups = Popups()
-    let previews = Previews()
+    /// The line Petal says for a moment under its mark in the menu bar (Cards.swift).
+    @ObservationIgnored let saying = Saying()
+    /// What Petal AI is doing now, for the card that shows it (NotePreviews.swift).
+    let atWork = AtWork()
     let claude = ClaudePanel()
-    let search = AppSearch()
     let updater = Updater()
     let aiSetup = AISetup()
     /// API keys saved in the Keychain, and checking that one works (APIKeys.swift).
     let apiKeyCheck = APIKeyCheck()
-    @ObservationIgnored let tooltips = Tooltips()
     @ObservationIgnored let settings = SettingsWindow()
     @ObservationIgnored let welcome = Welcome()
     @ObservationIgnored let menuBar = MenuBar()
@@ -29,12 +29,10 @@ final class PetalApp {
     /// The switches whose turning does something once (`followSwitches`), as they were last seen.
     @ObservationIgnored private var switches: [String: Bool] = [:]
     let hotkeys = Hotkeys()
-    @ObservationIgnored private(set) var docks: DockController!
     /// Quick calls to the chosen AI's small model: routines' sorting and helpers in notes (Focus.swift).
     @ObservationIgnored let brain = Brain()
     @ObservationIgnored let ipc = IPC()
 
-    var launching: [String: (start: Date, windows: Int)] = [:]
     /// Petal AI's powers on the Mac: looking, acting (asked first), the Trash, memory.
     let assist = Assist()
     /// "Ask Petal AI" by any selected text.
@@ -56,17 +54,16 @@ final class PetalApp {
     /// Where each AI app is installed, when it is.
     private(set) var paths: [Provider: String] = [:]
 
-    /// The AIs the person chose (none is fine: Petal is a whole dock without them).
+    /// The AIs the person chose (none is fine: Petal Notes is whole without them).
     var providers: [Provider] { config.strings("aiProviders").compactMap(Provider.init(rawValue:)) }
 
-    /// The one the chat, the usage ring and sorting use.
+    /// The one the chat, helpers in notes and sorting use.
     var chatProvider: Provider? {
         Provider(rawValue: config.string("chatProvider")).flatMap { providers.contains($0) ? $0 : nil } ?? providers.first
     }
 
     init() {
         PetalApp.instance = self
-        docks = DockController()
         refreshSystemFacts()
         if !Headless.on {
             // Back from System Settings (or anywhere): what changed there shows in the windows still open.
@@ -90,20 +87,14 @@ final class PetalApp {
 
     var accent: NSColor { NSColor(hex: config.string("accentColor")) ?? NSColor(hex: "#d9367f")! }
 
-    /// A Claude panel, menu or search is open: an auto-hiding dock stays out.
-    var overlayOpen: Bool { claude.isOpen || popups.asking }
-
     func start() {
         MCP.inPetal = true
+        DockReturn.run()   // a Petal that was a dock gives macOS's back
         Windows.limitWaiting()
         config.onChange = { [weak self] in
             guard let self else { return }
-            // The last look at the windows, at once; a fresh one off the main thread.
-            Perf.span("onChange: docks.refresh") { self.docks.refresh(quick: true) }
-            Perf.span("onChange: look") { self.docks.refreshInBackground() }
-            Perf.span("onChange: signals.watch") { self.signals.watch(self.docks.keptPaths) }
-            Perf.span("onChange: hotkeys") { self.hotkeys.refresh() }
-            Perf.span("onChange: menuBar") { self.menuBar.refresh() }
+            self.hotkeys.refresh()
+            self.menuBar.refresh()
             self.claude.notesSettingChanged()   // sticky notes turned off: no listening, nudges or taking app clicks
             self.paper.settingsChanged()   // Petal Notes on or off, its look or its folder
             self.assist.computer.settingsChanged()   // using apps turned off, or an app made private: what's under way stops
@@ -116,11 +107,11 @@ final class PetalApp {
         registerIPC()
         ipc.start()
         usage.start { [weak self] in self?.config.bool("claudeUsage") ?? false }
-        docks.lookAtKept(wait: true)
-        signals.start(watchFolders: docks.keptPaths)
         updater.start()
         menuBar.start()
+        hotkeys.refresh()
         paper.start()
+        followWaiting()
         aiSetup.refreshAll()
         Apps.warm()
         // Codex's default model, as Codex's own settings change (read off the main thread).
@@ -131,31 +122,43 @@ final class PetalApp {
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            self?.search.prepare()
             self?.settings.makeAhead()   // the settings open at once
         }
         assist.start()
         claude.startNotes()
         selection.start()
         routines.start()
-        Windows.startManaging()
         runBrowsers.sweep()   // browsers a Petal that crashed left for its runs are ended, their profiles removed
         let welcomed = config.welcomed
-        if !welcomed {
-            welcome.show()
-        } else {
-            useDock(config.whichDock)
-        }
-        // After an update, What's New opens by itself once, a moment after the dock is up (never on a first install).
+        if !welcomed { welcome.show() } else if opensNotes { notesWindow.show() }
+        // After an update, What's New opens by itself once, a moment later (never on a first install).
         let running = version
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
             self?.releaseNotes.afterLaunch(running: running, welcomed: welcomed)
         }
-        ModesLeftovers.settle()
+    }
+
+    /// The person opened Petal themselves (from the Dock, Finder, Spotlight): its window comes up, as any app's does.
+    /// Not at login, nor when Petal opens itself again: then notes simply are where they are.
+    private var opensNotes: Bool {
+        guard !Headless.on, ProcessInfo.processInfo.environment["PETAL_QUIET"] != "1" else { return false }
+        let opened = NSAppleEventManager.shared().currentAppleEvent
+        return opened?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue != OSType(keyAELaunchedAsLogInItem)
+    }
+
+    /// Petal's icon in the Dock wears a badge while Petal AI waits for the person: a question to answer, or a note's
+    /// helper that can't go on without them.
+    private func followWaiting() {
+        guard !Headless.on else { return }
+        let waiting = withObservationTracking { assist.pending != nil || claude.needsYou } onChange: {
+            DispatchQueue.main.async { MainActor.assumeIsolated { PetalApp.shared.followWaiting() } }
+        }
+        let badge = waiting ? "1" : nil
+        if NSApp.dockTile.badgeLabel != badge { NSApp.dockTile.badgeLabel = badge }
     }
 
     /// What turning a switch does at once, rather than at the next start: other AI agents get Petal's tools, skill and
-    /// command, or lose them (`OtherAgents`); the usage ring reads the usage instead of waiting for its next look; and
+    /// command, or lose them (`OtherAgents`); Settings read the usage instead of waiting for its next look; and
     /// updates turned on look for one now.
     private func followSwitches() {
         for (key, was) in switches {
@@ -179,45 +182,9 @@ final class PetalApp {
         Assist.flushHistory()
         AgentGrants.flush()
         Routines.flush()
-        Windows.stopManaging()
         ipc.stop()
         displays.quit()   // every hidden display goes, its windows put on the person's screen first
         claude.stopAll()
-        // Logging out or shutting down, and back at the next login: macOS's Dock stays out of sight until then, so it
-        // isn't what the person sees first.
-        if leavingSession, SMAppService.mainApp.status == .enabled { SystemDock.keepThroughLogin() } else { SystemDock.restore() }
-    }
-    /// The session is ending (logging out, restarting, shutting down), not only Petal.
-    @ObservationIgnored var leavingSession = false
-
-    // MARK: Which dock
-
-    /// Petal or macOS's own: choosing one turns the other off.
-    func useDock(_ which: String) {
-        config.setDock("dock", which)
-        if which == "petal" {
-            // PETAL_KEEP_DOCK=1 leaves macOS's Dock alone, for working on Petal next to it.
-            DockGuard.install()
-            // Petal's first: it comes up exactly over macOS's, which then goes from under it.
-            docks.show(true)
-            hotkeys.refresh()
-            if ProcessInfo.processInfo.environment["PETAL_KEEP_DOCK"] != "1" {
-                if SystemDock.replace(docks.mirror()) { DockWatch.start() } else {
-                    let alert = NSAlert()
-                    alert.messageText = local("Petal couldn’t save your Dock’s settings")
-                    alert.informativeText = local("macOS’s Dock stays as it is. Check that ~/.config/petal can be written to.")
-                    NSApp.activate()
-                    alert.runModal()
-                }
-            }
-        } else {
-            docks.show(false)
-            hotkeys.refresh()
-            popups.closeAll()
-            popups.closeAsk()
-            // Also a Dock still hidden by Petal with nothing saved: Petal isn't the dock now, so it must show.
-            SystemDock.restore(leftover: true)
-        }
     }
 
     var openAtLogin: Bool {
@@ -225,7 +192,6 @@ final class PetalApp {
         set {
             if newValue { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
             loginItem = newValue
-            config.setDock("openAtLogin", newValue)
             refreshSystemFacts()   // what macOS made of it
         }
     }
@@ -234,29 +200,22 @@ final class PetalApp {
 
     /// Whether Petal opens at login, as macOS's login items say.
     private(set) var loginItem = false
-    /// The apps in macOS's Dock (SystemDock.apps), for Import Dock and the sketches.
-    private(set) var systemDockApps: [String] = []
-    private(set) var systemDockFolders: [String] = []
     /// The person's notes for the AI (~/.config/petal/instructions.md), as the settings window edits them.
     @ObservationIgnored let instructions = InstructionsText()
 
     /// Reads what the settings and welcome windows show of macOS and of files off the main thread, so those
-    /// windows never wait on them while they draw: the login item (an XPC call to macOS's service manager), macOS's
-    /// Dock (its preferences), Codex's default model and the notes for the AI.
+    /// windows never wait on them while they draw: the login item (an XPC call to macOS's service manager), Codex's
+    /// default model and the notes for the AI.
     /// Called at launch and as each of them opens. Reads go one after another, and only the newest one asked for is
     /// used: one begun before another (or before the login item was changed here) never overwrites it. `wait` reads
     /// it all before returning (snapshots).
     func refreshSystemFacts(wait: Bool = false) {
         factsAsked += 1
         let asked = factsAsked
-        let read = { () -> (login: Bool, dock: [String], folders: [String]) in
-            (SMAppService.mainApp.status == .enabled, SystemDock.readApps(), SystemDock.others().map(\.path))
-        }
-        let apply = { (facts: (login: Bool, dock: [String], folders: [String])) in
+        let read = { SMAppService.mainApp.status == .enabled }
+        let apply = { (login: Bool) in
             guard asked == self.factsAsked else { return }
-            if facts.login != self.loginItem { self.loginItem = facts.login }
-            if facts.dock != self.systemDockApps { self.systemDockApps = facts.dock }
-            if facts.folders != self.systemDockFolders { self.systemDockFolders = facts.folders }
+            if login != self.loginItem { self.loginItem = login }
         }
         refreshCodexDefault(wait: wait)
         instructions.refresh(wait: wait)
@@ -289,25 +248,9 @@ final class PetalApp {
         }
     }
 
-    // MARK: Launching
+    // MARK: Petal AI
 
-    /// An app is launching until it says it's ready (DockController.heard), has a window up, or for a minute at most.
-    func updateLaunching(_ snapshot: WindowList) {
-        for (id, entry) in launching where (snapshot.count[id] ?? 0) > entry.windows || Date().timeIntervalSince(entry.start) > 60 {
-            launching[id] = nil
-        }
-    }
-
-    // MARK: Claude
-
-    /// The AI button's tooltip: Petal AI, then what's left of each limit, or what was spent.
-    var usageTooltip: String {
-        // The usage ring off: no usage here either.
-        guard config.bool("claudeUsage") else { return "Petal AI" }
-        let limits = usage.limits.map { "\($0.label.replacingOccurrences(of: " (7-day)", with: "")) \(Int(((1 - $0.percent) * 100).rounded()))% left" }
-        return (["Petal AI"] + limits + [usage.spentText].compactMap { $0 }).joined(separator: ", ")
-    }
-
+    /// How long until `date`, as Settings says it ("3h 5m").
     static func until(_ date: Date) -> String {
         let minutes = Int(max(0, date.timeIntervalSinceNow) / 60)
         if minutes < 60 { return "\(minutes)m" }
@@ -471,7 +414,7 @@ final class PetalApp {
         paths[provider] = path
     }
 
-    /// Asking the login shell can take a moment; the dock doesn't wait for it.
+    /// Asking the login shell can take a moment; nothing waits for it.
     func lookFor(_ provider: Provider) async {
         guard !Headless.on else { return }   // a benchmark starts no shell
         let setting = config.string(provider.pathSetting)
@@ -489,7 +432,7 @@ final class PetalApp {
         // very process to be gone, by its pid, before opening Petal again; still there after a minute, it opens
         // nothing (a second Petal would only step aside for this one).
         process.arguments = ["-c", "i=0; while /bin/kill -0 \"$1\" 2>/dev/null && [ $i -lt 300 ]; do sleep 0.2; i=$((i+1)); done; "
-                             + "/bin/kill -0 \"$1\" 2>/dev/null || /usr/bin/open \"$0\"", path, String(getpid())]
+                             + "/bin/kill -0 \"$1\" 2>/dev/null || /usr/bin/open --env PETAL_QUIET=1 \"$0\"", path, String(getpid())]
         try? process.run()
         Self.quit()
     }
@@ -507,7 +450,7 @@ final class PetalApp {
 
     /// What `petal` and the AI's tools can ask the running Petal, over its socket (IPC.swift).
     private func registerIPC() {
-        // Petal's tools changing settings or the dock (`Petal --mcp`): done here, in order. Only those (MCP.answer):
+        // Petal's tools changing settings (`Petal --mcp`): done here, in order. Only those (MCP.answer):
         // the rest of Petal AI's tools come in through `assist`, where who's asking is weighed.
         ipc.on("mcpCall") { args in MCP.answer(args.first ?? "", args.dropFirst().first ?? "{}") }
         // Petal AI's tools (`Petal --mcp` asks here): ["assist", tool, json]; one that changes something waits for the
@@ -533,40 +476,19 @@ final class PetalApp {
         }
         // The kept chats, open in the AI panel.
         ipc.on("chats") { [unowned self] _ in claude.open(asking: nil); claude.chatsOpen = true; return "ok" }
-        ipc.on("bench") { args in LiveBench.start(quiet: args.first == "quiet") }
 
-        ipc.on("desktop") { [unowned self] _ in (docks.focusedDock?.desktop).map(String.init) ?? "" }
         ipc.on("ask") { [unowned self] _ in claude.open(asking: nil); return "ok" }
         // Words from another program are typed into the chat for the person to send (Return), never sent as theirs.
         ipc.on("chat") { [unowned self] args in claude.open(asking: args.joined(separator: " "), send: false); return "ok" }
         ipc.on("options") { [unowned self] _ in claude.openOptions(); return "ok" }
         ipc.on("newChat") { [unowned self] _ in claude.agent.reset(); return "ok" }
-        ipc.on("search") { [unowned self] _ in search.open(in: nil); return "ok" }
         ipc.on("settings") { [unowned self] args in
             // `petal settings privacy` opens that page; a name it doesn't know opens Settings as it was.
             if let page = args.first.flatMap(SettingsSection.init(named:)) { settings.show(page) } else { settings.show() }
             return "ok"
         }
-        ipc.on("reveal") { [unowned self] _ in docks.revealAll(); return "ok" }
-        ipc.on("stack") { [unowned self] args in
-            let folders = docks.keptPaths
-            guard let index = args.first.flatMap(Int.init), folders.indices.contains(index), let dock = docks.focusedDock else { return "no such stack" }
-            dock.panel?.reveal()
-            popups.openFolder(folders[index], in: dock)
-            return "ok"
-        }
-        ipc.on("testBounce") { [unowned self] args in
-            guard let id = args.first else { return "which app?" }
-            signals.bounce(id)
-            return "ok"
-        }
         ipc.on("close") { [unowned self] _ in
-            claude.close(); search.close(); popups.closeAll(); popups.closeAsk()
-            return "ok"
-        }
-        ipc.on("dock") { [unowned self] args in
-            guard let which = args.first, ["petal", "macos"].contains(which) else { return config.whichDock }
-            useDock(which)
+            claude.close(); popups.closeWork(); popups.closeAsk()
             return "ok"
         }
         ipc.on("restart") { [unowned self] _ in
@@ -593,7 +515,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // "Ask Petal AI" and "Add to Petal AI" on selected text, in every app's right-click menu (Services).
         NSApp.servicesProvider = services
         NSUpdateDynamicServices()
-        // Being killed (logout, `killall Petal`) gives macOS its Dock back too, not only quitting.
+        // Being killed (logout, `killall Petal`) saves notes and puts windows back too, not only quitting.
         for number in [SIGTERM, SIGINT, SIGHUP] {
             signal(number, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
@@ -603,19 +525,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Opening Petal while it runs (Finder, Spotlight) opens its settings.
+    /// Petal's icon clicked, or Petal opened while it runs: the Petal Notes window (its settings, with notes off).
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        PetalApp.shared.settings.show()
+        let app = PetalApp.shared
+        if !app.config.welcomed { app.welcome.show() } else { app.notesWindow.show() }
         return false
     }
+
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? { PetalApp.started ? MainMenu.shared.dock() : nil }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }   // notes stay on the screen
 
     /// Notes first: what's typed is written and narrowed windows get their width back, off the main thread (up to
     /// 10 seconds), then Petal goes.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard PetalApp.started else { return .terminateNow }
-        // Why, as macOS says when the session is ending; nothing when it's only Petal.
-        let why = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.enumCodeValue
-        PetalApp.shared.leavingSession = [kAELogOut, kAEReallyLogOut, kAERestart, kAEShowRestartDialog, kAEShutDown, kAEShowShutdownDialog].contains { OSType($0) == why }
         PetalApp.shared.paper.prepareToQuit { NSApp.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
     }

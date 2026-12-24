@@ -16,7 +16,7 @@ if _NSGetExecutablePath(&executableBuffer, &executableSize) == 0 {
     }
 }
 
-// What this process is (PetalProcess.parse, the same parser that tells a dock from the rest): a tool written wrong
+// What this process is (PetalProcess.parse, the same parser that tells the app from the rest): a tool written wrong
 // says how it's written and ends here, before anything starts.
 let launch = PetalProcess.parse(CommandLine.arguments)
 if case .usage(let message) = launch {
@@ -28,15 +28,12 @@ if case .usage(let message) = launch {
 // `petal run` starts that has --mcp among its own words.)
 if launch == .mcp { MCP.run() }
 
-// Watching over the dock (DockWatch): no app of its own either.
-if case .watchDock(let pid) = launch { MainActor.assumeIsolated { DockWatch.run(pid) } }
-
 MainActor.assumeIsolated {
     let app = NSApplication.shared
 
     switch launch {
     case .command(let words):
-        // `petal <command>` (Petal's executable, linked as ~/.local/bin/petal): the dock from a shell.
+        // `petal <command>` (Petal's executable, linked as ~/.local/bin/petal): Petal from a shell.
         if CLI.commands.contains(words[0]) {
             app.setActivationPolicy(.prohibited)
             CLI.run(words)
@@ -46,15 +43,11 @@ MainActor.assumeIsolated {
             app.setActivationPolicy(.prohibited)
             Doctor.command(CommandLine.arguments)
         }
-        // Anything else typed after `petal` is a command it doesn't know: say so, rather than start a second dock.
+        // Anything else typed after `petal` is a command it doesn't know: say so, rather than start a second Petal.
         FileHandle.standardError.write(Data("petal: no command \"\(words[0])\". These are the ones there are:\n\n\(CLI.help)\n".utf8))
         exit(1)
     case .help:
         print(CLI.help)
-        exit(0)
-    case .restoreDock:
-        // `Petal --restore-dock` gives macOS's Dock back without Petal running (`petal restore-dock`).
-        SystemDock.restore(leftover: true)
         exit(0)
     case .benchWindowsIdle(let name):
         // Petal's windows, timed headless on a copy of the settings (SettingsBench.swift).
@@ -73,10 +66,6 @@ MainActor.assumeIsolated {
         // Its own throwaway folders, set before anything reads a setting (never a copy of the person's).
         app.setActivationPolicy(.prohibited)
         NotesBench.run(CommandLine.arguments)
-    case .benchDock:
-        app.setActivationPolicy(.prohibited)
-        SettingsBench.isolate()
-        DockBench.run()
     case .benchApps(let folder, let pid):
         // petal_ui and petal_act for macos/bench/apps.py, on a throwaway folder (AppsBench.swift).
         app.setActivationPolicy(.prohibited)
@@ -102,10 +91,6 @@ MainActor.assumeIsolated {
         // Its own throwaway folders, set before anything reads a setting (never a copy of the person's).
         app.setActivationPolicy(.prohibited)
         HelpersCheck.run(ai: ai)
-    case .dockCheck:
-        // Its own throwaway folders, set before anything reads a setting (never a copy of the person's).
-        app.setActivationPolicy(.prohibited)
-        DockCheck.run()
     case .notesDeskCheck:
         // Its own throwaway folders, set before anything reads a setting (never a copy of the person's).
         app.setActivationPolicy(.prohibited)
@@ -123,28 +108,27 @@ MainActor.assumeIsolated {
         // Reads one app's front window as petal_look's text would, and nothing else.
         app.setActivationPolicy(.prohibited)
         LookCheck.run(bundle: bundle, arguments: CommandLine.arguments)
-    case .mcp, .usage, .watchDock:
+    case .mcp, .usage:
         exit(0)   // handled above
-    case .dock:
+    case .app:
         break
     }
 
-    // One Petal at a time. A restart waits for the old one to finish giving the Dock back. Only docks count: the AI's
+    // One Petal at a time. A restart waits for the old one to finish saving. Only the app itself counts: the AI's
     // tools, a command, a benchmark or a snapshot run alongside it (PetalProcess).
     let others = {
         NSRunningApplication.runningApplications(withBundleIdentifier: "tech.edgetr.petal")
-            .filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && PetalProcess.isDock(pid: $0.processIdentifier) }
+            .filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && PetalProcess.isApp(pid: $0.processIdentifier) }
     }
     let deadline = Date().addingTimeInterval(5)
     while !others().isEmpty && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.2)) }
     if !others().isEmpty { exit(0) }
 
-    // Before anything writes into a pipe or a socket: one whose other end has gone must never end the dock.
+    // Before anything writes into a pipe or a socket: one whose other end has gone must never end Petal.
     IPC.surviveBrokenPipes()
     let delegate = AppDelegate()
     app.delegate = delegate
-    app.setActivationPolicy(.accessory)
-    // The standard editing keys for every text view, through a main menu that's never shown (EditMenu).
-    app.mainMenu = EditMenu.make()
+    app.setActivationPolicy(.regular)
+    app.mainMenu = MainMenu.shared.make()
     app.run()
 }

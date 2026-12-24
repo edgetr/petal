@@ -1575,8 +1575,8 @@ extension RunBrowser {
 /// Every run's browser: which group has one, starting one when a run first uses `petal_browser` (its display first),
 /// ending it with the run's display, and what's left of browsers from a Petal that crashed.
 ///
-/// A run's browser is the same app as the person's own, as a second process. So Petal never takes it for theirs: the
-/// dock, window lists, previews and the tools that name running apps all leave out a process Petal started for a run
+/// A run's browser is the same app as the person's own, as a second process. So Petal never takes it for theirs:
+/// window lists and the tools that name running apps all leave out a process Petal started for a run
 /// (`RunBrowsers.isRun`, `NSWorkspace.personsApplications`).
 @MainActor
 final class RunBrowsers {

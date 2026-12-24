@@ -48,7 +48,7 @@
     <main id="main" class="dmain">
       <article class="prose">
 <h2 id="ask-petal-ai-or-search-settings">Ask Petal AI or search Settings</h2>
-<p>Ask Petal AI for what you want — “stop the icons bouncing”, “hide the recent apps”, “bigger icons” or “dock on the left”. You can also open “Petal Settings…” from the menu-bar mark or by right-clicking the dock, then type into “Search settings or ask Petal AI” at the top of the window. See <a href="/docs/settings">Settings</a> for a page-by-page tour.</p>
+<p>Ask Petal AI for what you want — “make my notes glass”, “put new notes in Work”, “a green accent” or “never look at my bank”. You can also open Settings with <kbd>⌘,</kbd> or from the menu-bar mark, then type into “Search settings or ask Petal AI” at the top of the window. See <a href="/docs/settings">Settings</a> for a page-by-page tour.</p>
 <p>For instructions you want Petal AI to keep in mind every time, write them in Settings › Petal AI › “What Petal AI should always know”.</p>
 <h2 id="changing-petal-s-own-code">Changing Petal's own code</h2>
 <p>When no setting does what you want, you can ask Petal AI to change Petal's own code. Petal builds a copy signed for this Mac and restarts into it. This requires Apple's command line tools.</p>
@@ -56,40 +56,36 @@
 <aside class="aside"><p><b>In Terminal.</b> Manage personal code changes yourself with <code>petal personal init</code>, make your edits, then run <code>petal personal save "&lt;what changed&gt;"</code>. Other subcommands are <code>status</code>, <code>list</code>, <code>undo</code>, <code>reset</code>, <code>retry</code> and <code>restore</code>.</p></aside>
 <h2 id="config-files">Config files</h2>
 <aside class="aside"><p><b>For engineers.</b> Petal keeps its config in <code>~/.config/petal/</code> and reloads files within a second when you save them:</p>
-<ul><li><code>settings.json</code> holds every setting.</li><li><code>dock.json</code> holds the dock's apps in order, its position, whether it hides and how its folders show.</li><li><code>instructions.md</code> holds the same text as “What Petal AI should always know”.</li></ul>
+<ul><li><code>settings.json</code> holds every setting.</li><li><code>instructions.md</code> holds the same text as “What Petal AI should always know”.</li></ul>
 <p>Hand edits that would give Petal AI more power — widening its access, letting it use your apps or removing apps from “Private apps” — are refused and put back. Those change only in Petal's own settings.</p></aside>
 <h2 id="the-petal-command">The <code>petal</code> command</h2>
 <aside class="aside"><p><b>For engineers.</b> While Settings › Petal AI › “Let other AI agents change Petal” is on, Petal links the <code>petal</code> command at <code>~/.local/bin/petal</code>. See <a href="/docs/agents">Other AI agents</a> for <code>petal run</code> and vault keys.</p></aside>
-<pre class="code"><code>petal apps                the dock's apps, in the order they show
-petal get                 everything about the dock: settings (with help), its apps, files
-petal set &lt;key&gt; &lt;value&gt;   change a setting (value as JSON: true, 44, "#d9367f", ["~/Downloads"])
-petal dock [petal|macos]  which dock is showing, or switch
+<pre class="code"><code>petal get                 Petal's settings (with help) and where its files are
+petal set &lt;key&gt; &lt;value&gt;   change a setting (value as JSON: true, 44, "#d9367f", ["com.apple.Notes"])
 petal ask | chat &lt;text&gt;   open the AI panel, or open it with &lt;text&gt; typed for you to send
 petal chats               your kept chats with Petal AI, to read again or carry on
-petal search | settings   open the "+" search, or Petal's settings (settings privacy: a page by name)
+petal settings [&lt;page&gt;]   open Petal's settings (settings privacy: a page by name)
 petal restart | update    restart Petal, or check for a new one
 petal doctor [--fix]      check Petal, and repair what it safely can
 petal report "&lt;what&gt;"     tell Petal's maker what went wrong (a GitHub issue; shown to you first)
-petal restore-dock        give macOS its Dock back, even if Petal crashed
 petal logs [&lt;minutes&gt;]    Petal's own log, the last 30 minutes (or as many as asked)
 petal personal …          your own changes to Petal's code, kept through updates (petal personal help)
 petal run --key "&lt;title&gt;" [--env NAME] [--stdin] -- &lt;command…&gt;</code></pre>
 </article>
-      <nav class="pager" aria-label="Previous and next"><a class="pn prev" href="/docs/dock"><span>Previous</span>The dock</a><a class="pn next" href="/docs/settings"><span>Next</span>Settings</a></nav>
+      <nav class="pager" aria-label="Previous and next"><a class="pn prev" href="/docs/agents"><span>Previous</span>Other AI agents</a><a class="pn next" href="/docs/settings"><span>Next</span>Settings</a></nav>
     </main>
     <div class="side-wrap">
         <nav class="side" aria-label="Docs">
         <a href="/docs">Overview</a>
         <a class="s-paper" href="/docs/getting-started">Getting started</a>
-        <a class="s-pink" href="/docs/dock">The dock</a>
-        <a class="s-yellow" href="/docs/customize" aria-current="page">Customize Petal</a>
-        <a class="s-yellow" href="/docs/settings">Settings</a>
         <a class="s-orange" href="/docs/notes">Petal Notes</a>
         <a class="s-orange" href="/docs/helpers">Helpers in notes</a>
         <a class="s-blue" href="/docs/petal-ai">Petal AI</a>
         <a class="s-green" href="/docs/routines">Routines</a>
         <a class="s-purple" href="/docs/vault">The vault</a>
         <a class="s-purple" href="/docs/agents">Other AI agents</a>
+        <a class="s-yellow" href="/docs/customize" aria-current="page">Customize Petal</a>
+        <a class="s-yellow" href="/docs/settings">Settings</a>
         <a class="s-paper" href="/docs/support">Support</a>
         </nav>
     </div>

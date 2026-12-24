@@ -12,14 +12,14 @@ PETAL_ARCHS=arm64 macos/build.sh        # builds macos/build/Petal.app (ad hoc w
 macos/checks/run.sh                     # the pure checks
 ```
 
-To look at what you changed without it becoming anyone's dock, draw every view off-screen:
+To look at what you changed without running it as anyone's Petal, draw every view off-screen:
 
 ```sh
 PETAL_CONFIG_DIR=/tmp/petal-config PETAL_SUPPORT_DIR=/tmp/petal-support PETAL_NOTES=/tmp/petal-notes \
   macos/build/Petal.app/Contents/MacOS/Petal --snapshot /tmp/petal-views
 ```
 
-To run it for real, `PETAL_KEEP_DOCK=1 macos/build/Petal.app/Contents/MacOS/Petal` leaves macOS's Dock alone. An ad hoc build is a new app to macOS each time, so it asks for Accessibility and Screen Recording again after every build.
+To run it for real, quit your own Petal first, then open `macos/build/Petal.app`. An ad hoc build is a new app to macOS each time, so it asks for Accessibility and Screen Recording again after every build.
 
 The site is static: `python3 -m http.server 8104` from `site/`.
 
@@ -60,11 +60,11 @@ Say how you found the problem, how you checked the change, and what you saw. "Te
 
 ## If you are an agent
 
-You may be running on a Mac where Petal is the person's dock, with their passwords in its vault. So:
+You may be running on a Mac where Petal holds the person's notes, with their passwords in its vault. So:
 
 - **Never talk to the running Petal.** No `~/.config/petal/petal.sock`, no `petal` command, nothing in `/Applications/Petal.app`, and no `Petal --mcp` unless `PETAL_SOCKET` points somewhere temporary.
 - **Never read or write the person's data:** `~/.config/petal/`, `~/Library/Application Support/Petal/`, their notes in iCloud Drive, the Keychain. Point `PETAL_CONFIG_DIR`, `PETAL_SUPPORT_DIR` and `PETAL_NOTES` at temporary folders for every run.
-- **Give every copy of Petal you run its own identity first,** so the person's Petal doesn't take it for a second dock: copy the built app somewhere temporary, set `CFBundleIdentifier` to something else (`/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier dev.petal.check" <copy>/Contents/Info.plist`), then `codesign --force --deep --sign - <copy>`. Never leave one running.
+- **Give every copy of Petal you run its own identity first,** so the person's Petal doesn't take it for a second Petal: copy the built app somewhere temporary, set `CFBundleIdentifier` to something else (`/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier dev.petal.check" <copy>/Contents/Info.plist`), then `codesign --force --deep --sign - <copy>`. Never leave one running.
 - **Put nothing on the person's screen.** Use `--snapshot` and the headless checks. Never run `--display-check` or `--browser-check --live`: they rearrange the screens.
 - **Leave these alone** unless they are the point of the pull request: `macos/VERSION`, `macos/notes/`, `.github/workflows/`, `get.sh`, signing in `macos/build.sh`, and `site/`.
 - **Add no dependency.** Petal has none.

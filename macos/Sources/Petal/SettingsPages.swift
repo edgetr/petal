@@ -5,7 +5,7 @@ import SwiftUI
 
 // The settings window's pages: each one's groups and rows, written once (`SettingsList`) for the page and for the
 // ask bar's search, and the views those rows are made of. The vault's, the routines' and the API keys' rows are with
-// their own code (VaultViews.swift, Routines.swift, APIKeys.swift); windows and shortcuts are in SettingsExtras.swift.
+// their own code (VaultViews.swift, Routines.swift, APIKeys.swift); shortcuts are in SettingsExtras.swift.
 
 /// A row that needs Petal itself to draw.
 struct WithApp<Content: View>: View {
@@ -15,384 +15,14 @@ struct WithApp<Content: View>: View {
     var body: some View { content(app) }
 }
 
-// MARK: - Dock
-
-extension SettingsList {
-    static let dock: [SettingsBlock] = [
-        SettingsBlock([
-            SettingsEntry("dock", "Which dock", words: "petal macos apple own switch") { _ in DockChoices() },
-        ]),
-        SettingsBlock("Where it sits", [
-            SettingsEntry("position", "Position", words: "bottom left right side edge") { title in
-                WithApp { app in
-                    ChoiceRow(title: title, options: [("bottom", "Bottom"), ("left", "Left"), ("right", "Right")],
-                              selection: Binding(get: { app.config.position }, set: { app.config.setDock("position", $0) }))
-                }
-            },
-            SettingsEntry("autoHide", "Auto-hide", words: "hide autohide hidden") { title in
-                WithApp { app in
-                    SwitchRow(title: title, isOn: Binding(get: { app.config.autoHide }, set: { app.config.setDock("autoHide", $0) }))
-                }
-            },
-            SettingsEntry("keepWindowsClear", "Keep windows clear of the dock", words: "under overlap", when: { !$0.config.autoHide }) { title in
-                WithApp { app in
-                    SwitchRow(title: title, tip: "Windows end above the dock instead of running under it.",
-                              isOn: Binding(get: { app.config.keepWindowsClear }, set: { app.config.setDock("keepWindowsClear", $0) }))
-                }
-            },
-            SettingsEntry("openAtLogin", "Open Petal at login", words: "start launch startup boot") { title in
-                WithApp { app in SwitchRow(title: title, isOn: Binding(get: { app.openAtLogin }, set: { app.openAtLogin = $0 })) }
-            },
-            SettingsEntry(SettingToggle(key: "menuBarIcon", title: "Petal in the menu bar"), words: "icon mark"),
-        ]),
-        SettingsBlock("Apps", [
-            SettingsEntry(SettingToggle(key: "recentApps", title: "Show recent apps"), words: "suggested lately"),
-            SettingsEntry(SettingToggle(key: "dots", title: "Dots by open apps"), words: "indicators running"),
-            SettingsEntry(SettingToggle(key: "launchBounce", title: "Bounce while an app opens"), words: "animate launch opening"),
-            SettingsEntry(SettingToggle(key: "bounce", title: "Bounce when an app needs you"), words: "attention"),
-            SettingsEntry(SettingToggle(key: "badges", title: "Badges"), words: "unread counts notifications"),
-            SettingsEntry(SettingToggle(key: "previews", title: "Window previews"), words: "hover thumbnails"),
-            SettingsEntry(SettingToggle(key: "windowCycling", title: "Click the app in front for its next window"), words: "cycle windows click"),
-            SettingsEntry(SettingToggle(key: "thisWorkspaceOnly", title: "Show open apps from this Desktop only"), words: "space workspace running"),
-            SettingsEntry(SettingToggle(key: "dropToOpen", title: "Drop files on an app to open them")),
-            SettingsEntry("importDock", "Import macOS’s Dock", words: "apps folders stacks") { title in
-                WithApp { app in
-                    SettingRow(title: title, tip: "Adds the apps and folders this dock doesn’t have yet.") {
-                        Button(local("Import")) { app.config.importSystemDock() }.buttonStyle(.glass).accessibilityLabel(local(title))
-                    }
-                }
-            },
-        ]),
-        SettingsBlock("Minimized windows", [
-            SettingsEntry("minimized", "Go to", words: "minimize into icon") { title in
-                WithApp { app in
-                    ChoiceRow(title: title, options: [("dock", "The Dock"), ("icon", "Their app’s icon")],
-                              selection: Binding(get: { app.config.bool("minimized") ? "dock" : "icon" }, set: { app.config.set("minimized", $0 == "dock") }))
-                }
-            },
-            SettingsEntry("minimizeEffect", "Effect", words: "genie scale minimize") { title in
-                WithApp { app in
-                    ChoiceRow(title: title, options: [("genie", "Genie"), ("scale", "Scale")],
-                              selection: Binding(get: { app.config.string("minimizeEffect") }, set: { app.config.set("minimizeEffect", $0) }))
-                }
-            },
-        ]),
-        SettingsBlock("Folders and Trash", [
-            SettingsEntry(SettingToggle(key: "stacks", title: "Folders and files"), words: "downloads stacks"),
-            SettingsEntry("stackFolders", "Add a folder or file", words: "stacks folders downloads", when: { $0.config.bool("stacks") }) { StackFolders(title: $0) },
-            SettingsEntry(SettingToggle(key: "progress", title: "Download progress on folders"), words: "downloads bar", when: { $0.config.bool("stacks") }),
-            SettingsEntry(SettingToggle(key: "trash", title: "Trash")),
-        ]),
-        SettingsBlock("Before Finder", [
-            SettingsEntry(SettingToggle(key: "aiButton", title: "Petal AI"), words: "claude button chat", when: { !$0.providers.isEmpty }),
-            SettingsEntry(SettingToggle(key: "notesPad", title: "Note pad"), words: "new note button", when: { $0.config.bool("notes") }),
-            SettingsEntry(SettingToggle(key: "addButton", title: "Add button"), words: "plus search website app"),
-            SettingsEntry(SettingToggle(key: "nowPlaying", title: "What’s playing"), words: "music spotify song album"),
-        ]),
-        windows,
-        shortcuts,
-    ]
-}
-
-/// Which dock: Petal's, or macOS's own, each as a small drawing of itself with its own apps.
-struct DockChoices: View {
-    @Environment(PetalApp.self) private var app
-
-    var body: some View {
-        let _ = BodyCount.hit("DockSettings")
-        HStack(spacing: 12) {
-            DockChoice(title: "Petal", selected: app.config.whichDock == "petal") {
-                PetalDockSketch()
-            } choose: { app.useDock("petal") }
-            DockChoice(title: "macOS’s Dock", selected: app.config.whichDock == "macos") {
-                MacDockSketch()
-            } choose: { app.useDock("macos") }
-            .help(local("Quitting or removing Petal also brings your Dock back as it was."))
-        }
-    }
-}
-
-struct DockChoice<Sketch: View>: View {
-    @Environment(PetalApp.self) private var app
-    let title: String
-    let selected: Bool
-    @ViewBuilder var sketch: Sketch
-    let choose: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: choose) {
-            VStack(spacing: 12) {
-                sketch.frame(height: 36)
-                HStack(spacing: 6) {
-                    ChosenMark(on: selected, color: Color(nsColor: app.accent))
-                    Text(local(title)).font(.system(size: TextSize.body, weight: .medium))
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .contentShape(.rect)
-            .glassEffect(hovering ? .clear.interactive() : .identity, in: .rect(cornerRadius: Radius.tile))
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovering)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-/// A small drawing of Petal's dock, with its own apps.
-struct PetalDockSketch: View {
-    @Environment(PetalApp.self) private var app
-
-    var body: some View {
-        HStack(spacing: 5) {
-            if app.config.bool("aiButton"), let provider = app.chatProvider {
-                ProviderMark(provider: provider).foregroundStyle(.primary.opacity(0.9))
-                    .frame(width: 12, height: 12).frame(width: 22, height: 22)
-                    .glassEffect(.clear, in: .circle)
-            }
-            ForEach([DockController.finder] + app.config.apps.filter(Apps.shows).prefix(6), id: \.self) { id in
-                DockIcon(id: id, size: 22)
-            }
-            Rectangle().fill(.primary.opacity(0.3)).frame(width: 1, height: 18)
-            Image(nsImage: NSImage(named: NSImage.trashEmptyName) ?? NSImage()).resizable().frame(width: 22, height: 22)
-        }
-        .padding(6)
-        .frame(minWidth: 46, minHeight: 34)
-        .glassEffect(.regular, in: .rect(cornerRadius: Radius.control))
-    }
-}
-
-/// A small drawing of macOS's Dock, with its own apps.
-struct MacDockSketch: View {
-    @Environment(PetalApp.self) private var app
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach([DockController.finder] + app.systemDockApps.filter { $0 != DockController.finder }.prefix(6), id: \.self) { id in
-                Image(nsImage: Apps.icon(id)).resizable().frame(width: 22, height: 22)
-            }
-            Rectangle().fill(.primary.opacity(0.3)).frame(width: 1, height: 18)
-            Image(nsImage: NSImage(named: NSImage.trashEmptyName) ?? NSImage()).resizable().frame(width: 22, height: 22)
-        }
-        .padding(6)
-        .glassEffect(.regular, in: .rect(cornerRadius: Radius.control))
-    }
-}
-
-/// The folders and files kept by the Trash, each with a way out, and a way to add one.
-struct StackFolders: View {
-    @Environment(PetalApp.self) private var app
-    let title: String
-
-    var body: some View {
-        let folders = app.config.strings("stackFolders")
-        // By place in the list: a folder written in twice (by hand) is two rows, and × takes out only its own.
-        ForEach(Array(folders.enumerated()), id: \.offset) { index, folder in
-            // The folder the dock really shows for it (Screenshots stands for where macOS saves them), by its name.
-            let shown = Stacks.resolve([folder]).first ?? folder
-            HStack(spacing: 8) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: Stacks.url(shown).path)).resizable().frame(width: 20, height: 20)
-                Text(Stacks.name(shown)).font(.system(size: TextSize.body)).lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: 8)
-                RoundButton(symbol: "xmark") {
-                    var now = app.config.strings("stackFolders")
-                    // The list as it is now: the row's own entry when it's still there, else the first by that name.
-                    if let at = now.indices.contains(index) && now[index] == folder ? index : now.firstIndex(of: folder) { now.remove(at: at) }
-                    app.config.set("stackFolders", now)
-                }
-            }
-        }
-        SettingRow(title: title) {
-            Button(local("Choose…")) {
-                let panel = NSOpenPanel()
-                panel.canChooseDirectories = true
-                panel.canChooseFiles = true
-                guard panel.runModal() == .OK, let url = panel.url else { return }
-                let home = NSHomeDirectory()
-                let path = url.path.hasPrefix(home) ? "~" + url.path.dropFirst(home.count) : url.path
-                // One that's there already isn't added twice.
-                let stacks = app.config.strings("stackFolders")
-                guard !stacks.contains(where: { Stacks.url(Stacks.resolve([$0]).first ?? $0).standardizedFileURL == url.standardizedFileURL }) else { return }
-                app.config.set("stackFolders", stacks + [path])
-            }
-            .buttonStyle(.glass)
-        }
-    }
-}
-
-// MARK: - Look
-
-extension SettingsList {
-    static let look: [SettingsBlock] = [
-        SettingsBlock("Icons", [
-            SettingsEntry(SettingSlider(key: "iconSize", title: "Size", range: 16...128), words: "icon bigger smaller"),
-            SettingsEntry(SettingSlider(key: "idleOpacity", title: "Brightness of closed apps", range: 0.2...1, step: 0.05, percent: true), words: "opacity dim faded"),
-            SettingsEntry(SettingToggle(key: "appGlow", title: "Glow under the app in front"), words: "running color dots"),
-            SettingsEntry(SettingToggle(key: "separators", title: "Dividers"), words: "separators sections"),
-        ]),
-        SettingsBlock("Under the pointer", [
-            SettingsEntry(SettingToggle(key: "magnification", title: "Magnification"), words: "grow zoom bigger magnify enlarge"),
-            SettingsEntry(SettingSlider(key: "magnificationAmount", title: "How much", range: 0.1...1, step: 0.05, percent: true),
-                          words: "magnification", when: { $0.config.bool("magnification") }),
-            SettingsEntry(SettingToggle(key: "hoverLift", title: "Lift on hover"), when: { !$0.config.bool("magnification") }),
-            SettingsEntry(SettingSlider(key: "hoverLiftAmount", title: "How much", range: 0...0.3, step: 0.01, percent: true),
-                          words: "lift", when: { !$0.config.bool("magnification") && $0.config.bool("hoverLift") }),
-            SettingsEntry(SettingToggle(key: "tooltips", title: "Names on hover"), words: "tooltips labels"),
-        ]),
-        SettingsBlock("Color", [
-            SettingsEntry(ColorSetting(key: "dockColor", title: "Dock tint"), words: "glass color transparent background"),
-            SettingsEntry(ColorSetting(key: "accentColor", title: "Accent color"), words: "pink dots buttons"),
-            SettingsEntry(ColorSetting(key: "pointerColor", title: "Petal AI’s pointer"), words: "cursor arrow"),
-        ]),
-    ]
-}
-
-/// Look: the dock itself stays in view, where it sits on the screen (along the bottom, or down a side), and what's
-/// under it scrolls.
-struct LookPage: View {
-    @Environment(PetalApp.self) private var app
-
-    var body: some View {
-        let _ = BodyCount.hit("LookSettings")
-        let position = app.config.position
-        HStack(spacing: 0) {
-            if position == "left" { LiveDock().frame(width: LiveDock.room) }
-            VStack(spacing: 0) {
-                PageTitle(text: SettingsSection.look.title)
-                    .padding(.horizontal, 8)
-                    .frame(maxWidth: SettingsLook.column)
-                    .frame(maxWidth: .infinity)
-                if position == "bottom" { LiveDock().frame(height: LiveDock.room).padding(.bottom, 10) } else { Color.clear.frame(height: SettingsLook.between) }
-                PageScroll { SettingsBlocks(blocks: SettingsList.look) }
-            }
-            if position == "right" { LiveDock().frame(width: LiveDock.room) }
-        }
-    }
-}
-
-/// The dock as it looks now: the dock's own drawing (`DockPicture`) with the person's own apps, drawn again at once as a
-/// setting changes, and nothing in it to click. Under the pointer it magnifies as the dock does (the dock's own
-/// `Magnifier`, given the pointer by this view); at rest, with magnification on, it shows it at its middle app. Which apps
-/// have a dot is made up (every third, the first in front), so every setting has something to show.
-struct LiveDock: View {
-    @Environment(PetalApp.self) private var app
-    @State private var dock = ScreenDock()
-    /// The room along the dock, once laid out.
-    @State private var length: CGFloat = SettingsLook.column
-    @State private var hovering = false
-    /// The room it keeps across the dock: the dock rests on its screen-edge side, and icons that grow past it (large
-    /// icons, magnified) rise over what's beside it, so nothing under the pointer moves while a slider is dragged.
-    static let room: CGFloat = 112
-
-    /// What the dock here shows, and how large.
-    struct Plan: Equatable {
-        var ids: [String]
-        var kept: [String]
-        var own: [String]
-        var trash: Bool
-        var icon: CGFloat
-        var padding: CGFloat
-        var margin: CGFloat
-        var position: String
-        var length: CGFloat
-        /// Whether icons grow under the pointer, and how much: the picture keeps room for it.
-        var grows: CGFloat?
-    }
-
-    var body: some View {
-        let _ = BodyCount.hit("LiveDock")
-        let position = app.config.position
-        let vertical = position != "bottom"
-        let plan = Self.plan(app, length: length)
-        let _ = Self.show(plan, in: dock)
-        DockPicture(dock: dock)
-            .onContinuousHover(coordinateSpace: .local) { phase in
-                guard Magnifier.enabled else { return }
-                if case .active(let point) = phase, dock.layout.glass.insetBy(dx: -4, dy: -12).contains(point) {
-                    let along = vertical ? point.y : point.x
-                    if hovering { dock.magnifier.preview(pointer: along) } else {
-                        hovering = true
-                        dock.magnifier.glide(to: along)
-                    }
-                } else if hovering {
-                    hovering = false
-                    rest()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: position == "left" ? .leading : position == "right" ? .trailing : .bottom)
-            .onGeometryChange(for: CGFloat.self) { vertical ? $0.size.height : $0.size.width } action: { length = $0 }
-            // Magnification turned on, or grown: shown at the middle app.
-            .onChange(of: plan, initial: true) { if plan.grows != nil, !hovering { rest() } }
-            .accessibilityElement()
-            .accessibilityLabel(local("Your dock, as it looks now"))
-    }
-
-    /// Magnified at the middle app, as if the pointer rested there.
-    private func rest() {
-        let items = dock.items
-        guard Magnifier.enabled, !items.isEmpty, let slot = dock.layout.slots[items[items.count / 2].id] else { return }
-        dock.magnifier.glide(to: dock.vertical ? slot.midY : slot.midX)
-    }
-
-    /// The person's apps, as many as fit along `length` at the size the setting asks (the real dock shrinks its icons
-    /// to fit the screen instead; here the size shown is the size set, while a few fit).
-    static func plan(_ app: PetalApp, length: CGFloat) -> Plan {
-        let config = app.config
-        let icon = min(DockMetrics.largest, max(DockMetrics.smallest, config.number("iconSize")))
-        let padding = config.number("iconPadding")
-        let kept = config.bool("stacks") ? keptFolders(config.strings("stackFolders")) : []
-        let own = app.docks?.own ?? []
-        let trash = config.bool("trash")
-        var ids = config.apps.filter { $0 != DockController.finder && Apps.shows($0) }
-        if ids.isEmpty {
-            // An empty dock shows the apps that are open; a headless run (a snapshot, a bench), a few every Mac has.
-            ids = Headless.on ? ["com.apple.Safari", "com.apple.mail", "com.apple.Notes", "com.apple.iCal", "com.apple.Music"].filter { Apps.url($0) != nil }
-                : NSWorkspace.shared.personsApplications.filter { $0.activationPolicy == .regular }.compactMap(\.bundleIdentifier).filter { $0 != DockController.finder }
-        }
-        // Room for Finder, what's by the Trash, Petal's own buttons and the lines; the rest is the apps'.
-        let pitch = DockMetrics(tile: icon, padding: padding).pitch
-        let slots = Int(((length - DockMetrics.margins) / pitch).rounded(.down))
-        let folders = Array(kept.prefix(max(0, min(2, slots - 5))))
-        let taken = 1 + folders.count + (trash ? 1 : 0) + (trash || !folders.isEmpty ? 1 : 0) + own.count + (own.isEmpty ? 0 : 1)
-        return Plan(ids: Array(ids.prefix(max(1, min(7, slots - taken)))), kept: folders, own: own, trash: trash, icon: icon, padding: padding,
-                    margin: config.number("dockMargin"), position: config.position, length: length, grows: Magnifier.enabled ? Magnifier.amount : nil)
-    }
-
-    /// The folders kept that exist, asked of the disk once for each list of them, never on every drawing: a slider
-    /// dragged on this page draws many times a second, and a folder on a slow disk would hold each one up.
-    private static var keptKnown: (folders: [String], there: [String])?
-    private static func keptFolders(_ folders: [String]) -> [String] {
-        if let known = keptKnown, known.folders == folders { return known.there }
-        let there = Stacks.resolve(folders)
-        keptKnown = (folders, there)
-        return there
-    }
-
-    /// Gives the dock what the plan says, only where it changed.
-    @discardableResult
-    static func show(_ plan: Plan, in dock: ScreenDock) -> Bool {
-        let before = dock.layout
-        dock.picture(ScreenDock.made(plan.ids), kept: plan.kept.map { ($0, false) }, own: plan.own, position: plan.position, length: plan.length)
-        return dock.layout != before
-    }
-}
-
 // MARK: - Notes
 
 extension SettingsList {
-    private static let notesOn: (PetalApp) -> Bool = { $0.config.bool("notes") }
-
     static let notes: [SettingsBlock] = [
-        SettingsBlock([
-            SettingsEntry(SettingToggle(key: "notes", title: "Petal Notes"), words: "sticky paper"),
-            SettingsEntry(SettingToggle(key: "notesPad", title: "Note pad in the dock"), words: "new note", when: notesOn),
-        ]),
-        SettingsBlock("Look", when: notesOn, [
+        SettingsBlock("Look", [
             SettingsEntry("notesLook", "Paper or Liquid Glass", words: "notes look") { _ in NotesLookChoice() },
         ]),
-        SettingsBlock("Notebooks", when: notesOn, [
+        SettingsBlock("Notebooks", [
             SettingsEntry("notesNotebook", "New notes go to", words: "default notebook inbox color") { DefaultNotebookRow(title: $0) },
             SettingsEntry("notesFolder", "Notes folder", words: "kept icloud drive files markdown finder") { NotesFolderRow(title: $0) },
         ]),
@@ -537,7 +167,7 @@ extension SettingsList {
         usingApps,
         SettingsBlock("In the background", when: hasAI, [
             SettingsEntry(SettingToggle(key: "ai", title: "Quick answers", tip: "Sorts files for routines and explains what you select in notes."), words: "quick small jobs model"),
-            SettingsEntry(SettingToggle(key: "claudeUsage", title: "Usage ring around the AI button"), words: "ai button limits"),
+            SettingsEntry(SettingToggle(key: "claudeUsage", title: "Show how much of your plan is used"), words: "usage limits"),
         ]),
         SettingsBlock("What Petal AI should always know", when: hasAI, [
             SettingsEntry("instructions", "What Petal AI should always know", words: "instructions prompt remember always notes") { _ in InstructionsEditor() },
@@ -567,6 +197,12 @@ struct RunDisplaysRow: View {
 struct UsageRow: View {
     @Environment(PetalApp.self) private var app
 
+    /// A limit's bar: the accent, then amber, then red as it fills.
+    private static func color(_ used: Double) -> Color {
+        used >= 0.9 ? Color(red: 1, green: 0.30, blue: 0.43) : used >= 0.7 ? Color(red: 1, green: 0.70, blue: 0.28)
+            : Color(nsColor: PetalApp.shared.accent)
+    }
+
     var body: some View {
         if let spent = app.usage.spentText {
             Text(spent).font(.system(size: TextSize.subtitle, weight: .semibold).monospacedDigit())
@@ -589,12 +225,30 @@ struct UsageRow: View {
                             Text("\(Int(limit.percent * 100))%").font(.system(size: TextSize.callout).monospacedDigit())
                                 .frame(width: SettingsLook.value, alignment: .trailing)
                         }
-                        ProgressView(value: limit.percent).tint(UsageRing.color(limit.percent))
+                        ProgressView(value: limit.percent).tint(Self.color(limit.percent))
                     }
                 }
             }
         }
     }
+}
+
+// MARK: - General
+
+extension SettingsList {
+    static let general: [SettingsBlock] = [
+        SettingsBlock([
+            SettingsEntry("openAtLogin", "Open Petal at login", words: "start launch startup boot") { title in
+                WithApp { app in SwitchRow(title: title, isOn: Binding(get: { app.openAtLogin }, set: { app.openAtLogin = $0 })) }
+            },
+            SettingsEntry(SettingToggle(key: "menuBarIcon", title: "Petal in the menu bar"), words: "icon mark"),
+        ]),
+        SettingsBlock("Color", [
+            SettingsEntry(ColorSetting(key: "accentColor", title: "Accent color"), words: "pink buttons look appearance"),
+            SettingsEntry(ColorSetting(key: "pointerColor", title: "Petal AI’s pointer"), words: "cursor arrow", when: { $0.chatProvider != nil }),
+        ]),
+        shortcuts,
+    ]
 }
 
 // MARK: - Privacy
@@ -615,7 +269,7 @@ extension SettingsList {
             SettingsEntry("aiAllowed", "Allowed without asking", words: "always ask quit close trash") { _ in AllowedList() },
         ]),
         SettingsBlock("Permissions", [
-            SettingsEntry("permissions", "Permissions", words: "accessibility screen recording browsers music spotify automation allow") { _ in Permissions() },
+            SettingsEntry("permissions", "Permissions", words: "accessibility screen recording browsers automation allow") { _ in Permissions() },
         ]),
     ]
 }
@@ -769,38 +423,22 @@ struct Permissions: View {
     @State private var capture = Capture.allowed
     @State private var askedCapture = Capture.asked
     @State private var asking = false
-    /// What Music and Spotify said, each as last asked without prompting.
-    @State private var players: [Browsers.Access] = []
     let timer = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
         let _ = BodyCount.hit("PermissionsSettings")
         PermissionRow(symbol: "accessibility", title: Windows.list,
-                      help: trusted ? "Apps’ own menus, minimized windows, notes on windows, using your apps" : "For apps’ own menus, minimized windows and notes on windows. " + Windows.howToAllow) {
+                      help: trusted ? "Notes that stay on windows and pages, and using your apps" : "For notes that stay on windows and pages. " + Windows.howToAllow) {
             if trusted { AllowedMark() } else { Button("Allow…") { Windows.askForPermission() }.buttonStyle(.glass) }
         }
         .onReceive(timer) { _ in check() }
         .onAppear { check() }
         PermissionRow(symbol: "rectangle.dashed.badge.record", title: "Screen Recording",
-                      help: !capture && askedCapture ? "Once it’s allowed, restart Petal to finish. " + Windows.giveAgain : "Still pictures for window previews, and for keeping the dock in place under an open menu. Nothing is recorded.") {
+                      help: !capture && askedCapture ? "Once it’s allowed, restart Petal to finish. " + Windows.giveAgain : "Lets Petal AI see a window when words aren’t enough. Nothing is recorded.") {
             if capture { AllowedMark() } else { Button("Allow…") { Capture.askForPermission(); askedCapture = true }.buttonStyle(.glass) }
         }
         PermissionRow(symbol: "safari", title: "Browsers", help: "Which site a tab is on") {
             BrowserAccessButton(asking: $asking)
-        }
-        PermissionRow(symbol: "music.note", title: "Music and Spotify", help: "Now playing") {
-            if players.contains(.denied) {
-                Button("Open Settings…") {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") { NSWorkspace.shared.open(url) }
-                }
-                .buttonStyle(.glass)
-            } else if players.contains(.notAsked) {
-                Button("Allow…") { askPlayers() }.buttonStyle(.glass)
-            } else if players.contains(.allowed) {
-                AllowedMark()
-            } else {
-                Text("Asks when Music or Spotify is open").font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
-            }
         }
     }
 
@@ -809,28 +447,13 @@ struct Permissions: View {
         if nowTrusted != trusted { trusted = nowTrusted }
         if nowCapture != capture { capture = nowCapture }
         app.browsers.refresh()
-        // A headless run asks no app anything.
-        guard !Headless.on else { return }
-        DispatchQueue.global(qos: .utility).async {
-            let found = NowPlaying.players.map { Browsers.access($0) }
-            DispatchQueue.main.async { if found != players { players = found } }
-        }
     }
-
-    /// macOS asks the person once for each player that's open and hasn't been asked.
-    private func askPlayers() {
-        DispatchQueue.global(qos: .userInitiated).async {
-            let found = NowPlaying.players.map { Browsers.access($0) == .notAsked ? Browsers.access($0, ask: true) : Browsers.access($0) }
-            DispatchQueue.main.async { players = found }
-        }
-    }
-
 }
 
 /// A permission already given: said quietly, as nothing is left to do.
 struct AllowedMark: View {
     var body: some View {
-        Text(local("Allowed")).font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
+        Text("Allowed").font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
     }
 }
 
@@ -873,8 +496,8 @@ struct PermissionRow<Status: View>: View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.system(size: TextSize.heading)).foregroundStyle(.secondary).frame(width: 22)
             VStack(alignment: .leading, spacing: 1) {
-                Text(local(title)).font(.system(size: TextSize.body))
-                Text(local(help)).font(.system(size: TextSize.small)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.system(size: TextSize.body))
+                Text(help).font(.system(size: TextSize.small)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
             status
@@ -985,7 +608,7 @@ struct DoctorRows: View {
         return [Doctor.Finding(level: Windows.trusted ? "ok" : "warn", area: "permissions",
                                text: "Petal can't see your windows yet: allow it under Privacy. " + Windows.howToAllow),
                 Doctor.Finding(level: Capture.allowed ? "ok" : "warn", area: "permissions",
-                               text: "Window previews need Screen Recording (optional).")]
+                               text: "Petal AI can’t see pictures of your windows without Screen Recording (optional).")]
     }
 
     private func run(fix: Bool) {
@@ -996,7 +619,6 @@ struct DoctorRows: View {
             let json = result.output.split(separator: "\n").last { $0.hasPrefix("{") }.map(String.init) ?? ""
             findings = (try? JSONDecoder().decode([String: [Doctor.Finding]].self, from: Data(json.utf8)))?["findings"] ?? []
             working = false
-            app.docks.refresh()
         }
     }
 }

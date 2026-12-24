@@ -1,7 +1,7 @@
 import AppKit
 
 /// The person's screens: every screen but a run's hidden display (RunDisplay.swift makes those). Everything Petal shows
-/// the person (the dock, notes, edge tabs, the note pad, tooltips, cards, the pointer of their own acts) and everything
+/// the person (notes, edge tabs, cards, the pointer of their own acts) and everything
 /// it takes for "the screen" or "in front" asks here, never `NSScreen.screens` or `NSScreen.main` itself. With no run
 /// display (always, while `runDisplays` is off) these are exactly `NSScreen.screens` and `NSScreen.main`.
 /// Foundation and AppKit only, in a file of its own: the pure checks compile sources that pick a screen.
@@ -37,14 +37,10 @@ enum Screens {
         lock.withLock { _ = runs.remove(id) }
     }
 
-    private static func number(of screen: NSScreen) -> CGDirectDisplayID? {
-        screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
-    }
-
     static var all: [NSScreen] {
         let hidden = runIDs
         if hidden.isEmpty { return NSScreen.screens }
-        let persons = NSScreen.screens.filter { screen in number(of: screen).map { !hidden.contains($0) } ?? true }
+        let persons = NSScreen.screens.filter { screen in screen.displayID.map { !hidden.contains($0) } ?? true }
         // A Mac with no screen of the person's at all (lid shut, nothing plugged in): what there is, never none.
         return persons.isEmpty ? NSScreen.screens : persons
     }
@@ -53,7 +49,7 @@ enum Screens {
     static var main: NSScreen? {
         let hidden = runIDs
         if hidden.isEmpty { return NSScreen.main }
-        if let main = NSScreen.main, number(of: main).map({ !hidden.contains($0) }) ?? true { return main }
+        if let main = NSScreen.main, main.displayID.map({ !hidden.contains($0) }) ?? true { return main }
         return all.first
     }
 
@@ -85,4 +81,8 @@ enum Screens {
         let middle = CGPoint(x: frame.midX, y: frame.midY)
         return runFrames.contains { $0.frame.contains(middle) }
     }
+}
+
+extension NSScreen {
+    var displayID: CGDirectDisplayID? { deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID }
 }

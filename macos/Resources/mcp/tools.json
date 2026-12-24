@@ -1,7 +1,7 @@
 [
   {
     "name": "petal_get_state",
-    "description": "Everything about the user's Petal dock: all settings (with help text and current values), the dock's apps in the order they show, its position/auto-hide and file paths. Call this before changing the dock or a setting.",
+    "description": "Petal's settings (with help text and current values) and where its files are. Call this before changing a setting.",
     "inputSchema": {
       "type": "object",
       "properties": {}
@@ -9,7 +9,7 @@
   },
   {
     "name": "petal_set_settings",
-    "description": "Change one or more Petal settings (appearance like dockColor/dockOpacity/iconSize/accentColor, and feature switches like bounce/badges). Applies instantly.",
+    "description": "Change one or more of Petal's settings (what notes do, what Petal AI may do, accentColor and the like). Applies instantly.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -36,56 +36,8 @@
     }
   },
   {
-    "name": "petal_set_dock",
-    "description": "Change the dock's apps, or move the dock. Apps (the dock is one list, the same on every Desktop; ids are bundle ids from petal_list_apps, and an https:// address is a website shortcut): add puts these at the end, remove takes these out, and apps replaces the whole list with these in this order, which is how you reorder (send every app you want kept; petal_get_state gives the list as it is). position: bottom, left or right; autohide: on or off; use: petal or macos picks Petal or macOS's own Dock (the other turns off). Returns what changed, with the apps as they are now.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "position": {
-          "type": "string",
-          "enum": [
-            "bottom",
-            "left",
-            "right"
-          ]
-        },
-        "autohide": {
-          "type": "boolean"
-        },
-        "use": {
-          "type": "string",
-          "enum": [
-            "petal",
-            "macos"
-          ]
-        },
-        "apps": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "the whole dock, in the order it shows"
-        },
-        "add": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "apps to put at the end"
-        },
-        "remove": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "apps to take out"
-        }
-      }
-    }
-  },
-  {
     "name": "petal_list_apps",
-    "description": "Installed apps (bundle id and name), optionally filtered by a search word. Use the ids in the dock's apps (petal_set_dock).",
+    "description": "Installed apps (bundle id and name), optionally filtered by a search word.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -192,7 +144,7 @@
   },
   {
     "name": "petal_windows",
-    "description": "The user's windows: list them (id, app, title, minimized, here = on this Desktop), or focus, minimize, close (asks first, except your own window on your own display) or arrange one (layout: left, right, top, bottom, full, center; the dock's room is kept). Pick a window by its id from list, or a word of its title, within `app`. A window on your own hidden display (runDisplays) is listed with display: \"yours\"; it's arranged within that display and never comes forward (focus refuses). show brings the windows on your display to the user's screen, behind what they're doing, when they need to see one; what you showed is theirs from then on, and stays when you're done. Another helper's display and its windows are never listed.",
+    "description": "The user's windows: list them (id, app, title, minimized, here = on this Desktop), or focus, minimize, close (asks first, except your own window on your own display) or arrange one (layout: left, right, top, bottom, full, center). Pick a window by its id from list, or a word of its title, within `app`. A window on your own hidden display (runDisplays) is listed with display: \"yours\"; it's arranged within that display and never comes forward (focus refuses). show brings the windows on your display to the user's screen, behind what they're doing, when they need to see one; what you showed is theirs from then on, and stays when you're done. Another helper's display and its windows are never listed.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -439,7 +391,7 @@
   },
   {
     "name": "petal_act",
-    "description": "Uses a control of the window petal_ui read, by its id. After press, choose, menu, key, or type with submit: true, the reply shows the window as it is now with fresh ids: go on with those, no petal_ui needed (read: false skips it). action:\npress (id): a button, link, checkbox, tab, row or menu item. On a pop-up menu it says what the menu offers.\ntype (id, text): puts text in a field, in place of what's there (replace: false inserts at the cursor; submit: true presses Return after); a slider or stepper takes a number.\nchoose (id, text): picks the item called text in a pop-up menu or menu button.\nfocus (id). scroll (id; direction up, down, left or right scrolls its area by most of a page; none brings the control into view).\nmenu (path, like \"File > Export…\"): a menu bar item. key (key, like cmd-s, return, escape, tab, down; id focuses that control first). Both go to the window petal_ui read.\nIf the window changed in a way that matters, nothing is done and the reply says why, with the window as it is now: choose again from that. The first use of an app in a reply asks the user (in an AI session outside Petal, the first in a task: name it in task; a new task, two quiet minutes or a Stop asks again). It works through Accessibility with a pointer of Petal's own. What Accessibility can't press, Petal clicks for real when the user has let it click in that app (it asks once for the reply or task), only while they aren't using the mouse or keyboard. In a sticky note's own window, and on your own hidden display (runDisplays), it works in the background: nothing comes forward and the user isn't disturbed. What can't be done there (menus and keys while they use that app, copying and pasting, the vault, something that opens another app, a tab that isn't showing) does nothing and says so. In a note, then ask the user in one line to click that window, don't bring it forward yourself; on your display, try another way or wait, and only if it must be done in front of them ask them to press Show me (the AI button's preview). An act may wait up to two minutes for the user to leave an app it needs keys in, and for its turn in an app another helper is using. Never for password fields (petal_vault fills saved passwords), private apps, or a one-time code (2FA, verification or sign-in code) while signing in for the user is off (aiSignIn): ask them to enter it.",
+    "description": "Uses a control of the window petal_ui read, by its id. After press, choose, menu, key, or type with submit: true, the reply shows the window as it is now with fresh ids: go on with those, no petal_ui needed (read: false skips it). action:\npress (id): a button, link, checkbox, tab, row or menu item. On a pop-up menu it says what the menu offers.\ntype (id, text): puts text in a field, in place of what's there (replace: false inserts at the cursor; submit: true presses Return after); a slider or stepper takes a number.\nchoose (id, text): picks the item called text in a pop-up menu or menu button.\nfocus (id). scroll (id; direction up, down, left or right scrolls its area by most of a page; none brings the control into view).\nmenu (path, like \"File > Export…\"): a menu bar item. key (key, like cmd-s, return, escape, tab, down; id focuses that control first). Both go to the window petal_ui read.\nIf the window changed in a way that matters, nothing is done and the reply says why, with the window as it is now: choose again from that. The first use of an app in a reply asks the user (in an AI session outside Petal, the first in a task: name it in task; a new task, two quiet minutes or a Stop asks again). It works through Accessibility with a pointer of Petal's own. What Accessibility can't press, Petal clicks for real when the user has let it click in that app (it asks once for the reply or task), only while they aren't using the mouse or keyboard. In a sticky note's own window, and on your own hidden display (runDisplays), it works in the background: nothing comes forward and the user isn't disturbed. What can't be done there (menus and keys while they use that app, copying and pasting, the vault, something that opens another app, a tab that isn't showing) does nothing and says so. In a note, then ask the user in one line to click that window, don't bring it forward yourself; on your display, try another way or wait, and only if it must be done in front of them ask them to press Show me (in what's at work, in Petal's menu). An act may wait up to two minutes for the user to leave an app it needs keys in, and for its turn in an app another helper is using. Never for password fields (petal_vault fills saved passwords), private apps, or a one-time code (2FA, verification or sign-in code) while signing in for the user is off (aiSignIn): ask them to enter it.",
     "inputSchema": {
       "type": "object",
       "properties": {

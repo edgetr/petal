@@ -2,9 +2,9 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// Petal in the menu bar (`menuBarIcon`): Petal's mark, with a menu of Petal Notes, settings, which dock, and
-/// updates, with what's new in this Petal. When a new Petal is ready, the mark turns blue with a dot and the menu
-/// offers the restart and what's new in that one.
+/// Petal in the menu bar (`menuBarIcon`): Petal's mark, with a menu of a new note, Petal AI, what's at work, Petal
+/// Notes, settings and updates, with what's new in this Petal. When a new Petal is ready, the mark turns blue with a
+/// dot and the menu offers the restart and what's new in that one. Petal's cards hang from the mark (`Perch`).
 @MainActor
 final class MenuBar: NSObject, NSMenuDelegate {
     private var item: NSStatusItem?
@@ -37,7 +37,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         let dot = app.updater.ready != nil
         if let item, dot != shownDot {
             item.button?.image = Self.mark(dot: dot)
-            item.button?.toolTip = dot ? local("Petal: an update is ready") : "Petal"
+            item.button?.toolTip = dot ? "Petal: an update is ready" : "Petal"
             shownDot = dot
         }
     }
@@ -51,52 +51,49 @@ final class MenuBar: NSObject, NSMenuDelegate {
         }
     }
 
+    /// Where the mark is on the screen, in AppKit's coordinates; nil with none.
+    var frame: CGRect? {
+        guard let window = item?.button?.window, window.isVisible, window.frame.width > 0 else { return nil }
+        return window.frame
+    }
+
     // MARK: The menu
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let config = app.config
+        let app = app
+        // A new Petal first, when there is one.
         if let ready = app.updater.ready {
-            menu.addItem(Menus.header(local("Petal %@ is ready", ready)))
-            menu.addItem(ClosureMenuItem(title: local("Restart to Update")) { [weak self] in self?.app.relaunch() })
-            menu.addItem(ClosureMenuItem(title: local("What’s New in %@", ready)) { [weak self] in self?.app.releaseNotes.show(ready) })
+            menu.addItem(NSMenuItem.sectionHeader(title: "Petal \(ready) is ready"))
+            menu.addItem(ActionItem("Restart to Update") { app.relaunch() })
+            menu.addItem(ActionItem("What’s New in \(ready)") { app.releaseNotes.show(ready) })
+            menu.addItem(.separator())
         } else if let available = app.updater.available?.version {
-            menu.addItem(Menus.header(local("Petal %@ is available", available)))
-            menu.addItem(ClosureMenuItem(title: local("Install Petal %@", available)) { [weak self] in
-                self?.app.updater.installAvailable()
-                self?.app.settings.show(.about)
+            menu.addItem(NSMenuItem.sectionHeader(title: "Petal \(available) is available"))
+            menu.addItem(ActionItem("Install Petal \(available)") {
+                app.updater.installAvailable()
+                app.settings.show(.about)
             })
-            menu.addItem(ClosureMenuItem(title: local("What’s New in %@", available)) { [weak self] in self?.app.releaseNotes.show(available) })
-        } else {
+            menu.addItem(ActionItem("What’s New in \(available)") { app.releaseNotes.show(available) })
+            menu.addItem(.separator())
+        }
+        menu.addItem(ActionItem("New Note") { app.paper.newHere() })
+        if app.chatProvider != nil { menu.addItem(ActionItem("Ask Petal AI") { app.claude.toggle() }) }
+        if let work = MainMenu.atWork() { menu.addItem(work) }
+        menu.addItem(.separator())
+        menu.addItem(ActionItem("Petal Notes") { app.notesWindow.show() })
+        menu.addItem(ActionItem("Settings…") { app.settings.show() })
+        if app.updater.ready == nil, app.updater.available == nil {
             // Its answer shows in Settings › About as it comes: the menu is gone by then.
-            let check = ClosureMenuItem(title: local("Check for Updates")) { [weak self] in
-                self?.app.updater.check(manual: true)
-                self?.app.settings.show(.about)
-            }
-            menu.addItem(check)
-            let status = app.updater.status
-            if !status.isEmpty {
-                let line = NSMenuItem(title: status, action: nil, keyEquivalent: "")
-                line.isEnabled = false
-                menu.addItem(line)
-            }
+            menu.addItem(ActionItem("Check for Updates…") {
+                app.updater.check(manual: true)
+                app.settings.show(.about)
+            })
             let running = app.version
-            if UpdateTrust.plainVersion(running) {
-                menu.addItem(ClosureMenuItem(title: local("What’s New in %@", running)) { [weak self] in self?.app.releaseNotes.show(running) })
-            }
+            if UpdateTrust.plainVersion(running) { menu.addItem(ActionItem("What’s New in \(running)") { app.releaseNotes.show(running) }) }
         }
         menu.addItem(.separator())
-        if app.chatProvider != nil { menu.addItem(ClosureMenuItem(title: "Petal AI") { [weak self] in self?.app.claude.toggle() }) }
-        if config.bool("notes") {
-            menu.addItem(ClosureMenuItem(title: "Petal Notes") { [weak self] in self?.app.notesWindow.show() })
-        }
-        menu.addItem(ClosureMenuItem(title: local("Petal Settings…")) { [weak self] in self?.app.settings.show() })
-        if config.whichDock == "petal" {
-            menu.addItem(ClosureMenuItem(title: local("Use macOS’s Dock")) { [weak self] in self?.app.useDock("macos") })
-        } else {
-            menu.addItem(ClosureMenuItem(title: local("Use Petal’s Dock")) { [weak self] in self?.app.useDock("petal") })
-        }
-        menu.addItem(ClosureMenuItem(title: local("Quit Petal")) { PetalApp.quit() })
+        menu.addItem(ActionItem("Quit Petal") { PetalApp.quit() })
     }
 
     // MARK: The mark
@@ -139,7 +136,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
             return true
         }
         image.isTemplate = !dot
-        image.accessibilityDescription = dot ? local("Petal: an update is ready") : "Petal"
+        image.accessibilityDescription = dot ? "Petal: an update is ready" : "Petal"
         return image
     }
 }
@@ -177,7 +174,7 @@ final class ReleaseNotes {
         }
     }
 
-    /// Once, a moment after the dock is up: when Petal started as a newer version than it last ran as, What's New
+    /// Once, a moment after Petal started: when Petal started as a newer version than it last ran as, What's New
     /// opens by itself with each version missed since (`WhatsNew.versions`). The version is kept whatever shows, so
     /// it opens once for a version, and a first install (not `welcomed` when Petal started) shows nothing. When it
     /// can't be kept (state.json can't be written), nothing opens: it would open again at every start. Never in a

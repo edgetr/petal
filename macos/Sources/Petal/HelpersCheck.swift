@@ -458,7 +458,7 @@ private final class HelpersChecker {
             ask(id, line)
             expect(wait(10) { self.calls("chat").last?.marked("started") == true && self.state(id) == .working }, "it's at work (helper: working)")
             let call = calls("chat").last
-            // The note's Stop (and the AI button's, and the pointer's) call this.
+            // The note's Stop calls this, as the pointer's and the card of what's at work do.
             helpers.stop(id)
             expect(wait(5) { call?.alive == false }, "the AI app's process ended")
             expect(wait(5) { self.disk(id).map { $0.helper == nil } == true }, "the helper line cleared (\(String(describing: state(id))))")
@@ -1326,7 +1326,7 @@ private final class HelpersChecker {
             expect(opens.isEmpty && acts.isEmpty, "the second run's open and its act both wait")
             expect(displays.waitsForApp(two.caller) == "Writer" && displays.waitsForApp(one.caller) == nil, "it's known to wait for Writer")
             let waiting = app.claude.note(withID: two.caller)
-            expect(waiting.map { NoteStatus.line(self.app.claude.facts($0)) } == "Waiting for Writer", "the AI button's preview says Waiting for Writer")
+            expect(waiting.map { NoteStatus.line(self.app.claude.facts($0)) } == "Waiting for Writer", "what's at work says Waiting for Writer")
             let bar = AskBubble.doing(run: helpers.runs[two.id], helper: nil, displays: displays)
             expect(bar.hasSuffix("Waiting for Writer"), "and so does its note's bar (\(bar))")
             expect(!displays.waits(two.caller), "it isn't waiting for a display: it has one")
@@ -1388,7 +1388,7 @@ private final class HelpersChecker {
             }
             let listed = { (settings: [String: Any], key: String) in settings[key] as? [String] ?? [] }
             let config = app.config
-            let bounce = config.bool("bounce"), hidden = config.strings("aiNeverLook"), allowedBefore = config.strings("aiAllowed")
+            let usage = config.bool("claudeUsage"), hidden = config.strings("aiNeverLook"), allowedBefore = config.strings("aiAllowed")
             // As the person has them, set in Petal: using apps off, one thing allowed, an app of theirs kept private.
             config.set("computerUse", false)
             config.set("aiSignIn", false)
@@ -1404,10 +1404,10 @@ private final class HelpersChecker {
             more["aiSignIn"] = true
             more["aiAllowed"] = ["quit", "trash", "computer:com.apple.Safari"]
             more["aiNeverLook"] = [String]()
-            more["bounce"] = !bounce
+            more["claudeUsage"] = !usage
             write(more)
             // The ordinary setting arriving says the file was read; the file saying what Petal goes by again says it was put back.
-            expect(wait(15) { config.bool("bounce") == !bounce }, "the rest of the file was taken")
+            expect(wait(15) { config.bool("claudeUsage") == !usage }, "the rest of the file was taken")
             expect(wait(15) {
                 let disk = onDisk()
                 return disk["claudeAccess"] as? String != "full" && disk["computerUse"] as? Bool == false && disk["aiSignIn"] as? Bool != true && listed(disk, "aiAllowed") == ["quit"]
@@ -1418,15 +1418,15 @@ private final class HelpersChecker {
             expect(!config.bool("aiSignIn"), "signing in for them stayed off")
             expect(config.strings("aiAllowed") == ["quit"], "nothing more is allowed without asking (\(config.strings("aiAllowed")))")
             expect(Set(config.strings("aiNeverLook")) == Set(hidden + ["com.example.bank"]), "every app kept private still is (\(config.strings("aiNeverLook")))")
-            expect(onDisk()["bounce"] as? Bool == !bounce, "and the ordinary setting stayed as the file said")
+            expect(onDisk()["claudeUsage"] as? Bool == !usage, "and the ordinary setting stayed as the file said")
 
             // The file changed from outside to ask for less: taken.
             var less = onDisk()
             less["aiAllowed"] = [String]()
             less["aiNeverLook"] = hidden + ["com.example.bank", "com.example.other"]
-            less["bounce"] = bounce
+            less["claudeUsage"] = usage
             write(less)
-            expect(wait(15) { config.bool("bounce") == bounce && config.strings("aiAllowed").isEmpty && config.strings("aiNeverLook").contains("com.example.other") },
+            expect(wait(15) { config.bool("claudeUsage") == usage && config.strings("aiAllowed").isEmpty && config.strings("aiNeverLook").contains("com.example.other") },
                    "less allowed and one more app kept private were taken (\(config.strings("aiAllowed")), \(config.strings("aiNeverLook")))")
             expect(listed(onDisk(), "aiNeverLook").contains("com.example.other") && listed(onDisk(), "aiAllowed").isEmpty, "and the file was left as it was written")
 
@@ -1716,7 +1716,7 @@ private final class HelpersChecker {
             defer { NoteStore.toTrash = realTrash }
             let id = note("")
             guard let key = helpers.paper(id)?.key else { return "" }
-            // Made from the note pad, as a new empty note is.
+            // Made with New Note, as a new empty note is.
             app.paper.fresh.insert(key)
             let line = "@Petal summarize this"
             plan("chat", turn("A short summary.", sleep: 1))

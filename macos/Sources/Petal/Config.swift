@@ -1,13 +1,8 @@
 import AppKit
 import Observation
 
-/// Petal's files in ~/.config/petal:
-/// - settings.json: the settings (`Settings` lists every one, with its default and what it does).
-/// - dock.json: the dock itself. Its apps in the order they show (`apps`: bundle identifiers and https://
-///   addresses), where the dock sits and whether it hides, and the person's other choices: which dock (Petal or
-///   macOS's), opening at login, whether the first-run welcome was seen.
-/// Each is read again within a second of changing on disk, whoever changed it (the settings window, Claude, an editor).
-/// A modes.json from when Petal had focus modes is moved over once, at launch (ModesMigration).
+/// settings.json in ~/.config/petal: the settings (`Settings` lists every one, with its default and what it does). It's
+/// read again within a second of changing on disk, whoever changed it (the settings window, Claude, an editor).
 @MainActor @Observable
 final class Config {
     /// `PETAL_CONFIG_DIR` points Petal at another folder, for benchmarks and tests that must never touch the real one.
@@ -22,7 +17,6 @@ final class Config {
         return URL(fileURLWithPath: NSHomeDirectory()).appending(path: "Library/Application Support/Petal")
     }()
     @ObservationIgnored let settingsFile = folder.appending(path: "settings.json")
-    @ObservationIgnored let dockFile = folder.appending(path: "dock.json")
     @ObservationIgnored let instructionsFile = folder.appending(path: "instructions.md")
 
     /// settings.json as Petal has it. Reading it whole watches every setting; `bool`, `string` and the rest watch
@@ -54,33 +48,41 @@ final class Config {
         default: false
         }
     }
-    private(set) var dock: [String: Any] = [:]
 
     @ObservationIgnored var onChange: (() -> Void)?
     /// Runs with the watcher, once a second: other files Petal follows look for changes then too.
     @ObservationIgnored var everySecond: (() -> Void)?
     @ObservationIgnored private var timer: Timer?
-    @ObservationIgnored private var stamps: [Date?] = []
+    /// The file's date when it was last read or written.
+    @ObservationIgnored private var seen: Date?
 
     init() {
         try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-        // A dock from when the Mac had modes, moved over before anything is read.
-        ModesMigration.run(config: Self.folder, support: Self.supportFolder)
         reload()
-        upgradeLook()
+        // (A Petal that was a dock kept this in dock.json, until DockReturn moves it.)
+        welcomed = PetalState.read()["welcomed"] as? Bool ?? Self.readObject(Self.folder.appending(path: "dock.json"))["welcomed"] as? Bool ?? false
         watch()
+        forgetRetired()
     }
 
-    /// A dock from before Petal looked as macOS's (`DockUpgrade`), once; a file that doesn't read is left for next time.
-    private func upgradeLook() {
-        guard [settingsFile, dockFile].allSatisfy({ Self.parse($0) != nil || !FileManager.default.fileExists(atPath: $0.path) }),
-              let new = DockUpgrade.run(settings: settings, dock: dock, here: { Sites.isWeb($0) || Apps.locate($0) != nil }) else { return }
-        if !(new.settings as NSDictionary).isEqual(settings) {
-            settings = new.settings
-            Self.writeObject(new.settings, to: settingsFile)
+    /// Settings of parts Petal no longer has go from the file, once.
+    private func forgetRetired() {
+        // A dock with its notes switched off is a note app now: they're on. (The checks keep theirs off in folders of
+        // their own.)
+        let notesOff = values["notes"] as? Bool == false && ProcessInfo.processInfo.environment["PETAL_CONFIG_DIR"] == nil
+        guard notesOff || values.keys.contains(where: Settings.retired.contains) else { return }
+        update { root in
+            for key in Settings.retired { root[key] = nil }
+            if notesOff { root["notes"] = nil }
         }
-        dock = new.dock
-        Self.writeObject(new.dock, to: dockFile)
+    }
+
+    /// The first-run welcome was finished (kept in state.json).
+    private(set) var welcomed = false
+
+    func finishWelcome() {
+        welcomed = true
+        PetalState.set("welcomed", true)
     }
 
     // MARK: Settings
@@ -96,141 +98,58 @@ final class Config {
 
     /// Changes one setting; everything else in settings.json stays as it was.
     func set(_ key: String, _ value: Any) {
-        update(settingsFile) { $0[key] = value }
-    }
-
-    // MARK: The dock's place, and the Mac's own choices
-
-    var position: String {
-        let place = (dock["position"] as? String ?? "bottom").lowercased()
-        return ["bottom", "left", "right"].contains(place) ? place : "bottom"   // the menu bar holds the top
-    }
-    var autoHide: Bool { dock["autoHide"] as? Bool ?? false }
-    /// "petal" shows Petal and hides macOS's Dock; "macos" keeps macOS's Dock and turns Petal's off.
-    var whichDock: String { dock["dock"] as? String ?? "petal" }
-    var welcomed: Bool { dock["welcomed"] as? Bool ?? false }
-    /// Windows end above the dock instead of running under it (while auto-hide is off).
-    var keepWindowsClear: Bool { dock["keepWindowsClear"] as? Bool ?? true }
-
-    func setDock(_ key: String, _ value: Any) {
-        update(dockFile) { $0[key] = value }
-    }
-
-    // MARK: The dock's apps
-
-    /// The dock's apps, in the order they show: bundle identifiers, and https:// addresses for website shortcuts.
-    var apps: [String] {
-        ConfigRules.apps(dock["apps"])
-    }
-
-    /// Those of them an older Petal kept without showing, as they weren't on this Mac (`DockUpgrade`).
-    var unseenApps: [String] { dock["unseen"] as? [String] ?? [] }
-
-    func setApps(_ apps: [String]) {
-        setDock("apps", apps)
-    }
-
-    func addApp(_ app: String) {
-        guard !apps.contains(app), app != DockUpgrade.finder else { return }   // Finder is always there, first
-        setApps(apps + [app])
-    }
-
-    /// How each folder in the dock shows ("Sort by", "Display as", "View content as" in its menu), by its path with ~.
-    var folderViews: [String: DockMirror.FolderView] {
-        (dock["folders"] as? [String: [String: Any]] ?? [:]).mapValues { DockMirror.FolderView($0) }
-    }
-
-    func setFolderViews(_ views: [String: DockMirror.FolderView]) {
-        setDock("folders", folderViews.merging(views) { _, new in new }.mapValues(\.dictionary))
-    }
-
-    func removeApp(_ app: String) {
-        setApps(apps.filter { $0 != app })
-    }
-
-    /// "Import macOS's Dock" (`DockImport.merge`): on the first setup (the welcome not finished), into a dock with no
-    /// apps, macOS's Dock becomes Petal's; every other time it only adds the apps and folders Petal's dock doesn't
-    /// have, after its own.
-    func importSystemDock() {
-        let stacks = strings("stackFolders")
-        let result = DockImport.merge(apps: apps, folders: stacks, systemApps: SystemDock.apps(), systemFolders: SystemDock.folders(),
-                                      firstSetup: !welcomed,
-                                      // By the folder each stack really shows (Screenshots may stand for the Desktop).
-                                      key: { Stacks.url(Stacks.resolve([$0]).first ?? $0).standardizedFileURL.path })
-        if result.apps != apps { setApps(result.apps) }
-        if result.folders != stacks { set("stackFolders", result.folders) }
-        let views = Dictionary(SystemDock.others().compactMap { item in item.view.map { (item.path, $0) } }, uniquingKeysWith: { a, _ in a })
-            .filter { folderViews[$0.key] == nil }
-        if !views.isEmpty { setFolderViews(views) }
-        if !welcomed { take(SystemDock.looks()) }
-    }
-
-    /// The first time, Petal's dock is as big, on the same edge, and does the same things as the one it takes over from.
-    private func take(_ looks: SystemDock.Looks) {
-        if values["iconSize"] == nil { set("iconSize", looks.tile) }
-        for (key, value) in [("position", looks.position as Any), ("autoHide", looks.autoHide)] where dock[key] == nil { setDock(key, value) }
-        let settings: [(String, Any)] = [("magnification", looks.magnifies), ("magnificationAmount", DockMirror.amount(large: looks.large, tile: looks.tile)),
-                                         ("minimized", !looks.intoIcon), ("recentApps", looks.recents), ("minimizeEffect", looks.effect),
-                                         ("launchBounce", looks.bounces), ("dots", looks.dots)]
-        for (key, value) in settings where values[key] == nil && !Self.same(value, Settings.defaults[key]) { set(key, value) }
+        update { $0[key] = value }
     }
 
     // MARK: Files
 
-    /// Both files as they are on disk now (on the writer's queue, after a write), with the stamps they had when
-    /// read: a change landing after this is newer than those stamps, so the watcher still sees it.
-    nonisolated private static func snapshot(_ files: [URL]) -> (contents: [NSDictionary], stamps: [Date?]) {
-        let stamps = files.map { stamp($0) }
-        return (files.map { readObject($0) as NSDictionary }, stamps)
+    /// The file as it is on disk now (on the writer's queue, after a write), with the stamp it had when read: a change
+    /// landing after this is newer than that stamp, so the watcher still sees it.
+    nonisolated private static func snapshot(_ file: URL) -> (contents: NSDictionary, stamp: Date?) {
+        let stamp = stamp(file)
+        return (readObject(file) as NSDictionary, stamp)
     }
 
     nonisolated private static func stamp(_ url: URL) -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
     }
 
-    /// One of Petal's writes is done. Once none is still on its way, memory must match both files: one that
-    /// doesn't (someone else's change landed meanwhile, in that file or another) is loaded, and the files' stamps
-    /// are taken as they are now, so the watcher never mistakes an unseen change for one already read.
-    private func written(_ disk: (contents: [NSDictionary], stamps: [Date?]), valid: Bool, stale: Bool) {
+    /// One of Petal's writes is done. Once none is still on its way, memory must match the file: when it doesn't
+    /// (someone else's change landed meanwhile), the file is loaded, and its stamp taken as it is now, so the watcher
+    /// never mistakes an unseen change for one already read.
+    private func written(_ disk: (contents: NSDictionary, stamp: Date?), valid: Bool, stale: Bool) {
         writing -= 1
         if !valid { NSSound.beep() }
         guard writing == 0 else { return }   // the last write's check covers this one's
-        let mine = [settings as NSDictionary, dock as NSDictionary]
-        if !valid || stale || !zip(disk.contents, mine).allSatisfy({ $0.isEqual($1) }) {
+        if !valid || stale || !disk.contents.isEqual(settings as NSDictionary) {
             reload()   // what's on disk stands
             onChange?()
-            stamps = currentStamps()
+            seen = Self.stamp(settingsFile)
         } else {
-            stamps = disk.stamps   // what was read matches memory; anything written since is still news to the watcher
+            seen = disk.stamp   // what was read matches memory; anything written since is still news to the watcher
         }
     }
-
-    private var files: [URL] { [settingsFile, dockFile] }
 
     /// Petal's writes, one after another, in order.
     nonisolated private static let writer = DispatchQueue(label: "petal.config.write", qos: .userInitiated)
     /// Writes not finished yet: the watcher waits for them, so Petal's own write isn't read back as someone's change.
     @ObservationIgnored private var writing = 0
 
-    /// A change takes effect at once, in memory: the dock, the settings window and the menus show it in the same
+    /// A change takes effect at once, in memory: notes, the settings window and the menus show it in the same
     /// frame. The file is written a moment later, off the main thread, in order with every other write (reading,
     /// changing and writing a file took the main thread several milliseconds, and the settings window stuttered).
-    private func update(_ file: URL, _ change: @escaping (inout [String: Any]) -> Void) {
-        var root = file == settingsFile ? settings : dock
+    private func update(_ change: @escaping (inout [String: Any]) -> Void) {
+        var root = settings
         let ownBefore = ConfigRules.approved(root) as NSDictionary
         change(&root)
-        Perf.span("config: in memory") {
-            if file == settingsFile { settings = root } else { dock = root }
-        }
-        if file == settingsFile {
-            // The person set one of `personsOwn` in Petal itself: that's kept, even after a launch the Keychain
-            // didn't answer. Any other change leaves what the Keychain wouldn't give alone.
-            if !ownBefore.isEqual(ConfigRules.approved(root)) { ownUnreadable = false }
-            if !ownUnreadable { keep() }
-        }
-        // Someone else changed a file in the last second, before the watcher read it: read it once this is written.
-        let stale = writing == 0 && currentStamps() != stamps
-        let files = self.files
+        settings = root
+        // The person set one of `personsOwn` in Petal itself: that's kept, even after a launch the Keychain
+        // didn't answer. Any other change leaves what the Keychain wouldn't give alone.
+        if !ownBefore.isEqual(ConfigRules.approved(root)) { ownUnreadable = false }
+        if !ownUnreadable { keep() }
+        // Someone else changed the file in the last second, before the watcher read it: read it once this is written.
+        let stale = writing == 0 && Self.stamp(settingsFile) != seen
+        let file = settingsFile
         writing += 1
         Self.writer.async {
             // A file that's there but isn't valid JSON (half-written by an editor, say) is left alone, not replaced
@@ -242,34 +161,25 @@ final class Config {
                 Self.writeObject(disk, to: file)
             }
             // What's on disk now: someone else's change may have landed with ours.
-            let disk = Self.snapshot(files)
+            let disk = Self.snapshot(file)
             DispatchQueue.main.async { MainActor.assumeIsolated { PetalApp.shared.config.written(disk, valid: valid, stale: stale) } }
         }
-        Perf.span("config: onChange") { onChange?() }
+        onChange?()
     }
 
     /// Waits for every write still under way (on quit).
     func flush() { Self.writer.sync {} }
 
-    /// settings.json or dock.json as Petal has it now (its own changes included, before they're written).
-    func root(of file: URL) -> [String: Any] {
-        file.path == settingsFile.path ? settings : file.path == dockFile.path ? dock : [:]
-    }
-
     /// A change from Petal's tools (MCP.swift), in order with every other: tried on what Petal has first (so one
     /// that refuses changes nothing), then made as Petal's own changes are, in memory and then on disk.
-    func change(_ file: URL, fallback: [String: Any], _ edit: @escaping (inout [String: Any]) throws -> Void) throws {
-        var probe = root(of: file)
-        if probe.isEmpty { probe = fallback }
+    func change(_ edit: @escaping (inout [String: Any]) throws -> Void) throws {
+        var probe = settings
         try edit(&probe)
-        update(file) { root in
-            if root.isEmpty { root = fallback }
-            try? edit(&root)
-        }
+        update { root in try? edit(&root) }
     }
 
-    /// Both files as they are on disk. One that's there but doesn't read as JSON (an editor halfway through writing
-    /// it, a typo) keeps what was read before until it does: the dock never loses its apps to a file being edited.
+    /// The file as it is on disk. One that's there but doesn't read as JSON (an editor halfway through writing it, a
+    /// typo) keeps what was read before until it does.
     /// What Petal AI may do grows only in Petal itself (`ConfigRules.taken`): a change in the file that would turn
     /// on Allow everything or using apps, allow more without asking, take an app off the private list or point Petal at
     /// another program for its AI isn't taken, and the file is written to say what Petal goes by again. One that
@@ -286,7 +196,6 @@ final class Config {
             (read, refused) = ConfigRules.first(read, approved: approvedAtLaunch(), defaults: Settings.defaults, trusted: trusted)
         }
         settings = read
-        dock = ConfigRules.reread(Self.parse(dockFile), exists: FileManager.default.fileExists(atPath: dockFile.path), before: dock)
         // Only a read that said what the person chose counts as the first: one that couldn't read the file (a typo at
         // launch) leaves the next good read to be the first.
         if parsed != nil || !exists { loaded = true }
@@ -301,12 +210,12 @@ final class Config {
         putBack = stamp
         NSLog("Petal settings: %@ changed in settings.json would let Petal AI do more, so it wasn't taken; that changes only in Petal's settings.",
               refused.joined(separator: ", "))
-        update(settingsFile) { root in
+        update { root in
             for key in refused { root[key] = read[key] }
         }
     }
 
-    /// The files were read once (at launch, weighed against what Petal last went by). From then on `reload` weighs
+    /// The file was read once (at launch, weighed against what Petal last went by). From then on `reload` weighs
     /// every change against what Petal goes by now.
     @ObservationIgnored private var loaded = false
 
@@ -358,23 +267,19 @@ final class Config {
     /// Looks for changes once a second. Modification times catch both ways a file gets written: replaced whole (as
     /// Petal and many editors do) and rewritten in place.
     private func watch() {
-        stamps = currentStamps()
+        seen = Self.stamp(settingsFile)
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.everySecond?()
                 guard self.writing == 0 else { return }
-                let now = self.currentStamps()
-                guard now != self.stamps else { return }
-                self.stamps = now
+                let now = Self.stamp(self.settingsFile)
+                guard now != self.seen else { return }
+                self.seen = now
                 self.reload()
                 self.onChange?()
             }
         }
-    }
-
-    private func currentStamps() -> [Date?] {
-        files.map { Self.stamp($0) }
     }
 
     nonisolated static func readObject(_ url: URL) -> [String: Any] { parse(url) ?? [:] }

@@ -31,11 +31,11 @@ final class StickyNote {
     var draft = ""
     var attachments: [URL] = []
     var quotes: [ClaudePanel.Quote] = []
-    /// Done while the person was somewhere else: the AI button wears a small nudge.
+    /// Done while the person was somewhere else: Petal's icon in the Dock wears a badge.
     var ready = false
     /// A helper in one of Petal Notes (NoteHelpers): that note's id. Its cards, steps and answer go on the note.
     @ObservationIgnored var paper: String?
-    /// A helper of a note in a Private notebook: never in the AI button's previews (checked again when shown).
+    /// A helper of a note in a Private notebook: never in what's at work (checked again when shown).
     @ObservationIgnored var secret = false
     /// A second opinion's helper (its own agent beside the note's).
     @ObservationIgnored var reviewer = false
@@ -78,9 +78,6 @@ extension ClaudePanel {
 
     /// The note holding a kept chat, if one does: a chat is only ever carried on by one note.
     func live(chat id: UUID) -> StickyNote? { notes.first { $0.agent.chatID == id } }
-
-    /// The quick question is answering with its panel closed (the AI button shows it's working).
-    var looseWorking: Bool { loose.agent.running && !(isOpen && current === loose) }
 
     /// The one chat stuck to no window: kept, so closing and opening again never loses it.
     var looseNote: StickyNote {
@@ -364,6 +361,7 @@ extension ClaudePanel {
         // The quick question (stuck nowhere): its answer came while its panel was closed.
         guard note === loose, !(isOpen && current === note), note.agent.messages.contains(where: { $0.kind == .user }) else { return }
         note.ready = true
+        PetalApp.shared.saying.say("Petal AI answered")
     }
 
     /// Notes waiting for room start, in order, while fewer than `atOnce` work. Called whenever a run ends or is

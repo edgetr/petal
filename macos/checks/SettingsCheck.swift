@@ -133,7 +133,7 @@ struct SettingsCheck {
             .filter { $0.pathExtension == "swift" }
         expect(files.count > 50, "the sources weren't found in \(folder.path)")
         let readers = ["bool": "bool", "number": "number", "string": "string", "strings": "list"]
-        let controls = ["SettingToggle": "bool", "SettingSlider": "number", "ColorSetting": "string"]
+        let controls = ["SettingToggle": "bool", "ColorSetting": "string"]
         var read = Set<String>()
         for file in files {
             guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
@@ -149,7 +149,7 @@ struct SettingsCheck {
                     expect(kind(setting.fallback) == wanted, "\(name) reads \(key) as a \(wanted), and it's a \(kind(setting.fallback))")
                 }
             }
-            for found in matches(#"(SettingToggle|SettingSlider|ColorSetting)\(key: "([A-Za-z0-9]+)""#, in: text) {
+            for found in matches(#"(SettingToggle|ColorSetting)\(key: "([A-Za-z0-9]+)""#, in: text) {
                 let key = found[2]
                 guard let setting = Settings.named(key) else {
                     expect(false, "\(name) shows the setting \(key), which isn't in Settings")
@@ -164,6 +164,6 @@ struct SettingsCheck {
                 for tool in done.sorted() { expect(tools.contains(tool), "MCP.swift does \(tool), which tools.json doesn't list") }
             }
         }
-        expect(read.count > 30, "the sources' reads of settings weren't found")
+        expect(read.count > 20, "the sources' reads of settings weren't found")
     }
 }

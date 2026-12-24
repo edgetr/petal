@@ -1,16 +1,14 @@
 import AppKit
 import ImageIO
 import Observation
-import SwiftUI
 
-/// Websites: the dock's apps can hold web addresses (website shortcuts). A shortcut opens in the default browser and
-/// shows the site's own icon, fetched from the site itself (`/apple-touch-icon.png`, else the icon `<link>` in its
-/// page, else `/favicon.ico`; never a third-party service) and kept in ~/Library/Caches/Petal/sites, with a small
-/// globe at the bottom right, like macOS's web apps.
+/// Websites' addresses, and their icons for a note's link cards: fetched from the site itself (`/apple-touch-icon.png`,
+/// else the icon `<link>` in its page, else `/favicon.ico`; never a third-party service) and kept in
+/// ~/Library/Caches/Petal/sites.
 @MainActor @Observable
 final class Sites {
     static let shared = Sites()
-    /// Goes up when a fetched icon arrives, so the views showing a globe draw it.
+    /// Goes up when a fetched icon arrives, so the views waiting for it draw it.
     private var arrived = 0
     @ObservationIgnored private var images: [String: NSImage] = [:]
     @ObservationIgnored private var fetching: Set<String> = []
@@ -22,7 +20,7 @@ final class Sites {
 
     // MARK: Addresses
 
-    /// A dock entry that's a website, not an app.
+    /// A web address, not an app.
     nonisolated static func isWeb(_ id: String) -> Bool {
         let lower = id.lowercased()
         return lower.hasPrefix("https://") || lower.hasPrefix("http://")
@@ -37,8 +35,8 @@ final class Sites {
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
-    /// What someone typed or pasted, as a website shortcut ("figma.com" → "https://figma.com"), or nil when it
-    /// doesn't look like a web address.
+    /// What someone typed or pasted, as a web address ("figma.com" → "https://figma.com"), or nil when it doesn't look
+    /// like one.
     nonisolated static func address(_ typed: String) -> String? {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !text.contains(" "), !text.hasPrefix("/"), !text.hasPrefix("~") else { return nil }
@@ -52,20 +50,7 @@ final class Sites {
         return "https://" + text
     }
 
-    static func open(_ id: String) {
-        guard let url = URL(string: id) else { return }
-        NSWorkspace.shared.open(url)
-    }
-
     // MARK: Icons
-
-    /// The site's icon, or a globe while it's fetched (or when it has none): a website shortcut the person put in
-    /// their dock.
-    func icon(_ id: String) -> NSImage? {
-        if let image = cachedIcon(id) { return image }
-        requestIcon(id)
-        return nil
-    }
 
     /// The site's icon only if it's already here (in memory or in Petal's cache): drawing a note's link card never
     /// fetches anything.
@@ -96,7 +81,7 @@ final class Sites {
         }
     }
 
-    /// Fetches the site's icon (bounded, streamed): for a dock shortcut, or a link the person pasted or typed.
+    /// Fetches the site's icon (bounded, streamed): for a link the person pasted or typed.
     func requestIcon(_ id: String) {
         guard let host = Self.domain(id), images[host] == nil else { return }
         // Petal's own cache first (read off the main thread), the site only when it has none.
@@ -213,85 +198,8 @@ final class Sites {
         return found.sorted { $0.score > $1.score }.map(\.href)
     }
 
-    /// A big square icon (an apple-touch-icon) fills its tile; a small favicon sits in the middle of it.
-    nonisolated static func fullBleed(_ image: NSImage) -> Bool {
-        let pixels = image.representations.map { CGFloat($0.pixelsWide) }.max() ?? image.size.width
-        return pixels >= 114 && abs(image.size.width - image.size.height) < 1
-    }
-
     nonisolated private static func png(_ image: NSImage) -> Data? {
         guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return nil }
         return rep.representation(using: .png, properties: [:])
-    }
-
-    /// A website shortcut's icon as one picture (for menus and places that want an NSImage): the site's icon on a
-    /// tile, with the globe badge.
-    func tile(_ id: String, size: CGFloat = 64) -> NSImage {
-        let favicon = icon(id)
-        let globe = NSImage(systemSymbolName: "globe", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: size * 0.4, weight: .regular).applying(.init(paletteColors: [NSColor(white: 0.45, alpha: 1)])))
-        let badgeGlobe = NSImage(systemSymbolName: "globe", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: size * 0.2, weight: .semibold).applying(.init(paletteColors: [.white])))
-        return NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
-            let inset = rect.insetBy(dx: size * 0.06, dy: size * 0.06)
-            let tile = NSBezierPath(roundedRect: inset, xRadius: size * 0.22, yRadius: size * 0.22)
-            NSColor(white: 0.97, alpha: 1).setFill()
-            tile.fill()
-            if let favicon, Self.fullBleed(favicon) {
-                NSGraphicsContext.saveGraphicsState()
-                tile.addClip()
-                favicon.draw(in: inset, from: .zero, operation: .sourceOver, fraction: 1)
-                NSGraphicsContext.restoreGraphicsState()
-            } else if let favicon {
-                favicon.draw(in: inset.insetBy(dx: size * 0.16, dy: size * 0.16), from: .zero, operation: .sourceOver, fraction: 1)
-            } else if let globe {
-                globe.draw(in: inset.insetBy(dx: size * 0.2, dy: size * 0.2))
-            }
-            let side = size * 0.36
-            let badge = NSRect(x: rect.maxX - side, y: rect.minY, width: side, height: side)
-            NSColor.white.setFill()
-            NSBezierPath(ovalIn: badge).fill()
-            NSColor(red: 0.2, green: 0.5, blue: 1, alpha: 1).setFill()
-            NSBezierPath(ovalIn: badge.insetBy(dx: side * 0.09, dy: side * 0.09)).fill()
-            badgeGlobe?.draw(in: badge.insetBy(dx: side * 0.2, dy: side * 0.2))
-            return true
-        }
-    }
-}
-
-/// A website shortcut in the dock: the site's icon on a light tile, with a globe badge at the bottom right.
-struct SiteIcon: View {
-    let id: String
-    let size: CGFloat
-
-    var body: some View {
-        let image = Sites.shared.icon(id)
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).fill(Color(white: 0.97))
-                .overlay(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous).strokeBorder(.black.opacity(0.08)))
-            if let image, Sites.fullBleed(image) {
-                // A touch icon is a whole tile already, as on a phone's home screen.
-                Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
-                    .clipShape(.rect(cornerRadius: size * 0.22, style: .continuous))
-            } else if let image {
-                Image(nsImage: image).resizable().interpolation(.high).scaledToFit().padding(size * 0.17)
-            } else {
-                Image(systemName: "globe").font(.system(size: size * 0.46)).foregroundStyle(Color(white: 0.45))
-            }
-        }
-        .frame(width: size * 0.88, height: size * 0.88)
-        .frame(width: size, height: size)
-        .overlay(alignment: .bottomTrailing) { GlobeBadge(size: size * 0.36) }
-    }
-}
-
-struct GlobeBadge: View {
-    let size: CGFloat
-
-    var body: some View {
-        Image(systemName: "globe").font(.system(size: size * 0.6, weight: .semibold)).foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(Color(red: 0.2, green: 0.5, blue: 1), in: .circle)
-            .overlay(Circle().strokeBorder(.white, lineWidth: max(1, size * 0.09)))
     }
 }

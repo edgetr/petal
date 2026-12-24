@@ -46,7 +46,7 @@ struct AppWindow: Identifiable, Equatable {
 
 /// Windows through macOS's Accessibility API: which windows an app has, which are minimized, the title of the
 /// window in front, and bringing one particular window forward. The person allows it once in System Settings, Privacy &
-/// Security (`list`); until then these answer empty and the dock still works.
+/// Security (`list`); until then these answer empty and the rest of Petal still works.
 @MainActor
 enum Windows {
     nonisolated static var trusted: Bool { AXIsProcessTrusted() }
@@ -70,13 +70,13 @@ enum Windows {
         overrides ? howToAdd + " Already there? Remove it with − first." : giveAgain
     }
 
-    /// Every Accessibility call gives up after 0.3 s, so a hung app can't hang the dock. Called once at start.
+    /// Every Accessibility call gives up after 0.3 s, so a hung app can't hang Petal. Called once at start.
     static func limitWaiting() {
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.3)
     }
 
-    /// Brings an app forward. Petal's dock never becomes the active app, and macOS lets only the active app hand
-    /// activation on, so this goes through Launch Services, which may always do it.
+    /// Brings an app forward. macOS lets only the active app hand activation on, and Petal often isn't it (a note
+    /// never makes it so), so this goes through Launch Services, which may always do it.
     static func bringForward(_ app: NSRunningApplication) {
         guard let url = app.bundleURL else { app.activate(); return }
         let configuration = NSWorkspace.OpenConfiguration()
@@ -105,12 +105,12 @@ enum Windows {
     }
 
     /// An app's windows. `everywhere`: those on a run's hidden display too (only Petal AI's tools ask, for the run
-    /// whose display it is); otherwise only the ones on the person's screens, so the dock's previews, its window
-    /// lists, minimizing and notes never show or take a window the person can't see.
+    /// whose display it is); otherwise only the ones on the person's screens, so notes and Petal AI's
+    /// window list never show or take a window the person can't see.
     nonisolated static func windows(of pid: pid_t, everywhere: Bool = false) -> [AppWindow] {
         guard trusted else { return [] }
         let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.3)   // a hung app mustn't hang the dock
+        AXUIElementSetMessagingTimeout(app, 0.3)   // a hung app mustn't hang Petal
         guard let list: [AXUIElement] = value(app, kAXWindowsAttribute) else { return [] }
         var result: [AppWindow] = []
         for (index, window) in list.enumerated() {
@@ -146,7 +146,7 @@ enum Windows {
     /// Each focus request; a later one makes an earlier one stand down, its delayed retries included. A counter
     /// behind a lock, so a new request reaches it at once, never waiting behind an app that's slow to answer.
     nonisolated static let focusing = Generation()
-    /// Where focusing happens: every Accessibility call and Launch Services, never on the dock's main thread.
+    /// Where focusing happens: every Accessibility call and Launch Services, never on Petal's main thread.
     nonisolated static let focusQueue = DispatchQueue(label: "petal.windows.focus", qos: .userInitiated)
 
     static func focus(_ window: AppWindow, onScreen: Bool = false) {
@@ -227,34 +227,6 @@ enum Windows {
         }
     }
 
-    /// Presses the app's menu item whose shortcut is ⌘ plus `key` (no other modifiers), the way choosing it from the
-    /// menu would. Returns false when there's none, or no Accessibility. Off the main thread.
-    nonisolated static func pressMenuItem(pid: pid_t, key: String) -> Bool {
-        guard trusted else { return false }
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.5)
-        guard let bar: AXUIElement = value(app, kAXMenuBarAttribute),
-              let menus: [AXUIElement] = value(bar, kAXChildrenAttribute) else { return false }
-        func find(_ element: AXUIElement, depth: Int) -> AXUIElement? {
-            guard depth < 4, let children: [AXUIElement] = value(element, kAXChildrenAttribute) else { return nil }
-            for child in children {
-                if let char: String = value(child, kAXMenuItemCmdCharAttribute), char.uppercased() == key,
-                   let modifiers: Int = value(child, kAXMenuItemCmdModifiersAttribute), modifiers == 0,
-                   (value(child, kAXEnabledAttribute) as Bool?) != false {
-                    return child
-                }
-                if let found = find(child, depth: depth + 1) { return found }
-            }
-            return nil
-        }
-        for menu in menus.dropFirst() {   // the first is the Apple menu (Lock Screen, Log Out): the Mac's, not the app's
-            if let item = find(menu, depth: 0) {
-                return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
-            }
-        }
-        return false
-    }
-
     nonisolated static func value<T>(_ element: AXUIElement, _ attribute: String) -> T? {
         var raw: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, attribute as CFString, &raw) == .success, let raw else { return nil }
@@ -262,7 +234,7 @@ enum Windows {
     }
 }
 
-// MARK: - Managing windows (tiling)
+// MARK: - Which windows are where
 
 /// A window on a Desktop that's showing, as the window server lists it (front to back): its id, owner, and frame in
 /// Accessibility's coordinates.
@@ -274,21 +246,25 @@ struct ScreenWindow: Equatable {
 }
 
 extension Windows {
-    /// Tiling, from launch to quit (App.swift's start and stop).
-    static func startManaging() { Tiling.start() }
-
-    static func stopManaging() { Tiling.stop() }
-
     private typealias GetWindow = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
     /// `_AXUIElementGetWindow`, the private call every window manager uses to tie an Accessibility window to the
-    /// window server's id. Looked up at run time, so a macOS without it leaves tiling idle
-    /// instead of failing to launch.
+    /// window server's id. Looked up at run time, so a macOS without it leaves what needs it
+    /// idle instead of failing to launch.
     nonisolated private static let getWindow: GetWindow? = {
         guard let pointer = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow") else { return nil }   // RTLD_DEFAULT
         return unsafeBitCast(pointer, to: GetWindow.self)
     }()
 
-    nonisolated static var canManage: Bool { getWindow != nil }
+    /// A frame in Accessibility's coordinates (from the top left), from AppKit's (from the bottom left); `mainTop` is the
+    /// main screen's frame.maxY.
+    nonisolated static func toAX(_ rect: CGRect, mainTop: CGFloat) -> CGRect {
+        CGRect(x: rect.minX, y: mainTop - rect.maxY, width: rect.width, height: rect.height)
+    }
+
+    /// The window is on a Desktop that's showing: it can come forward at once.
+    static func isOnScreen(_ window: AppWindow) -> Bool {
+        !window.minimized && onScreen().contains { $0.pid == window.pid && $0.frame.equalTo(window.frame, within: 4) }
+    }
 
     /// The window server's id of an Accessibility window.
     nonisolated static func id(of element: AXUIElement) -> CGWindowID? {
@@ -357,19 +333,6 @@ extension Windows {
         return CGRect(origin: point, size: extent)
     }
 
-    /// An ordinary document window (not a dialog, sheet, palette or panel).
-    static func isStandard(_ element: AXUIElement) -> Bool {
-        (value(element, kAXSubroleAttribute) as String?) == kAXStandardWindowSubrole as String
-    }
-
-    static func isResizable(_ element: AXUIElement) -> Bool {
-        var settable: DarwinBoolean = false
-        return AXUIElementIsAttributeSettable(element, kAXSizeAttribute as CFString, &settable) == .success && settable.boolValue
-    }
-
-    static func isMinimized(_ element: AXUIElement) -> Bool { value(element, kAXMinimizedAttribute) ?? false }
-    static func isFullScreen(_ element: AXUIElement) -> Bool { value(element, "AXFullScreen") ?? false }
-
     /// Moves (and, with `size`, resizes) a window at once, with no animation. Apps that turn on Accessibility's
     /// enhanced interface (for VoiceOver and the like) animate every move, so it's off for the moment of the move, as
     /// Rectangle and AeroSpace do. Returns the frame the app accepted.
@@ -417,27 +380,14 @@ extension Windows {
     /// full-screen app's Space).
     static func screens() -> [(screen: NSScreen, frame: CGRect, visible: CGRect, desktop: Int?)] {
         let top = Screens.all.first?.frame.maxY ?? 0
-        return Screens.all.map { ($0, ScreenArea.toAX($0.frame, mainTop: top), ScreenArea.toAX($0.visibleFrame, mainTop: top), Spaces.desktop(on: $0)) }
-    }
-
-    /// Where a window may go on a screen: its visible frame, less Petal's dock strip while the dock shows and doesn't
-    /// auto-hide (and, with `respectClear`, only while keepWindowsClear is on).
-    static func usableArea(frame: CGRect, visible: CGRect, respectClear: Bool) -> CGRect {
-        guard PetalApp.started else { return visible }
-        let app = PetalApp.shared, config = app.config
-        guard app.docks.shown, !config.autoHide, !respectClear || config.keepWindowsClear else { return visible }
-        // The same strip as Dock.swift's keepWindowsClear keeps: up to the dock's glass.
-        let top = Screens.all.first?.frame.maxY ?? 0
-        let screen = Screens.all.first { ScreenArea.toAX($0.frame, mainTop: top).equalTo(frame, within: 1) }
-        guard let reserve = app.docks.reach(on: screen) else { return visible }
-        return ScreenArea.usable(visible: visible, screen: frame, position: config.position, reserve: reserve)
+        return Screens.all.map { ($0, toAX($0.frame, mainTop: top), toAX($0.visibleFrame, mainTop: top), Spaces.desktop(on: $0)) }
     }
 }
 
-/// What windows do, for the dock, tiling and Petal Notes: macOS tells other apps nothing about windows opening, closing,
+/// What windows do, for Petal Notes and Petal AI: macOS tells other apps nothing about windows opening, closing,
 /// moving or minimizing, except through an Accessibility observer on each app. Observers run only while something
 /// listens and Petal may use Accessibility, and start or stop when that permission changes, without a restart. They
-/// live on a thread of their own (`AXWatcher`): adding one asks the app, and a hung app must never stall the dock.
+/// live on a thread of their own (`AXWatcher`): adding one asks the app, and a hung app must never stall Petal.
 /// Listeners hear about them on the main thread.
 @MainActor
 final class WindowEvents {
@@ -477,8 +427,7 @@ final class WindowEvents {
     }
 
     /// Accessibility allowed (or taken away) in System Settings takes effect within a second, for whoever listens
-    /// (the dock, Petal Notes, the Mission Control watcher), whichever dock is chosen: polled here while anyone
-    /// listens (NoteShelf.permissionPoll), never only on the dock's own timer.
+    /// (Petal Notes, the Mission Control watcher): polled here while anyone listens (NoteShelf.permissionPoll).
     private var permissionTimer: Timer?
 
     private func pollPermission() {
@@ -518,7 +467,7 @@ final class WindowEvents {
             // Told to whoever places things by windows (Petal Notes): taken away, hide; given back, read afresh.
             for handler in liveWatchers.values { handler(live) }
         }
-        if live { AXWatcher.shared.watchDock() }   // after Petal restarts macOS's Dock, for Mission Control
+        if live { AXWatcher.shared.watchDock() }   // after macOS's Dock restarts, for Mission Control
     }
 
     fileprivate func send(_ event: Event) {
@@ -595,7 +544,7 @@ final class AXWatcher: @unchecked Sendable {
     private var titleWatched: Set<AXUIElement> = []
 
     /// On the app itself: windows opening, focus, hiding, and (as well as on each window, for one not watched yet)
-    /// minimizing, so a minimized window reaches the dock even if its own observer was never added.
+    /// minimizing, so a minimized window is heard of even if its own observer was never added.
     private static let appNotifications = [kAXWindowCreatedNotification, kAXFocusedWindowChangedNotification,
                                            kAXApplicationHiddenNotification, kAXApplicationShownNotification,
                                            kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification]
@@ -662,8 +611,8 @@ final class AXWatcher: @unchecked Sendable {
         perform { [self] in wantsTitles = on }
     }
 
-    /// Watches macOS's Dock again if it isn't watched, or if the one watched has gone: Petal restarts it when it
-    /// hides it, and macOS doesn't always say the old one quit, so a watch could stay on a Dock that's gone and
+    /// Watches macOS's Dock again if it isn't watched, or if the one watched has gone: it restarts now and then,
+    /// and macOS doesn't always say the old one quit, so a watch could stay on a Dock that's gone and
     /// Mission Control would go unheard. Asks Launch Services, so it's on this thread.
     func watchDock() {
         perform { [self] in

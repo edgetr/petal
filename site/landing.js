@@ -16,67 +16,41 @@ theme.onclick = () => {
   } catch {}
 };
 
-const film = $("dialog"),
-  player = $("video");
-$("#watch").onclick = (event) => {
-  if (!film.showModal) return;
-  event.preventDefault();
-  film.showModal();
-  player.play().catch(() => {});
-};
-$(".close", film).onclick = () => film.close();
-film.onclick = (e) => {
-  if (e.target === film) film.close();
-};
-film.onclose = () => player.pause();
-
-// Sample app actions show local illustrations only.
-const examples = {
-  finder: ["Finder", "Keep a folder in the dock and open its files from there."],
-  browser: ["Browser", "Keep websites in the dock beside your apps."],
-  mail: ["Mail", "Drop a note on Mail to make it a draft."],
-  calendar: ["Calendar", "Drop a note on Calendar to make it an event."],
-  music: ["Music", "See what’s playing and each open window.", "preview-music"],
-  notes: ["Petal Notes", "Drag a note off the pad onto a tab, a PDF or a chat.", "hero-dentist"],
-  ai: ["Petal AI", "Ask Petal AI to do something in your apps. Escape stops it.", "card-use"],
-  trash: ["Trash", "Drag files here to move them to the Trash."],
-};
-const panel = $(".pop"),
-  dock = $(".playground");
-let active;
-function hidePreview(restoreFocus = false) {
-  if (!active) return;
-  active.setAttribute("aria-expanded", "false");
-  panel.hidden = true;
-  if (restoreFocus) active.focus();
-  active = null;
-}
-for (const b of $$("[data-demo]")) {
-  b.setAttribute("aria-expanded", "false");
-  b.onclick = () => {
-    if (active === b) return hidePreview();
-    hidePreview();
-    const [name, info, image] = examples[b.dataset.demo];
-    $(".pop h3").textContent = name;
-    $(".pop p").textContent = info;
-    const sample = $(".example");
-    sample.hidden = !image;
-    if (image) sample.src = "assets/" + image + ".webp";
-    active = b;
-    active.setAttribute("aria-expanded", "true");
-    panel.hidden = false;
+// The sample notes: picked up and put down anywhere in the garden, as in Petal.
+const garden = $(".garden");
+let above = 1;
+for (const paper of $$(".paper")) {
+  let x = 0,
+    y = 0,
+    grab;
+  paper.onpointerdown = (event) => {
+    if (event.button) return;
+    const box = paper.getBoundingClientRect(),
+      room = garden.getBoundingClientRect();
+    grab = {
+      x: event.clientX - x,
+      y: event.clientY - y,
+      left: room.left - box.left + x,
+      right: room.right - box.right + x,
+      up: room.top - box.top + y,
+      down: room.bottom - box.bottom + y,
+    };
+    paper.setPointerCapture(event.pointerId);
+    paper.style.zIndex = ++above;
+    paper.classList.add("held");
+  };
+  paper.onpointermove = (event) => {
+    if (!grab) return;
+    x = Math.min(grab.right, Math.max(grab.left, event.clientX - grab.x));
+    y = Math.min(grab.down, Math.max(grab.up, event.clientY - grab.y));
+    paper.style.translate = `${x}px ${y}px`;
+    garden.classList.add("moved");
+  };
+  paper.onpointerup = paper.onpointercancel = () => {
+    grab = null;
+    paper.classList.remove("held");
   };
 }
-$(".pop .close").onclick = () => hidePreview(true);
-document.addEventListener("click", (e) => {
-  if (!dock.contains(e.target)) hidePreview();
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") hidePreview(true);
-});
-dock.addEventListener("focusout", (e) => {
-  if (e.relatedTarget && !dock.contains(e.relatedTarget)) hidePreview();
-});
 
 // The example a section shows is kept in the address (?note=pdf), so a link or a refresh opens on it.
 function examplesIn(section, name) {

@@ -40,10 +40,8 @@ rm -f "$log"
 BIN="$(swift build -c release "${ARCH_FLAGS[@]}" --show-bin-path)"
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Petal" "$APP/Contents/MacOS/Petal"
-# Draws Calendar's and Clock's icons as they are now (LiveIcons).
-cp "$BIN/PetalIcons" "$APP/Contents/Helpers/PetalIcons"
 # The icon: Assets.car holds every appearance (light, dark, tinted, clear); Petal.icns is the fallback.
 cp "$ROOT/brand/macos/Assets.car" "$ROOT/brand/macos/Petal.icns" "$APP/Contents/Resources/"
 # Everything in macos/Resources goes into the app as it is: the AI apps' marks (claude.svg, openai.svg); the
@@ -77,7 +75,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIconFile</key><string>Petal</string>
   <key>CFBundleIconName</key><string>Petal</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
-  <key>LSUIElement</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHumanReadableCopyright</key><string>Edgetr. MIT License.</string>
   <key>NSServices</key>
@@ -105,8 +102,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
       <key>UTTypeConformsTo</key><array><string>public.data</string></array>
     </dict>
   </array>
-  <key>NSCalendarsWriteOnlyAccessUsageDescription</key><string>When you drop a note on Calendar in the dock, Petal adds it as an event, after asking you.</string>
-  <key>NSAppleEventsUsageDescription</key><string>Petal reads which site a browser tab is on, for notes stuck to a tab and for Petal AI. It also shows what's playing in Music and Spotify, and opens and empties the Trash in Finder.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Petal reads which site a browser tab is on, for notes stuck to a tab and for Petal AI, and which message is open in Mail when you put a task away.</string>
 </dict>
 </plist>
 PLIST
@@ -124,7 +120,6 @@ if [ "$IDENTITY" != "-" ]; then
   fi
 fi
 
-codesign "${SIGN_FLAGS[@]}" --identifier tech.edgetr.petal.icons "$APP/Contents/Helpers/PetalIcons"
 codesign "${SIGN_FLAGS[@]}" --entitlements Petal.entitlements "$APP"
 codesign --verify --deep --strict "$APP"
 

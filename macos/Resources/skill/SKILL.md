@@ -1,28 +1,27 @@
 ---
 name: petal
-description: Petal, the user's dock on their Mac, with Petal Notes and Petal AI. Use when the user asks to change, explain or fix anything about their dock, its apps, look, notes or AI, or when something about Petal seems broken.
+description: Petal, the user's sticky notes on their Mac, with Petal AI. Use when the user asks about their Petal notes, or to change, explain or fix anything about Petal, its notes, AI, vault, routines or settings, or when something about Petal seems broken.
 metadata:
-  short-description: Change, explain and fix the Petal dock
+  short-description: Use, change and fix Petal, the user's notes
 ---
 
 # Petal
 
-Petal is the user's dock, from Edgetr (free, open source: github.com/edgetr/petal): Petal.app, which replaces
-macOS's Dock (macOS 26 and later) and looks and works like it until the user changes it. It is one dock: one list
-of apps and website shortcuts, the same on every Desktop, with Petal AI, the vault, routines and Petal Notes. This
-skill is installed by Petal itself.
+Petal is the user's note app, from Edgetr (free, open source: github.com/edgetr/petal): Petal.app (macOS 26 and later).
+Its notes are paper stuck to what the user is looking at (a sentence, a browser tab, a window, an app, a file, a person,
+a Desktop, the screen), and a note can do things: `@Petal` and a request on a line. With it come Petal AI, the vault and
+routines. Until 3.0 Petal was also a dock that took the place of macOS's; it isn't one now, and macOS's own Dock is the
+only one. This skill is installed by Petal itself.
 
-## Changing the dock
+## Using and changing Petal
 
-Any AI agent on this Mac can change the dock: Petal's own panel, or Claude Code and Codex in another app or a terminal. Petal
+Any AI agent on this Mac can use Petal: Petal's own chat, or Claude Code and Codex in another app or a terminal. Petal
 registers its MCP server (`petal`) with Claude Code and Codex and puts `petal` on the PATH (setting `otherAgents`).
 Use, in this order:
 
 1. Petal's MCP tools, when the `petal` server is connected: `petal_get_state` first, then `petal_set_settings`,
-   `petal_set_dock`, `petal_list_apps`, `petal_reload`, `petal_reset_settings` (every setting back to its default:
-   ask first). The dock's apps are changed with `petal_set_dock`: `add` puts apps at the end, `remove` takes some
-   out, and `apps` is the whole list in the order it shows, which is how to reorder (bundle ids from
-   `petal_list_apps`; an `https://` address is a website shortcut). Finder is always first and isn't in the list.
+   `petal_reload`, `petal_reset_settings` (every setting back to its default: ask first), `petal_list_apps` (the
+   apps on this Mac, by name and bundle id).
    Petal AI's tools are done by the running Petal with its own permissions: `petal_look` (what's in front:
    app, window, browser tab address, selected text; with `text: true` the window's words in reading order (a page,
    a document, a thread; long ones in parts, `find` for the passages around a word): read them to answer about or
@@ -39,7 +38,7 @@ Use, in this order:
    order, with an id (e12) on whatever can be used, so a model that can't see pictures can work in it. `petal_act`
    presses, types into, focuses or scrolls one by id, chooses an item of a pop-up menu (`choose`, with its name in
    `text`), a menu bar item by path ("File > Export…") or presses a key (cmd-s), through Accessibility with Petal's
-   own pink pointer. In a sticky note, on the note's own window, it works in the background instead (no pointer,
+   own pink pointer. From a note, on the note's own window, it works in the background instead (no pointer,
    nothing comes forward, the user's keyboard untouched); what can't be done there (menus and keys in the app the
    user is using, copying and pasting, the vault, a tab that isn't showing) comes back as "needs the window in
    front": ask the user to click that window, then `petal_ui` again. The
@@ -68,7 +67,8 @@ Use, in this order:
    open) that the user never used, with nothing unsaved, is quit; a window you opened and left empty is closed;
    anything else comes to the user's screen then. Petal's questions, Buy and the vault's card still show to
    the user where they are. `petal_windows` with `action: show` brings your windows to their screen (what you
-   showed is theirs and stays when you're done); they can do it themselves with Show me in the AI button's preview.
+   showed is theirs and stays when you're done); they can do it themselves with Show me on the card of what's at
+   work (Petal's menu in the menu bar and in the Dock).
    Two runs take turns on one app: while another run uses an app on its display, your open or act in that app
    waits ("Waiting for TextEdit") until it's done or lets the app go, and you never see or touch its windows.
    Where you need real keys in an app the user is using right now, Petal waits for them to leave it first.
@@ -103,25 +103,21 @@ Use, in this order:
    (in another app or a terminal), the first time you use an item in a project (or make a login there) Petal asks the user:
    Always allow in this project (Claude Code or Codex only), Allow once or Don't allow. They can allow it ahead in Settings ›
    Vault › Agents; an unanswered card counts as Don't allow after two minutes. API keys for commands: see below.
-   ⌃⌥Space, the menu bar's mark or the AI button (`aiButton`, off for a new dock) opens the quick question: a chat
-   stuck nowhere, over the dock. Its Stick here turns the
-   conversation into a Petal Note on what was in front.
-   Petal Notes (`notes`): the user's own notes on paper, stuck to places (a sentence, a browser tab, a window,
+   ⌃⌥Space or the menu bar's mark opens the quick question: a chat stuck nowhere, at the bottom of the screen. Its
+   Stick here turns the conversation into a Petal Note on what was in front.
+   Petal Notes: the user's own notes on paper, stuck to places (a sentence, a browser tab, a window,
    all of an app, a file in any app, a Desktop, or the screen itself, where a note shows on every Desktop whatever is
    in front), one Markdown file per note in a notebook (a folder; Inbox by default), in iCloud Drive's Petal Notes
-   when iCloud Drive is on (`notesFolder` picks another folder). The person makes one from the note pad in the dock
-   (`notesPad`, off for a new dock: a click for a note on what's in front, or a paper dragged off it and let go anywhere; holding Option
-   keeps it on screen), with ⌃⌥N, or with Note by selected text; a paper dragged anywhere stays there. `petal_notes`
+   when iCloud Drive is on (`notesFolder` picks another folder). The person makes one with ⌃⌥N (on what's in front), with New note in
+   the menu bar's mark or the Dock's menu, or with Note by selected text; a paper dragged anywhere stays there. `petal_notes`
    searches them (`query`, `notebook`, `here: true` for the ones on what's in front), `petal_note_read` reads one,
    `petal_note_write` writes one (no `id`: a new note, `stick: "here"` sticks it to what's in front; with `id`:
    replaces its words, or `append: true`), `petal_note_move` puts one in another notebook, `petal_note_stick` sticks
    one to what's in front (with Petal's viewer in front: its file and page, or its selected passage) (`to`: tab,
    window, app, file, desktop, screen or person; `also: true` keeps its other places). A
    note on a person shows beside their conversation in Messages, WhatsApp, Telegram, Slack and Mail. The Petal Notes
-   window (the menu bar's mark) shows every note by notebook, as a grid or a canvas, with search and the Coming back,
-   Watching and Helpers at work views (each listed while it holds a note). A notebook kept in the dock is a folder stack (its folder in `stackFolders`);
-   dropping a note on an app in the dock uses it there (Mail: a draft; Calendar: an event, asked first; else the
-   clipboard), never sending anything. A Private notebook's notes aren't given to you unless the user asks from
+   window (Petal in the Dock, or the menu bar's mark) shows every note by notebook, as a grid or a canvas, with search and the Coming back,
+   Watching and Helpers at work views (each listed while it holds a note). A Private notebook's notes aren't given to you unless the user asks from
    inside it: don't look for them another way (reading its files by hand). The tools
    name each note by a handle (`id`), never a file or path (a title works only when one note has it; two alike, the
    answer lists their ids), show its pictures as `![picture N]` (write them back as
@@ -157,7 +153,7 @@ Use, in this order:
    user allows it, keeping the original beside it).
    Changes apply instantly.
 2. The `petal` command: `petal get` (everything, with each setting's help), `petal set <key> <json value>`,
-   `petal restart`, `petal apps` (the dock's apps, in order), `petal dock petal|macos`,
+   `petal settings <page>`, `petal restart`,
    `petal run --key "<title>" -- <command>` (a command with an API key from the vault, below). `petal help` lists
    them all.
 3. The files in `~/.config/petal/`; Petal reloads them within a second:
@@ -171,13 +167,7 @@ Use, in this order:
   until the path is fixed or emptied, when Petal finds the app itself.
   Agents' grants (Always allow in this project on a vault card) live in the Keychain, not in a file: an agent gets
   one only from the person, on the card or in Settings › Vault › Agents.
-- `dock.json`: the dock itself. `apps` (its apps in the order they show: bundle ids, and `https://` addresses for
-  website shortcuts, shown with the site's own icon and a globe badge), `position` (bottom, left, right),
-  `autoHide`, `dock` (petal or macos), `keepWindowsClear`, `folders` (how each folder shows, as its own menu sets it:
-  leave it). Folders and files by the Trash are the setting `stackFolders`. There is no `modes.json`: one from an earlier Petal,
-  which had focus modes, was moved into `apps` (its default mode's) the first time this Petal opened, and nothing
-  reads one now.
-- `instructions.md`: the user's own notes for the AI in Petal's panel.
+- `instructions.md`: the user's own notes for Petal AI, added to every chat.
 - `instructions.draft.md`: the notes typed in Settings, there only while they and a change made elsewhere
   wait for the user to pick one. Petal keeps it; leave it alone.
 - Petal Notes: `iCloud Drive/Petal Notes/<notebook>/<note>.md` (or `~/Library/Application Support/Petal/Notes`,
@@ -205,15 +195,8 @@ Use, in this order:
 
 Keep the JSON valid: Petal won't overwrite a file it can't read, and won't apply it either.
 
-More that shapes a dock:
-
-- **Shortcuts** (`shortcuts`): Control-Option-Space opens the AI panel, Control-Option-= the "+" search, and
-  Control-Option-N makes a new Petal Note where you are; only where free.
-- **What's Petal's own in the dock:** its buttons before Finder (`aiButton`, `notesPad`, `addButton`) and its looks
-  (`appGlow`, `hoverLift`, `idleOpacity`, `windowCycling`: a click on the app in front goes through its windows).
-- **Magnification** (`magnification`, `magnificationAmount`) and Petal's menu bar mark (`menuBarIcon`).
-- **Tiling** (`tiling`, `tilingGaps`, `tilingFloat`): Petal tiles each Desktop's windows, as a tiling window manager
-  does; Control-Option-arrows focus, with Shift swap, Control-Option-T floats a window, Control-Option-R rebalances.
+Shortcuts (`shortcuts`): Control-Option-N makes a new note where the user is, and Control-Option-Space opens Petal AI;
+only where free. `accentColor` and `pointerColor` are Petal's colors; `menuBarIcon` is its mark in the menu bar.
 
 ## Testing with the user's keys and logins
 
@@ -241,8 +224,8 @@ When the user says "get the Anthropic key from Petal to test this" or "use the l
 
 1. Run `petal doctor` (add `--json` for details). It checks the app, the files, the AI apps and their sign-in,
    Petal's tools and the logs, and says what's wrong in plain words.
-2. Run `petal doctor --fix` for what it can repair safely (it backs up any file it replaces, gives macOS its Dock
-   back when Petal isn't running, installs this skill again). Run `petal doctor` again to confirm.
+2. Run `petal doctor --fix` for what it can repair safely (it backs up any file it replaces, and
+   installs this skill again). Run `petal doctor` again to confirm.
 3. If a problem remains, or it's a bug in Petal itself, offer to report it: `petal report "<one line on what
    happened>"`. It shows the report first (redacted: no username, no window titles, no file contents) and files a
    GitHub issue on edgetr/petal with the `gh` CLI when it's signed in, or opens a filled-in issue page otherwise.
@@ -257,23 +240,22 @@ When the user says "get the Anthropic key from Petal to test this" or "use the l
 - Petal's AI is optional and uses the user's own Claude Code or Codex (`aiProviders`, `chatProvider`). Its usage
   counts toward the user's own plan, or toward an API key (`claudeAuth` / `codexAuth`: `subscription` or `api`). The key is pasted in Settings › Petal AI and kept in the Keychain; only Petal's own runs use it. Never ask for a
   key, put one in a file or the environment, or change `~/.claude`, `~/.codex` or their logins to switch.
-- The settings window (the menu bar's mark, or the dock's right-click menu) has a page for each part of Petal: Dock,
-  Look, Notes, Petal AI, Vault, Routines, Privacy, About. The bar across its top finds any setting by name as the
+- The settings window (Command-comma in Petal, or its menu in the menu bar) has a page for each part of
+  Petal: Notes, Petal AI, Vault, Routines, General, Privacy, About. The bar across its top finds any setting by name as the
   user types, and Return hands what they typed to Petal AI. Point the user at a page by these names.
-- While Petal runs, macOS's Dock stays hidden behind it with the same apps, folders, size and edge: an app's menu and
-  a folder's fan or grid are that Dock's own. Never change `com.apple.dock`'s settings or restart the Dock by hand
-  then; changes in System Settings › Desktop & Dock reach Petal. Petal gives it back as it was on quit; `petal restore-dock` gives it back by
-  hand, also when it's still hidden with Petal's dock off (`petal doctor` reports that). Permissions it may need: Accessibility (on macOS
-  27.3 and later it's under "System & App Protection Override" in Privacy & Security; apps' own menus, minimized windows, notes on windows, using apps, tiling), Screen
-  Recording (previews) and Automation for each browser (reading a tab's address) and for Music and Spotify (now
-  playing). Accessibility is offered in the welcome (the dock works without it); the others where they're first used (a window's preview, a note's
-  place menu in a browser, a player's preview), and all four are listed in Settings › Privacy. Accessibility or Screen Recording on in System Settings but missing
+- Petal doesn't touch macOS's Dock. Someone coming from a Petal that was a dock (before 3.0) got theirs back, as it
+  was, the first time this one opened; change it in System Settings › Desktop & Dock.
+- Permissions it may need: Accessibility (on macOS 27.3 and later it's under "System & App Protection Override" in
+  Privacy & Security; notes on windows and sentences, using apps), Screen Recording (screenshots Petal AI is asked for,
+  pictures of windows at work) and Automation for each browser (reading a tab's address, for notes on a tab).
+  Accessibility is offered in the welcome; the others where they're first used, and all are listed in Settings ›
+  Privacy. Accessibility or Screen Recording on in System Settings but missing
   in Petal was given to 2.1.5 or earlier, before Petal's signature changed: the user removes Petal from that list
   with −, then adds it again with +.
 
 ## Changing Petal itself
 
-Make the dock the user's own with settings, its apps and the look first; they apply instantly and survive updates.
+Try the settings first; they apply instantly and survive updates.
 When something truly needs code, change Petal's **personal source**: a git repository of Petal's source that every
 update is combined with, so the user's changes are never lost.
 

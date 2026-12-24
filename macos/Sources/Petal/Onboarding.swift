@@ -2,10 +2,9 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// The first launch: the person's dock as Petal will show it, then only what has to be decided now. "Use Petal" takes
-/// the Dock's place; "Keep macOS's Dock" leaves it, as closing the window does, and Petal's settings can switch any
-/// time. Petal AI and the note pad are offered, off. Everything Petal may be allowed is asked where it's first used;
-/// the one permission here is optional, for what only it can give (apps' own menus, minimized windows).
+/// The first launch: what a note is, and only what has to be decided now. "Get started" (or closing the window) opens
+/// Petal Notes. Everything Petal may be allowed is asked where it's first used; the one permission here is what lets a
+/// note stay on a window or a page.
 @MainActor
 final class Welcome {
     private var window: NSWindow?
@@ -21,14 +20,13 @@ final class Welcome {
         window.isReleasedWhenClosed = false
         window.setGlassContent(WelcomeView { [weak self] in self?.window?.close() }.environment(PetalApp.shared))
         window.letContentGoWhenClosed()
-        // Closed with its own button, without choosing: as "Keep macOS's Dock", so the welcome doesn't come back at
-        // every launch with no dock meanwhile.
+        // Closed with its own button: as "Get started", so the welcome doesn't come back at every launch.
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
             MainActor.assumeIsolated {
                 let app = PetalApp.shared
                 guard !app.config.welcomed else { return }
-                app.config.setDock("welcomed", true)
-                app.useDock("macos")
+                app.config.finishWelcome()
+                app.notesWindow.show()
             }
         }
         window.center()
@@ -40,16 +38,14 @@ final class Welcome {
 struct WelcomeView: View {
     @Environment(PetalApp.self) private var app
     let done: () -> Void
-    @State private var bringDock = true
     @State private var atLogin = true
     @State private var ai = false
-    @State private var notes = false
     /// Checked every second; the window draws again only when it changes.
     @State private var trusted = Windows.trusted
     @State private var asked = false
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     static let width: CGFloat = 640
-    static let height: CGFloat = 472
+    static let height: CGFloat = 508
 
     var body: some View {
         ZStack {
@@ -57,72 +53,57 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 14) {
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 48, height: 48)
-                    Text(local("Set up Petal")).font(.system(size: TextSize.large, weight: .bold))
+                    Text("Welcome to Petal").font(.system(size: TextSize.large, weight: .bold))
                 }
-                WelcomeDock(imported: bringDock, own: (ai ? ["claude"] : []) + (notes ? [DockView.padSlot] : []))
+                WelcomePapers()
+                    .padding(.top, 22)
                 VStack(spacing: 0) {
-                    WelcomeRow(title: "Import macOS’s Dock", hint: "Its apps, folders, size, place and magnification.") {
-                        Image(systemName: "dock.rectangle")
+                    WelcomeRow(title: "A new note on what’s in front") {
+                        PartMark(part: .notes, size: WelcomeLook.mark)
                     } trailing: {
-                        Toggle("", isOn: $bringDock).toggleStyle(.switch).labelsHidden().controlSize(.small)
-                    }
-                    WelcomeRow(title: "Open Petal at login") {
-                        Image(systemName: "power")
-                    } trailing: {
-                        Toggle("", isOn: $atLogin).toggleStyle(.switch).labelsHidden().controlSize(.small)
+                        KeyCaps(text: "⌃⌥N")
                     }
                     // What macOS still needs from the person, once they've asked for it (macOS 27.3's list).
-                    WelcomeRow(title: "Apps’ own menus and minimized windows", help: asked && Windows.overrides && !trusted ? Windows.howToAdd : nil,
-                               hint: "macOS asks for this permission. The dock works without it.") {
+                    WelcomeRow(title: "Notes stay on their window or page", help: asked && Windows.overrides && !trusted ? Windows.howToAdd : nil,
+                               hint: "macOS asks for this permission. Without it, notes stay on the Desktop.") {
                         Image(systemName: "macwindow.on.rectangle")
                     } trailing: {
                         if trusted {
                             AllowedMark()
                         } else {
-                            Button(local("Allow…")) {
+                            Button("Allow…") {
                                 asked = true
                                 Windows.askForPermission()
                             }
                             .buttonStyle(.glass).controlSize(.small)
                         }
                     }
-                    WelcomeRow(title: "Petal AI in the dock", hint: "Ask about what’s on your screen, or have something done.") {
+                    WelcomeRow(title: "Petal AI", hint: "Write @Petal on a note, and it’s done for you there.") {
                         PartMark(part: .ai, size: WelcomeLook.mark)
                     } trailing: {
                         Toggle("", isOn: $ai).toggleStyle(.switch).labelsHidden().controlSize(.small)
                     }
-                    WelcomeRow(title: "Sticky notes in the dock", hint: "Drag one onto a window, a page or a file.") {
-                        PartMark(part: .notes, size: WelcomeLook.mark)
+                    WelcomeRow(title: "Open Petal at login") {
+                        Image(systemName: "power")
                     } trailing: {
-                        Toggle("", isOn: $notes).toggleStyle(.switch).labelsHidden().controlSize(.small)
+                        Toggle("", isOn: $atLogin).toggleStyle(.switch).labelsHidden().controlSize(.small)
                     }
                 }
-                .padding(.top, 14)
+                .padding(.top, 18)
                 Spacer(minLength: 0)
-                HStack(spacing: 12) {
+                HStack {
                     Spacer()
-                    Button(local("Keep macOS’s Dock")) {
-                        app.config.setDock("welcomed", true)
-                        app.useDock("macos")
-                        done()
-                    }
-                    .buttonStyle(.glass)
-                    .controlSize(.large)
-                    Button(local("Use Petal")) {
-                        if bringDock { app.config.importSystemDock() }
-                        if notes { app.config.set("notesPad", true) }
-                        if ai {
-                            // (None on this Mac yet: the chat offers to install it, when it's first opened.)
-                            if app.providers.isEmpty { app.config.set("aiProviders", [Provider.claude.rawValue]) }
-                            app.config.set("aiButton", true)
-                        }
+                    Button("Get started") {
+                        // (None on this Mac yet: the chat offers to install it, when it's first opened.)
+                        if !ai { app.config.set("aiProviders", [String]()) }
+                        else if app.providers.isEmpty { app.config.set("aiProviders", [Provider.claude.rawValue]) }
                         app.openAtLogin = atLogin
-                        app.config.setDock("welcomed", true)
-                        app.useDock("petal")
+                        app.config.finishWelcome()
                         done()
+                        app.notesWindow.show()
                     }
                     .buttonStyle(.glassProminent)
-                    .tint(Part.dock.color)
+                    .tint(Color(nsColor: app.accent))
                     .controlSize(.large)
                     .keyboardShortcut(.defaultAction)
                 }
@@ -140,41 +121,44 @@ struct WelcomeView: View {
             // Start with the AIs already on this Mac switched on, and none otherwise: it's optional.
             guard !Headless.on else { return }   // a benchmark changes no setting by itself
             for provider in Provider.allCases { await app.lookFor(provider) }
-            app.config.set("aiProviders", Provider.allCases.filter { app.paths[$0] != nil }.map(\.rawValue))
+            let found = Provider.allCases.filter { app.paths[$0] != nil }
+            app.config.set("aiProviders", found.map(\.rawValue))
+            ai = !found.isEmpty
             app.aiSetup.refreshAll()
         }
     }
 }
 
-/// The dock Petal will show, as chosen so far: with macOS's Dock's apps and folders, or only what a new one has.
-struct WelcomeDock: View {
-    @Environment(PetalApp.self) private var app
-    let imported: Bool
-    let own: [String]
-    @State private var dock = ScreenDock()
-    static let room: CGFloat = 84
+/// Three notes as they look folded on the screen (the notes' own view), each on something else: a page, a document,
+/// and one with a line for Petal AI.
+struct WelcomePapers: View {
+    private static let papers: [(words: String, place: String, book: String, part: Part, tilt: Double)] = [
+        ("Cheaper on Tuesday\nTry the 7:40, one bag each", "Flights", "Trip", .routines, -2.5),
+        ("Ask about the deposit\nPage 4 says two months", "Lease.pdf", "Home", .notes, 1.5),
+        ("Dinner for six\n@Petal find a table on Friday", "On screen", "Inbox", .ai, -1),
+    ]
+    static let side: CGFloat = 150
 
     var body: some View {
-        let width = WelcomeView.width - 2 * WelcomeLook.margin
-        let length = Self.show(imported ? app.systemDockApps : [], folders: imported ? app.systemDockFolders : [], own: own, in: dock, width: width)
-        DockPicture(dock: dock)
-            .scaleEffect(width / length, anchor: .bottom)
-            .frame(width: width, height: Self.room, alignment: .bottom)
-            .accessibilityElement()
-            .accessibilityLabel(local("Your dock, as Petal will show it"))
+        HStack(spacing: 28) {
+            ForEach(Self.papers, id: \.words) { item in
+                PaperView(paper: Self.sample(item.words, in: item.book), color: NSColor(item.part.color), glass: false, face: .folded,
+                          place: item.place, notebook: item.book, others: "", footer: "")
+                    .allowsHitTesting(false)
+                    .scaleEffect(Self.side / PaperLook.folded)
+                    .frame(width: Self.side, height: Self.side)
+                    .rotationEffect(.degrees(item.tilt))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement()
+        .accessibilityLabel("Three sticky notes: on a page, on a document, and on the screen")
     }
 
-    /// Fills the picture; returns the length it's laid out at: `width`, or, for more than fit there at the smallest icons
-    /// a dock has, longer, to be drawn smaller.
-    private static func show(_ apps: [String], folders: [String], own: [String], in dock: ScreenDock, width: CGFloat) -> CGFloat {
-        let ids = apps.filter { $0 != DockController.finder && Apps.shows($0) }
-        let open = Set(NSWorkspace.shared.personsApplications.compactMap(\.bundleIdentifier))
-        if dock.sizing == nil { dock.sizing = 48 }   // (as macOS's comes; smaller where that many don't fit)
-        let slots = CGFloat(ids.count + folders.count + own.count + 4)   // Finder, the Trash and the lines
-        let length = max(width, slots * DockMetrics(tile: 20, padding: 0).pitch + DockMetrics.margins)
-        dock.picture(ids.map { DockItem(id: $0, pinned: true, running: open.contains($0), windows: 0, here: true, active: false) },
-                     kept: folders.map { (path: $0, file: false) }, own: own, position: "bottom", length: length)
-        return length
+    /// Never saved anywhere.
+    private static func sample(_ words: String, in book: String) -> PaperNote {
+        PaperNote(file: NoteFile(id: "welcome-" + book, created: Date(timeIntervalSinceReferenceDate: 0), body: "# " + words),
+                  url: URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: book + ".md"), notebook: book)
     }
 }
 
@@ -185,7 +169,7 @@ enum WelcomeLook {
     static let mark: CGFloat = 20
 }
 
-/// A part's line mark, the one the site's dock shows for it (notes, Petal AI), drawn in the
+/// A part's line mark, the one the site shows for it (notes, Petal AI), drawn in the
 /// site's 24-point box and scaled to `size`; it takes the color of the text around it.
 struct PartMark: View {
     let part: Part
@@ -254,15 +238,15 @@ struct WelcomeRow<Mark: View, Trailing: View>: View {
             mark.font(.system(size: TextSize.heading)).foregroundStyle(.secondary)
                 .frame(width: WelcomeLook.mark, height: WelcomeLook.mark)
             VStack(alignment: .leading, spacing: 1) {
-                Text(local(title)).font(.system(size: TextSize.body, weight: .medium))
-                if let help { Text(local(help)).font(.system(size: TextSize.small)).foregroundStyle(.secondary).lineLimit(1) }
+                Text(title).font(.system(size: TextSize.body, weight: .medium))
+                if let help { Text(help).font(.system(size: TextSize.small)).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer(minLength: 12)
-            trailing.accessibilityLabel(local(title))
+            trailing.accessibilityLabel(title)
         }
         .frame(height: WelcomeLook.rowHeight)
         .contentShape(.rect)
-        .help(local(hint))
+        .help(hint)
     }
 }
 
@@ -351,7 +335,6 @@ struct ProviderList: View {
                         if on { chosen.append(provider) }
                         app.config.set("aiProviders", Provider.allCases.filter(chosen.contains).map(\.rawValue))
                         if on { app.aiSetup.refresh(provider) }
-                        app.docks.refresh()
                     }))
             }
         }

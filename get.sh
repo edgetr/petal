@@ -75,5 +75,5 @@ if [[ -n ${PETAL_NO_OPEN:-} ]]; then
   echo "Petal $version is in $dest."
 else
   open "$dest/Petal.app"
-  echo "Petal $version is in $dest and open. Its welcome window lets you bring your Dock along."
+  echo "Petal $version is in $dest and open. Press Control-Option-N for a note on whatever you're looking at."
 fi

@@ -8,7 +8,7 @@ struct UsageLimit: Equatable {
     let resetsAt: Date?
 }
 
-/// Usage for the ring around the AI button, every 5 minutes. Codex keeps its limits in its own session logs. Claude's
+/// How much of the person's plan is used, every 5 minutes, for Settings. Codex keeps its limits in its own session logs. Claude's
 /// come from Anthropic's usage endpoint, asked with the Claude Code login's access token for the 5-hour session and
 /// the weekly limit. Claude Code keeps its login in the Keychain, read here with
 /// macOS's own `security` tool. The token goes nowhere but that one request's Authorization header.

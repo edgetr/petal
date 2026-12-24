@@ -96,7 +96,7 @@ final class ComputerUse {
         var checkouts: [Vault.Checkout] = []
         /// It acted (or will act) with the pointer, where the person sees it: Escape and the small Stop stand for it.
         /// A note working only in the background leaves the person's Escape alone; its Stop is on the note and in
-        /// the AI button's preview.
+        /// what's at work.
         var shown = false
     }
 
@@ -1190,7 +1190,7 @@ final class ComputerUse {
             return job.fail(cleared)
         }
         if job.cancel.stopped { return job.fail(whyStopped(job)) }
-        // What the background can't do: the person brings the window forward (the note says so, and the AI button).
+        // What the background can't do: the person brings the window forward (the note says so, and what's at work).
         if let reason = outcome.needs {
             // On its own display nothing waits for the window to come forward: the AI is told the other ways.
             if !job.map.hidden { waitsFor(job.caller, reason) }
@@ -3716,5 +3716,30 @@ struct ActingPill: View {
         .padding(.vertical, 4)
         .glassEffect(.regular, in: .capsule)
         .padding(6)
+    }
+}
+
+/// A plain layer-backed view, its layers kept on the same scale as the screen it's on.
+private final class LayerView: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = false
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { false }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }   // only draws: clicks go to what's under it
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        let scale = window?.backingScaleFactor ?? 2
+        func walk(_ layer: CALayer) {
+            layer.contentsScale = scale
+            layer.sublayers?.forEach(walk)
+        }
+        if let layer { walk(layer) }
     }
 }
