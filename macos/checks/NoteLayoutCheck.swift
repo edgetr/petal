@@ -41,6 +41,16 @@ struct NoteLayoutCheck {
         expect(!NoteRules.sameTab(a, pid: 10, NoteTab(index: 2, count: 3, shared: 1, url: a.url, title: ""), pid: 10),
                "a tab read with no id isn't its tab by the address while the browser runs")
 
+        // The tab read before a selection still shows after it.
+        let button = NoteTab(element: 7, index: 1, count: 2, url: a.url, title: ""), lone = NoteTab(index: 1, count: 1, url: a.url, title: "")
+        expect(NoteRules.stillShows(a, a) && NoteRules.stillShows(button, button), "the same id or button on the same page")
+        expect(!NoteRules.stillShows(button, NoteTab(element: 8, index: 2, count: 2, url: a.url, title: "")), "another button on the same page isn't it")
+        expect(!NoteRules.stillShows(button, NoteTab(element: 7, index: 1, count: 2, url: "https://x.com", title: "")), "the same button on another page isn't it")
+        expect(NoteRules.stillShows(lone, lone), "Safari's only tab, with no strip, is still its window's only tab")
+        expect(!NoteRules.stillShows(NoteTab(index: 1, count: 2, url: a.url, title: ""), NoteTab(index: 1, count: 2, url: a.url, title: "")),
+               "one of several tabs with no button can't be told apart")
+        expect(!NoteRules.stillShows(lone, button), "a second tab opened: not sure any more")
+
         // After the browser restarted: only an address no other tab of the browser has.
         let restartedOnly = NoteTab(id: "3", index: 1, count: 1, shared: 1, url: a.url + "/", title: "")
         expect(NoteRules.sameTab(a, pid: 10, restartedOnly, pid: 77), "the only tab of the whole browser on its address finds it")
