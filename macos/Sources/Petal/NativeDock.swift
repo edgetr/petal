@@ -134,6 +134,42 @@ final class NativeDock: @unchecked Sendable {
         AXUIElementSetAttributeValue(list, kAXFocusedAttribute as CFString, on ? kCFBooleanTrue : kCFBooleanFalse)
     }
 
+    /// Out of sight, on its edge of the screen, and kept so for a moment. Moved to another edge, the Dock now and then
+    /// stays standing there until it's told to hide once more, or stays hidden at its old edge until it's told the new
+    /// one once more. (Not while it has the keyboard: a folder of its own is open, or the person's ⌃F3.)
+    func settle() {
+        queue.async {
+            let already = ProcessInfo.processInfo.systemUptime < self.settling
+            self.settling = ProcessInfo.processInfo.systemUptime + 3
+            if !already { self.seeToIt() }
+        }
+    }
+
+    private var settling = 0.0
+
+    private func seeToIt() {
+        guard ProcessInfo.processInfo.systemUptime < settling else { return }
+        work(for: 0.6)
+        if let list = dockList(), (Self.value(list, kAXFocusedAttribute) as Bool?) != true, let bar = Self.frame(list) {
+            // (Its own setting says which edge it was told last, by Petal or by the person.)
+            SystemDock.synchronize()
+            let edge = SystemDock.read("orientation") as? String ?? "bottom"
+            if (bar.width > bar.height) != (edge == "bottom") { Self.setSide(edge) }
+            else if NoteShelf.dockBarShowing(bar, screens: Screens.displays.map { CGDisplayBounds($0) }) { Symbols.setAutoHide?(true) }
+        }
+        queue.asyncAfter(deadline: .now() + 0.2) { self.seeToIt() }
+    }
+
+    private static func setSide(_ edge: String) { Symbols.setSide?(edge == "left" ? 3 : edge == "right" ? 4 : 2, 2) }
+
+    private static func frame(_ element: AXUIElement) -> CGRect? {
+        guard let position: AXValue = value(element, kAXPositionAttribute), let size: AXValue = value(element, kAXSizeAttribute) else { return nil }
+        var frame = CGRect.zero
+        AXValueGetValue(position, .cgPoint, &frame.origin)
+        AXValueGetValue(size, .cgSize, &frame.size)
+        return frame
+    }
+
     private func wait(_ seconds: Double, _ done: () -> Bool) -> Bool {
         let end = ProcessInfo.processInfo.systemUptime + seconds
         while ProcessInfo.processInfo.systemUptime < end {
@@ -261,11 +297,19 @@ final class NativeDock: @unchecked Sendable {
 
     /// The hidden Dock follows what doesn't need it to start again: its size, its edge, magnification.
     func follow(tile: CGFloat, position: String) {
+        work(for: 1)
         queue.async {
-            Symbols.setTileSize?(Float((min(128, max(16, tile)) - 16) / 112))
-            Symbols.setSide?(position == "left" ? 3 : position == "right" ? 4 : 2, 2)
+            SystemDock.synchronize()
+            // (Each only when it's another: told its size, the Dock comes out to show it.)
+            if SystemDock.read("orientation") as? String ?? "bottom" != position { Self.setSide(position) }
+            // (It cuts what it's told to whole points: a hair more, or 52 would be 51.)
+            if abs(Self.tile - Double(tile)) >= 1 { Symbols.setTileSize?(Float((min(128, max(16, tile)) + 0.01 - 16) / 112)) }
         }
+        settle()
     }
+
+    /// The icon size the Dock says it was told (cheap to ask: 0.02 ms). It writes it into its settings only later.
+    static var tile: Double { Symbols.tileSize.map { Double($0()) * 112 + 16 } ?? (SystemDock.read("tilesize") as? NSNumber)?.doubleValue ?? 0 }
 
     /// The Dock's own functions, looked up by name: gone from a later macOS, each does nothing.
     enum Symbols {
@@ -277,6 +321,7 @@ final class NativeDock: @unchecked Sendable {
         static let dockRect = find("SLSGetDockRectWithReason",
                                                        as: (@convention(c) (Int32, UnsafeMutablePointer<CGRect>, UnsafeMutablePointer<Int32>) -> Int32).self)
         static let setTileSize = find("CoreDockSetTileSize", as: (@convention(c) (Float) -> Void).self)
+        static let tileSize = find("CoreDockGetTileSize", as: (@convention(c) () -> Float).self)
         static let setSide = find("CoreDockSetOrientationAndPinning", as: (@convention(c) (Int32, Int32) -> Void).self)
         static let setAutoHide = find("CoreDockSetAutoHideEnabled", as: (@convention(c) (Bool) -> Void).self)
     }

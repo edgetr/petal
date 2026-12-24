@@ -74,6 +74,9 @@ final class ScreenDock {
 
     /// The icons' size here: the setting's, or smaller when that many wouldn't fit along the screen's edge.
     var icon: CGFloat { layout.metrics.tile }
+    /// The size macOS's Dock behind this one is asked for: the setting's where it comes to the same icons by itself
+    /// (many of them shrink there as here), else the size they have here (Petal's own buttons take room too).
+    @ObservationIgnored private(set) var asked: CGFloat = 48
     /// The size while the person drags the line between two parts of the dock.
     var sizing: CGFloat?
 
@@ -127,6 +130,7 @@ final class ScreenDock {
         let wanted = min(DockMetrics.largest, max(DockMetrics.smallest, sizing ?? config.number("iconSize")))
         // (Fitted to what it holds, not to the room something dragged over it takes for a moment.)
         let tile = DockLayout.tile(wanted, padding: padding, own: own.count, cells: slots.count, missing: missing.count, length: place.length)
+        asked = DockLayout.asked(wanted, tile: tile, cells: slots.count + missing.count, length: place.length)
         let metrics = DockMetrics(tile: tile, padding: padding)
         let gap = margin >= 0 ? margin : DockMetrics.gap
         let across = gap + metrics.thickness + Self.inwardRoom(metrics)
@@ -748,11 +752,11 @@ final class DockController {
                                     view: folder ? views[path] ?? DockMirror.FolderView() : nil)
         }
         var looks = SystemDock.Looks()
-        looks.tile = Double(mainPanel?.dock.icon ?? min(128, max(16, config.number("iconSize"))))
+        looks.tile = Double(mainPanel?.dock.asked ?? min(128, max(16, config.number("iconSize"))))
         looks.position = config.position
         looks.autoHide = config.autoHide
         looks.magnifies = config.bool("magnification")
-        looks.large = DockMirror.large(amount: Double(Magnifier.amount), tile: looks.tile)
+        looks.large = DockMirror.large(amount: Double(Magnifier.amount), tile: mainPanel.map { Double($0.dock.icon) } ?? looks.tile)
         looks.intoIcon = !config.bool("minimized")
         looks.recents = config.bool("recentApps")
         looks.effect = config.string("minimizeEffect") == "scale" ? "scale" : "genie"

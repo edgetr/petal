@@ -105,6 +105,16 @@ struct DockMirrorCheck {
                 expect(tile <= wanted + 0.001 && (total <= 1512 - DockMetrics.margins + 0.01 || tile == DockMetrics.smallest), "it always fits", "\(count) \(wanted) \(tile)")
             }
         }
+        // What macOS's Dock is asked for, so its icons are as large: the setting where it shrinks them by itself, and
+        // the size here where Petal's own buttons take room too. What it then says isn't taken for the person's change.
+        for (own, count) in [(0, 12), (0, 34), (3, 12), (3, 34), (3, 40)] {
+            let tile = DockLayout.tile(40, padding: -1, own: own, cells: count, missing: 0, length: 1050)
+            let asked = DockLayout.asked(40, tile: tile, cells: count, length: 1050)
+            expect(near(DockMetrics.fitted(asked, count: count, length: 1050), tile), "its icons are as large as here", "\(own) \(count) \(tile) \(asked)")
+            expect(own > 0 && tile < 40 ? asked == tile : asked == 40, "the person's size is what it's told where it can be", "\(own) \(count) \(asked)")
+            expect(!DockMirror.resized(Double(asked.rounded(.down)), given: Double(asked)), "and rounded by it, it's still what it was given")
+        }
+        expect(DockMirror.resized(41, given: 40) && DockMirror.resized(64, given: 26.53), "another size is the person's")
         // Petal's own buttons ahead of Finder, and no Trash: Finder still where macOS's Dock has it.
         for (before, after) in [(CGFloat(0), CGFloat(0)), (150, 0), (0, -42), (150, -42)] {
             let apple: CGFloat = 900, whole = apple + before + after

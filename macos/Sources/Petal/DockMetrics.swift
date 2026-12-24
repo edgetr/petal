@@ -167,6 +167,12 @@ struct DockLayout: Equatable {
         return min(size, DockMetrics.fitted(wanted, count: cells + own + 1, length: length, padding: padding))
     }
 
+    /// The size macOS's Dock is asked for, for its icons to be `tile` too: `wanted` itself where it shrinks them to that
+    /// on its own (so that what it says of its size stays the person's), else `tile`.
+    static func asked(_ wanted: CGFloat, tile: CGFloat, cells: Int, length: CGFloat) -> CGFloat {
+        abs(DockMetrics.fitted(wanted, count: cells, length: length) - tile) < 0.01 ? wanted : tile
+    }
+
     /// Where a point along the dock would put something let go there, among cells `first` to `last` (both may be
     /// taken): the cell whose room it's over.
     func index(at along: CGFloat, from first: Int, through last: Int) -> Int {

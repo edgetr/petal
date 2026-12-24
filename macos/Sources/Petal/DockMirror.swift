@@ -158,6 +158,10 @@ enum DockMirror {
     /// off; from ⌥⌘D, which flips it, Petal's flips.
     static func autoHide(now: Bool, fromSettings: Bool) -> Bool { fromSettings ? false : !now }
 
+    /// The Dock's size says something else than it was given: the person changed it. (It writes what it's given in whole
+    /// points: less than one is only that.)
+    static func resized(_ now: Double, given: Double) -> Bool { abs(now - given) >= 1 }
+
     /// Magnification as Petal keeps it (how much an icon grows, 0.1 to 1) from the Dock's own large size, and back.
     static func amount(large: Double, tile: Double) -> Double {
         guard tile > 0 else { return 0.5 }

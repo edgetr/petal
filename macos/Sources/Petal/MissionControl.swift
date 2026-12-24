@@ -93,7 +93,14 @@ final class MissionControlWatch {
         let probe = DockProbe()
         let timer = DispatchSource.makeTimerSource(queue: Self.queue)
         timer.schedule(deadline: .now(), repeating: .milliseconds(100), leeway: .milliseconds(30))
+        var size = NativeDock.tile
         timer.setEventHandler { [weak self] in
+            // Its size, being changed in System Settings: it tells it at once, long before its settings do.
+            let now = NativeDock.tile
+            if now != size {
+                size = now
+                DispatchQueue.main.async { MainActor.assumeIsolated { SystemDock.changed() } }
+            }
             // Petal itself has it out, for a menu or a folder of its own (NativeDock).
             guard !NativeDock.shared.working, let out = probe.changed() else { return }
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.dockCame(out: out, from: timer) } }
@@ -106,7 +113,7 @@ final class MissionControlWatch {
 
     /// macOS's Dock came onto the screen, or left it, while Petal keeps it hidden.
     private func dockCame(out: Bool, from timer: DispatchSourceTimer) {
-        guard poll === timer else { return }
+        guard poll === timer, !(out && SystemDock.cameOutToShow()) else { return }
         let fullScreen = PetalApp.shared.docks?.inFullScreen ?? false
         guard let open = NoteShelf.missionControl(dockOut: out, fullScreen: fullScreen, open: self.open) else { return }
         if open { lastOpened = Date() }

@@ -39,7 +39,7 @@ enum SystemDock {
         CFPreferencesSetValue(key as CFString, value.flatMap { $0 is NSNull ? nil : $0 as CFPropertyList }, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
     }
 
-    nonisolated private static func synchronize() {
+    nonisolated static func synchronize() {
         CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
     }
 
@@ -210,7 +210,10 @@ enum SystemDock {
     /// Petal's dock changed: the hidden one follows, its size and edge now, what it holds in a moment (it starts again
     /// for that, unseen, so changes are taken together and never while something of it is open).
     static func follow(_ want: Want) {
-        guard isReplaced, let given, want != given else { return }
+        guard isReplaced, let given else { return }
+        pending?.cancel()
+        pending = nil
+        guard want != given else { return }
         if want.looks.tile != given.looks.tile || want.looks.position != given.looks.position {
             quiet(for: 1)
             NativeDock.shared.follow(tile: want.looks.tile, position: want.looks.position)
@@ -219,7 +222,6 @@ enum SystemDock {
             settled(after: 0.5)
             if want == Self.given { return }
         }
-        pending?.cancel()
         let work = DispatchWorkItem { MainActor.assumeIsolated { settle(want) } }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
@@ -265,7 +267,7 @@ enum SystemDock {
     }
 
     /// A setting of the Dock's changed. Petal's own changes come back here too: they're let settle first.
-    private static func changed() {
+    static func changed() {
         guard isReplaced, given != nil, watcher != nil else { return }
         // Auto-hide turned off brings the Dock out at once: seen to without waiting.
         if (read("autohide") as? NSNumber)?.boolValue != true { hiddenAgain() }
@@ -282,9 +284,21 @@ enum SystemDock {
         NativeDock.shared.work(for: 1)
         NativeDock.Symbols.setAutoHide?(true)
         let config = PetalApp.shared.config
+        NativeDock.shared.settle()
         let settings = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.systempreferences"
         let wanted = DockMirror.autoHide(now: config.autoHide, fromSettings: settings)
         if wanted != config.autoHide { config.setDock("autoHide", wanted) }
+    }
+
+    /// The Dock came out: for a setting of its own being changed in System Settings (it shows its new size, and stays),
+    /// rather than for Mission Control? Then it goes back out of sight.
+    static func cameOutToShow() -> Bool {
+        guard isReplaced, let given else { return false }
+        let resized = DockMirror.resized(NativeDock.tile, given: given.looks.tile)
+        guard resized || NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.systempreferences" else { return false }
+        if resized { changed() }
+        NativeDock.shared.settle()
+        return true
     }
 
     /// What the Dock has now against what Petal gave it: what differs is the person's, and becomes Petal's.
@@ -295,7 +309,8 @@ enum SystemDock {
         func number(_ key: String) -> Double? { (read(key) as? NSNumber)?.doubleValue }
         func flag(_ key: String, _ fallback: Bool) -> Bool { (read(key) as? NSNumber)?.boolValue ?? fallback }
         var now = given
-        if let tile = number("tilesize"), abs(tile - given.looks.tile) >= 0.5 {
+        let tile = NativeDock.tile
+        if tile > 0, DockMirror.resized(tile, given: given.looks.tile) {
             now.looks.tile = tile
             config.set("iconSize", tile.rounded())
         }
@@ -303,12 +318,13 @@ enum SystemDock {
         if side != given.looks.position, ["left", "right", "bottom"].contains(side) {
             now.looks.position = side
             config.setDock("position", side)
+            NativeDock.shared.settle()
         }
         let magnifies = flag("magnification", false), large = number("largesize") ?? given.looks.large
         if magnifies != given.looks.magnifies { now.looks.magnifies = magnifies; config.set("magnification", magnifies) }
         if abs(large - given.looks.large) >= 1 {
             now.looks.large = large
-            config.set("magnificationAmount", DockMirror.amount(large: large, tile: now.looks.tile))
+            config.set("magnificationAmount", DockMirror.amount(large: large, tile: PetalApp.shared.docks.mainPanel.map { Double($0.dock.icon) } ?? now.looks.tile))
         }
         let intoIcon = flag("minimize-to-application", false)
         if intoIcon != given.looks.intoIcon { now.looks.intoIcon = intoIcon; config.set("minimized", !intoIcon) }
