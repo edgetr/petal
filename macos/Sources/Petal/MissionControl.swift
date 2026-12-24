@@ -106,7 +106,14 @@ final class MissionControlWatch {
             if probe.again() { DispatchQueue.main.async { MainActor.assumeIsolated { SystemDock.started() } } }
             guard let out else { return }
             let tile = out ? NativeDock.tile : nil
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.dockCame(out: out, tile: tile, from: timer) } }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.poll === timer else { return }
+                    // Out for something else, and on its way back: looked at afresh after that.
+                    if out, NativeDock.shared.working || SystemDock.cameOutToShow(tile) { return Self.queue.async { probe.forget() } }
+                    self.dockCame(out: out)
+                }
+            }
         }
         poll = timer
         check?.invalidate()
@@ -115,8 +122,7 @@ final class MissionControlWatch {
     }
 
     /// macOS's Dock came onto the screen, or left it, while Petal keeps it hidden.
-    private func dockCame(out: Bool, tile: Double?, from timer: DispatchSourceTimer) {
-        guard poll === timer, !(out && SystemDock.cameOutToShow(tile)) else { return }
+    private func dockCame(out: Bool) {
         let fullScreen = PetalApp.shared.docks?.inFullScreen ?? false
         guard let open = NoteShelf.missionControl(dockOut: out, fullScreen: fullScreen, open: self.open) else { return }
         if open { lastOpened = Date() }
@@ -167,6 +173,9 @@ private final class DockProbe: @unchecked Sendable {
     private var cameOn = Date.distantPast
     private var asked = Date.distantPast
     private var windowOn = false
+
+    /// The Dock coming out wasn't what it's watched for: still out next time, it's news again.
+    func forget() { last = false }
 
     /// Whether it's another Dock than last time: it started again.
     func again() -> Bool {

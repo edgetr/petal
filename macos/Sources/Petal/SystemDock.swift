@@ -234,15 +234,17 @@ enum SystemDock {
     /// Petal's dock changed: the hidden one follows, its size and edge now, what it holds in a moment (it starts again
     /// for that, unseen, so changes are taken together and never while something of it is open).
     static func follow(_ want: Want) {
-        guard isReplaced, let given else { return }
+        guard isReplaced, let given, !taking else { return }
         guard want != given else { return stopWaiting() }
         if want.looks.tile != given.looks.tile || want.looks.position != given.looks.position {
             quiet(for: 1)
             NativeDock.shared.follow(tile: want.looks.tile, position: want.looks.position)
             Self.given?.looks.tile = want.looks.tile
             Self.given?.looks.position = want.looks.position
-            // (It writes its size down itself only later: what its settings say is kept right for `weigh`.)
+            // (It writes its size down itself only later, and hears nothing while it starts again: what its settings say is
+            // kept right for `weigh`, and for `NativeDock.settle`.)
             write("tilesize", want.looks.tile)
+            write("orientation", want.looks.position)
             synchronize()
             told = nil
             settled(after: 0.5)
@@ -327,15 +329,19 @@ enum SystemDock {
         NativeDock.shared.settle()
         changed()
     }
-    private static var told: Double?
+    private static var told: Double?, taking = false
     private static var sizedLast = Date.distantPast
 
-    /// The Dock came out: to show a size being changed (it comes out for that, and stays), rather than for Mission
+    /// The Dock came out: for its size, edge or hiding being changed (it shows that, and stays), rather than for Mission
     /// Control? Then it goes back out of sight.
     static func cameOutToShow(_ tile: Double?) -> Bool {
-        guard isReplaced, given != nil else { return false }
+        guard isReplaced, let given else { return false }
         if let tile { sized(tile) }
-        return Date().timeIntervalSince(sizedLast) < 2
+        synchronize()
+        let changed = (read("autohide") as? NSNumber)?.boolValue != true || read("orientation") as? String ?? "bottom" != given.looks.position
+        guard changed || Date().timeIntervalSince(sizedLast) < 2 else { return false }
+        NativeDock.shared.settle()
+        return true
     }
 
     /// What the Dock has now against what Petal gave it: what differs is the person's, and becomes Petal's.
@@ -343,6 +349,8 @@ enum SystemDock {
         guard isReplaced, let given else { return }
         if Date() < quietUntil { return changed() }
         if hide() { undone = true }   // (the Dock itself reads them only as it starts: see `started`)
+        // (Each setting taken draws Petal's dock again, before `given` says so: nothing is told back to the Dock till then.)
+        taking = true
         let config = PetalApp.shared.config
         func number(_ key: String) -> Double? { (read(key) as? NSNumber)?.doubleValue }
         func flag(_ key: String, _ fallback: Bool) -> Bool { (read(key) as? NSNumber)?.boolValue ?? fallback }
@@ -403,6 +411,7 @@ enum SystemDock {
         if views != config.folderViews.filter({ views[$0.key] != nil }) { config.setFolderViews(views) }
         for index in now.others.indices { if let view = views[short(now.others[index].path)] { now.others[index].view = view } }
         Self.given = now
+        taking = false
         synchronize()
         PetalApp.shared.docks.refresh(quick: true)
     }
