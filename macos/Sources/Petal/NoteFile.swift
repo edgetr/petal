@@ -2451,6 +2451,10 @@ enum NoteRoom {
         var size: CGSize = .zero
     }
 
+    /// Where a paper waited while its sentence was looked for: it keeps its column, but no longer counts as one nobody
+    /// touched, so `stack` puts it at its line.
+    static func waited(_ was: Was) -> Was { Was(top: was.top, column: was.column, x: was.x) }
+
     struct Placed: Equatable, Sendable {
         var id: String
         var frame: CGRect

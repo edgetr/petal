@@ -1023,6 +1023,11 @@ struct NotesCheck {
         let foldedBack = NoteRoom.stack(window: roomy, visible: visible, papers: [
             NoteRoom.Paper(id: "a", size: foldedSize, top: 52, was: was(grown, "a")), NoteRoom.Paper(id: "b", size: foldedSize, top: 92, was: was(grown, "b"))])
         expect(foldedBack == two, "folded again, it comes back up", "\(foldedBack)")
+        // A paper that waited at the top while its sentence was looked for goes to its line once it's found.
+        let waiting = NoteRoom.stack(window: roomy, visible: visible, papers: [NoteRoom.Paper(id: "a", size: foldedSize, top: 52)])
+        let lined = NoteRoom.stack(window: roomy, visible: visible, papers: [
+            NoteRoom.Paper(id: "a", size: foldedSize, top: 300, was: was(waiting, "a").map(NoteRoom.waited))])
+        expect(frame(lined, "a").minY == roomy.minY + 300, "a note whose sentence was just found goes to its line", "\(lined)")
         // A paper held still keeps its place even when one above it grows: the one above goes around it.
         let still = NoteRoom.stack(window: roomy, visible: visible, papers: [
             NoteRoom.Paper(id: "a", size: openSize, top: 52, was: was(two, "a")), NoteRoom.Paper(id: "b", size: foldedSize, top: 92, was: was(two, "b"), held: true)])

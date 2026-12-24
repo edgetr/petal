@@ -225,6 +225,14 @@ enum NoteRules {
         return byAddress(note, front)
     }
 
+    /// Whether the tab read a moment ago still shows, on the same page: by its id or its button, and a window's only tab
+    /// that has neither (Safari hides the strip then) by being its only one still.
+    static func stillShows(_ was: NoteTab, _ now: NoteTab) -> Bool {
+        guard sameURL(now.url, was.url) else { return false }
+        if was.known { return was.id != nil && was.id == now.id || was.element != nil && was.element == now.element }
+        return !now.known && was.count == 1 && now.count == 1
+    }
+
     /// A Chromium tab found again by its address alone, after its browser restarted: the only tab of the whole
     /// browser with it, as it was when the note last saw its tab, onto a tab with an id of its own.
     static func byAddress(_ note: NoteTab, _ front: NoteTab) -> Bool {

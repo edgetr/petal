@@ -426,6 +426,10 @@ final class Browsers {
         var element: AXUIElement { tabs[selected] }
     }
 
+    /// What holds the tabs' buttons: a tab group, and in Safari since macOS 27.3 an opaque group of its own (its page is
+    /// still in a tab group, one with no buttons).
+    nonisolated private static let stripRoles: Set<String> = [kAXTabGroupRole as String, "AXOpaqueProviderGroup"]
+
     /// The tab strip in `window` (not in a page: a page's own tabs aren't the browser's), with exactly one tab
     /// selected; nil when there's none (Safari hides it for a window's only tab) or it takes too long.
     nonisolated static func strip(of window: AXUIElement, deadline: Date = Date().addingTimeInterval(0.4)) -> Strip? {
@@ -435,7 +439,7 @@ final class Browsers {
             let (element, depth) = queue.removeFirst()
             seen += 1
             let role: String = Windows.value(element, kAXRoleAttribute) ?? ""
-            if role == kAXTabGroupRole as String, let found = strip(in: element) { return found }
+            if stripRoles.contains(role), let found = strip(in: element) { return found }
             guard depth < 14, role != kAXWebAreaRole else { continue }
             let children: [AXUIElement] = Windows.value(element, kAXChildrenAttribute) ?? []
             queue += children.map { ($0, depth + 1) }

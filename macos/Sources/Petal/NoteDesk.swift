@@ -1165,6 +1165,8 @@ final class NoteDesk {
     /// Where each paper beside a window sat at its last layout there (its top and column, NoteRoom.Was, and whether
     /// it was open), by window: the order they keep down the window, and where one held still stays.
     @ObservationIgnored private var besides: [UInt32: [String: (was: NoteRoom.Was, open: Bool)]] = [:]
+    /// Those of them the last layout had a line for (their sentence was found).
+    @ObservationIgnored private var lined: Set<String> = []
     /// The papers placed beside the window in front by the last layout.
     @ObservationIgnored private var placedBeside: Set<String> = []
     /// New notes that have been placed beside their window at least once (an empty one is let go only once its place
@@ -1194,9 +1196,17 @@ final class NoteDesk {
             // Held by the pointer, or being written in (open with the keyboard, and open already at the last layout:
             // the moment it opens it still goes around a paper the person moved): it stays still, and the others go
             // around it.
-            let held = panel.held || (keyboard == key && faces[key] == .open && was[key]?.open == true)
-            papers.append(NoteRoom.Paper(id: key, size: size, top: top, moved: moved, was: was[key]?.was, held: held))
+            var held = panel.held || (keyboard == key && faces[key] == .open && was[key]?.open == true)
+            var before = was[key]?.was
+            // Its sentence was only now found (a new note, or its page back in front): it leaves the place it waited
+            // in and goes to its line. One with writing in it already stays under the person's hands.
+            if lines[key] != nil, !lined.contains(key) {
+                before = before.map(NoteRoom.waited)
+                if fresh.contains(key) { held = panel.held }
+            }
+            papers.append(NoteRoom.Paper(id: key, size: size, top: top, moved: moved, was: before, held: held))
         }
+        lined = Set(showing.filter { lines[$0] != nil })
         var record: [String: (was: NoteRoom.Was, open: Bool)] = [:]
         // Each panel keeps its shadow's margin around its paper on the screen: placed where the panel really goes.
         for spot in NoteRoom.stack(window: frame, visible: visible, papers: papers, margin: PaperLook.margin) {
@@ -2650,10 +2660,10 @@ final class NoteDesk {
         Self.queue.async {
             let read = Self.selection(pid: pid)
             var same = read.window == scene.window
-            // A tab's selection only while that same tab still shows (its id or tab-strip button, its address).
+            // A tab's selection only while that same tab still shows (its id or tab-strip button, its address; a window's only tab).
             if same, let tab = scene.tab {
                 let now = Browsers.activeTab(pid: pid, bundleID: bundle)
-                same = now.map { ($0.id != nil && $0.id == tab.id || $0.element != nil && $0.element == tab.element) && NoteRules.sameURL($0.url, tab.url) } ?? false
+                same = now.map { NoteRules.stillShows(tab, $0) } ?? false
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
