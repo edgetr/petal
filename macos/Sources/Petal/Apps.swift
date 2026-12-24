@@ -31,13 +31,15 @@ enum Apps {
         return found
     }
 
-    /// Asks Launch Services, or looks. Any thread. An app in the Trash is gone.
+    /// Asks Launch Services, or looks. Any thread. An app in the Trash is gone, and so is one that isn't where Launch
+    /// Services says (it goes on naming an app for a while after its disk is ejected).
     nonisolated static func locate(_ id: String) -> URL? {
         guard !Sites.isWeb(id) else { return nil }
         if AppKey.isPath(id) { return FileManager.default.fileExists(atPath: id) ? URL(fileURLWithPath: id) : nil }
         let trash = Stacks.trash.path + "/"
+        func here(_ url: URL) -> Bool { !url.path.hasPrefix(trash) && FileManager.default.fileExists(atPath: url.path) }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
-        return url.path.hasPrefix(trash) ? NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id).first { !$0.path.hasPrefix(trash) } : url
+        return here(url) ? url : NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id).first(where: here)
     }
 
     nonisolated static func stamp(_ url: URL) -> Date? {
