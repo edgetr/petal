@@ -500,18 +500,9 @@ struct NotesCheck {
         tagged.focusMoved(pid: 44, window: nil)
         expect(tagged.pending.isEmpty, "another app: dropped")
 
-        // The Mission Control watcher runs while anyone needs it: the notes alone keep it on.
-        var users = NoteShelf.TrackerUsers()
-        users.need("dock", true)
-        users.need("notes", true)
-        users.need("dock", false)
-        expect(users.listening, "macOS's Dock chosen (Petal's dock off), notes on: still watching")
-        users.need("notes", false)
-        expect(!users.listening, "nobody needs it: stopped")
-
-        // Accessibility is polled while anyone listens to windows: the notes or the Mission Control watcher alone too.
+        // Accessibility is polled while anyone listens to windows: the notes, or the Mission Control watcher alone.
         expect(NoteShelf.permissionPoll(consumers: ["notes"]) && NoteShelf.permissionPoll(consumers: ["missioncontrol"]) && !NoteShelf.permissionPoll(consumers: []),
-               "polled for whoever listens, without Petal's dock")
+               "polled for whoever listens")
 
         // A window anchor confirmed by live identity takes the window's title as it is now.
         var untitled = NoteStick(kind: .window); untitled.mac = "m"; untitled.pid = 9; untitled.window = 31; untitled.title = "Untitled"; untitled.app = "com.apple.TextEdit"
@@ -541,19 +532,11 @@ struct NotesCheck {
         expect(NoteShelf.handleSurvives("nabcdef", redact: { $0 }) && !NoteShelf.handleSurvives("nab737", redact: { $0.replacingOccurrences(of: "737", with: "(hidden)") }),
                "one the redaction changes is made again")
 
-        // The Mission Control safety net: Mission Control's own Dock windows, or the bar while Petal hides it; never past a minute.
-        let opened = Date(timeIntervalSince1970: 1_000)
-        expect(!NoteShelf.missionControlOpen(dockWindows: [("Dock", true)], barHiddenByPetal: false, lastOpened: opened, now: opened.addingTimeInterval(3)),
-               "macOS's Dock showing as usual (its bar): Mission Control closed")
-        expect(NoteShelf.missionControlOpen(dockWindows: [("Dock", true)], barHiddenByPetal: true, lastOpened: opened, now: opened.addingTimeInterval(3)),
-               "Petal hides macOS's Dock and its bar came out: Mission Control")
-        expect(NoteShelf.missionControlOpen(dockWindows: [("Dock", true), ("", true)], barHiddenByPetal: false, lastOpened: opened, now: opened.addingTimeInterval(3)),
-               "a Dock window that isn't its bar: Mission Control")
-        expect(NoteShelf.missionControlOpen(dockWindows: [("", true)], barHiddenByPetal: false, lastOpened: opened, now: opened.addingTimeInterval(600)),
-               "Mission Control's own window still up: open, however long (evidence beats the limit)")
-        expect(!NoteShelf.missionControlOpen(dockWindows: [("Dock", true)], barHiddenByPetal: true, lastOpened: opened, now: opened.addingTimeInterval(61)),
-               "only the bar while Petal hides it, a minute without a fresh opening: taken as closed")
-        expect(!NoteShelf.missionControlOpen(dockWindows: [], barHiddenByPetal: true, lastOpened: opened, now: opened.addingTimeInterval(3)), "no Dock window: closed")
+        // The Mission Control safety net: open while macOS's Dock has a window up that isn't its bar.
+        expect(!NoteShelf.missionControlOpen(dockWindows: [("Dock", true)]), "macOS's Dock showing as usual (its bar): Mission Control closed")
+        expect(NoteShelf.missionControlOpen(dockWindows: [("Dock", true), ("", true)]), "a Dock window that isn't its bar: Mission Control")
+        expect(NoteShelf.missionControlOpen(dockWindows: [("", true)]), "Mission Control's own window with the Dock hidden: open")
+        expect(!NoteShelf.missionControlOpen(dockWindows: [("Dock", true), ("", false)]) && !NoteShelf.missionControlOpen(dockWindows: []), "no such window on the screen: closed")
         // A note made from a selection whose place can't hold the sentence starts with the words selected.
         expect(NoteShelf.quoted("Growth held steady") == "> Growth held steady\n\n", "the words selected, as a quote to write under")
         expect(NoteShelf.quoted("one\n  two ") == "> one\n> two\n\n", "each line quoted")
@@ -561,20 +544,6 @@ struct NotesCheck {
         expect(NoteShelf.quoted(String(repeating: "a", count: 900)).count == 2 + 500 + 2, "never more than 500 characters of it")
         expect(NoteShelf.untouched("", madeWith: nil) && NoteShelf.untouched("> a word\n\n", madeWith: "> a word\n\n"), "a new note with nothing, or only its quote, is untouched")
         expect(!NoteShelf.untouched("> a word\n\nmine", madeWith: "> a word\n\n") && !NoteShelf.untouched("mine", madeWith: nil), "one the person wrote in isn't")
-        // macOS's Dock is showing only when its bar sits on a screen (as read on macOS 27.3: hidden it waits at the edge).
-        let dockScreen = CGRect(x: 0, y: 0, width: 1920, height: 1080)
-        expect(NoteShelf.dockBarShowing(CGRect(x: 363, y: 1019, width: 1194, height: 51), screens: [dockScreen]), "its bar on the screen (Mission Control): showing")
-        expect(!NoteShelf.dockBarShowing(CGRect(x: 363, y: 1080, width: 1194, height: 51), screens: [dockScreen]), "its bar just past the bottom edge: hidden")
-        expect(!NoteShelf.dockBarShowing(.zero, screens: [dockScreen]), "a Dock that just started, its bar with no size yet: not showing")
-        expect(!NoteShelf.dockBarShowing(CGRect(x: 363, y: 1060, width: 1194, height: 51), screens: [dockScreen]), "mostly past the edge (sliding away): not showing")
-        expect(NoteShelf.dockBarShowing(CGRect(x: 1920, y: 300, width: 51, height: 600), screens: [dockScreen, CGRect(x: 1920, y: 0, width: 1440, height: 900)]), "on a second screen's edge: showing")
-        // While Petal hides macOS's Dock, its window coming onto the screen is Mission Control (macOS 27 sends no event).
-        expect(NoteShelf.missionControl(dockOut: true, fullScreen: false, open: false) == true, "macOS's Dock came out while Petal hides it: Mission Control opened")
-        expect(NoteShelf.missionControl(dockOut: false, fullScreen: false, open: true) == false, "it left the screen: Mission Control closed")
-        expect(NoteShelf.missionControl(dockOut: false, fullScreen: false, open: false) == nil, "gone while nothing was open: nothing to say")
-        expect(NoteShelf.missionControl(dockOut: true, fullScreen: true, open: false) == nil, "in a full-screen app's Space the Dock comes out at the screen's edge: not Mission Control")
-        expect(NoteShelf.missionControl(dockOut: false, fullScreen: true, open: true) == false, "and leaving still closes one that was open")
-
         // An open editor fences its note only while it has typing not saved yet; an idle one takes another Mac's version.
         expect(NoteShelf.fenceEditor(dirty: true) && !NoteShelf.fenceEditor(dirty: false), "fenced only while dirty")
         expect(NoteShelf.editorTakesNewer(bodyChanged: true, dirty: false), "idle (focused or not): the newer version at once")
@@ -609,11 +578,6 @@ struct NotesCheck {
         expect(!marker.saved(), "saved again with nothing waiting: nothing to take")
         expect(marker.newer(), "clean: a newer version at once")
 
-        // Shortcuts: the notes' (⌃⌥N) on its own, whichever dock.
-        expect(NoteShelf.shortcutGroups(shortcuts: true, dockShown: false, notes: true) == (false, true), "macOS's Dock chosen, notes on: ⌃⌥N still")
-        expect(NoteShelf.shortcutGroups(shortcuts: true, dockShown: true, notes: false) == (true, false), "notes off: the dock's only")
-        expect(NoteShelf.shortcutGroups(shortcuts: false, dockShown: true, notes: true) == (false, false), "shortcuts off: none")
-
         // A queued move stops after its flush was kept beside the file.
         expect(NoteShelf.stopMove(afterFlush: true) && !NoteShelf.stopMove(afterFlush: false), "kept beside: the move stops; written: it goes")
 
@@ -625,7 +589,7 @@ struct NotesCheck {
         expect(NoteShelf.onPermission(live: false) == (true, true) && NoteShelf.onPermission(live: true) == (false, true), "hide on revocation, read afresh on return")
 
         // A Desktop anchor only with the Desktop's number: unknown, refused (nothing changes).
-        expect(NoteShelf.desktopAnchor(number: nil) == nil, "the Desktop showing unknown (macOS's Dock chosen, nothing read yet): refused")
+        expect(NoteShelf.desktopAnchor(number: nil) == nil, "the Desktop showing unknown (nothing read yet): refused")
         expect(NoteShelf.desktopAnchor(number: 3)?.desktop == 3, "known: the anchor, with its number")
 
         // Space and screen changes are followed while notes are on, with or without Accessibility.
@@ -1165,23 +1129,13 @@ struct NotesCheck {
         expect(!NoteRoom.leftBeside(otherScreen.frame(size: movedDown.size, window: narrowUp, screen: unclamped), window: narrowUp), "moved far off its side: room given back")
         expect(!NoteRoom.leftBeside(movedDown.offsetBy(dx: 0, dy: 1200), window: narrowUp), "moved below the window: not beside it")
         expect(NoteRoom.leftBeside(movedDown.offsetBy(dx: -40, dy: 0), window: narrowUp), "a little over the window's edge: still beside it")
-        // Petal's own dock takes a strip macOS's visible area doesn't know of, and draws over papers: papers and the
-        // room made for them keep out of it, whichever edge it's on (AppKit's coordinates here, y up).
-        let mac = CGRect(x: 0, y: 0, width: 1440, height: 900), macVisible = CGRect(x: 0, y: 4, width: 1440, height: 871)
-        expect(NoteRoom.freeOfDock(visible: macVisible, screen: mac, reach: 80, position: "bottom") == CGRect(x: 0, y: 80, width: 1440, height: 795), "a dock at the bottom")
-        expect(NoteRoom.freeOfDock(visible: macVisible, screen: mac, reach: 80, position: "right") == CGRect(x: 0, y: 4, width: 1360, height: 871), "on the right")
-        expect(NoteRoom.freeOfDock(visible: macVisible, screen: mac, reach: 80, position: "left") == CGRect(x: 80, y: 4, width: 1360, height: 871), "on the left")
-        expect(NoteRoom.freeOfDock(visible: macVisible, screen: mac, reach: nil, position: "right") == macVisible, "hidden: the whole visible area")
-        let leftScreen = CGRect(x: -1920, y: 0, width: 1920, height: 1080)
-        expect(NoteRoom.freeOfDock(visible: leftScreen, screen: leftScreen, reach: 70, position: "right") == CGRect(x: -1920, y: 0, width: 1850, height: 1080),
-               "on a screen left of the main one")
-        // A dock on the right: a full-width window kept clear of it, then narrowed for a note: the paper beside it and
-        // whole left of the dock.
+        // The Dock on the right: a full-width window kept clear of it, then narrowed for a note: the paper beside it and
+        // whole left of the Dock.
         let rightFree = CGRect(x: 0, y: 25, width: 1440 - 80, height: 875)
         let clearOfDock = CGRect(x: 0, y: 30, width: 1360, height: 860)
         let roomRight = NoteRoom.narrowed(window: clearOfDock, visible: rightFree, note: 360, margin: shadow) ?? clearOfDock
         let besideDock = NoteRoom.stack(window: roomRight, visible: rightFree, papers: [NoteRoom.Paper(id: "n", size: openSize, top: 52)], margin: shadow)
-        expect(besideIt(besideDock, "n", roomRight) && frame(besideDock, "n").maxX + shadow <= rightFree.maxX, "a dock on the right: the paper beside the window, clear of the dock",
+        expect(besideIt(besideDock, "n", roomRight) && frame(besideDock, "n").maxX + shadow <= rightFree.maxX, "the Dock on the right: the paper beside the window, clear of the Dock",
                "\(roomRight) \(besideDock)")
         // Every screen and window width: narrowed, the open paper is beside the window where it was clamped before.
         for screenWidth in [1280, 1440, 1512, 1728, 1920, 2560] as [CGFloat] {

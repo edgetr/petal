@@ -132,8 +132,6 @@ nav,
 .utilities,
 .actions,
 .download,
-#watch,
-.dock,
 .hint,
 .choices,
 .end {
@@ -177,8 +175,7 @@ nav a {
 .utilities {
   gap: 10px;
 }
-.round,
-.close {
+.round {
   width: 44px;
   height: 44px;
   border-radius: 50%;
@@ -187,8 +184,7 @@ nav a {
   background: var(--cream);
   border: 1px solid var(--hair);
 }
-.round:hover,
-.close:hover {
+.round:hover {
   color: var(--red);
   border-color: currentColor;
 }
@@ -239,8 +235,7 @@ h1 em {
   justify-content: center;
   margin: 28px auto 0;
 }
-.download,
-#watch {
+.download {
   gap: 10px;
   justify-content: center;
   font-weight: 560;
@@ -273,27 +268,102 @@ h1 em {
   margin-top: -3px;
   width: 20px;
 }
-#watch {
-  padding-block: 8px;
-}
-#watch svg {
-  width: 32px;
-  height: 32px;
-  padding: 8px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-}
 .meta {
   display: block;
   color: var(--quiet);
   font-size: 14px;
   margin: 14px auto 0;
 }
-.playground {
-  width: fit-content;
-  max-width: 94%;
+.papers {
+  display: flex;
+  justify-content: center;
   position: relative;
-  margin: clamp(44px, 4.4vw, 79px) auto clamp(76px, 7vw, 120px);
+  width: fit-content;
+  margin: clamp(56px, 5.4vw, 92px) auto clamp(60px, 6vw, 104px);
+}
+/* A note as Petal draws it: a line and a letterhead in its notebook's color, and the folded corner that turns it. */
+.paper {
+  --size: clamp(170px, 15.4vw, 226px);
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  padding: calc(var(--size) * 0.095) calc(var(--size) * 0.09);
+  margin-inline: calc(var(--size) * 0.045);
+  text-align: left;
+  color: #1f1d1f;
+  background: linear-gradient(-45deg, var(--fold) 10.4%, var(--sheet) 10.6%);
+  border-top: 5px solid var(--line);
+  border-radius: 13px;
+  box-shadow:
+    0 16px 26px -8px #452c1547,
+    0 2px 5px #34220d24;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+  transition:
+    rotate 0.25s,
+    scale 0.25s,
+    box-shadow 0.25s;
+}
+.green {
+  --line: #3aa655;
+  --name: #2c7a41;
+  --sheet: #e4f3e2;
+  --fold: #c3d8c2;
+  rotate: -4deg;
+}
+.blue {
+  --line: #1a7cf0;
+  --name: #1f61b3;
+  --sheet: #e1ecfc;
+  --fold: #bfcee4;
+  rotate: 1.5deg;
+  top: 14px;
+}
+.orange {
+  --line: #f28b1d;
+  --name: #a35608;
+  --sheet: #feeddb;
+  --fold: #e6cfb5;
+  rotate: 4.5deg;
+  top: -6px;
+}
+.paper.held {
+  cursor: grabbing;
+  rotate: 0deg;
+  scale: 1.05;
+  box-shadow:
+    0 34px 44px -12px #452c1559,
+    0 3px 8px #34220d29;
+}
+.paper small {
+  display: flex;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--name);
+}
+.paper b {
+  font-weight: 620;
+}
+.paper h3 {
+  font:
+    620 clamp(17px, 1.45vw, 21px)/1.22 Geist,
+    Arial,
+    sans-serif;
+  letter-spacing: -0.026em;
+  margin: 9px 0 5px;
+}
+.paper p {
+  font-size: clamp(15px, 1.2vw, 17px);
+  line-height: 1.38;
+}
+.paper mark {
+  background: #1a7cf024;
+  color: #1c5aa8;
+  border-radius: 5px;
+  padding: 1px 4px;
+  margin-left: -4px;
 }
 .hint {
   font-size: 23px;
@@ -301,158 +371,20 @@ h1 em {
   font-style: italic;
   gap: 6px;
   justify-content: center;
-  margin: 0 auto 12px;
-  transform: rotate(-4deg);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 12px);
+  transform: translateX(-50%) rotate(-4deg);
   width: max-content;
+  transition: opacity 0.3s;
+}
+.moved .hint {
+  opacity: 0;
 }
 .hint svg {
   width: 43px;
   height: 26px;
   transform: translateY(10px) rotate(4deg);
-}
-.dock {
-  --size: clamp(30px, 6vw, 75px);
-  border-radius: calc(var(--size) * 0.53);
-  padding: calc(var(--size) * 0.15) calc(var(--size) * 0.19) calc(var(--size) * 0.21);
-  background: #ffffff8c;
-  backdrop-filter: blur(26px) saturate(1.25);
-  border: 1px solid #fff9;
-  box-shadow:
-    0 19px 27px -7px #452c1542,
-    0 3px 7px #34220d29,
-    inset 0 0 1px 1px #fff8;
-  gap: calc(var(--size) * 0.11);
-}
-[data-theme="dark"] .dock {
-  background: #442b45a8;
-  border-color: #fff3;
-  box-shadow:
-    0 8px 22px #0004,
-    inset 0 1px 2px #fff4;
-}
-.dock button {
-  display: grid;
-  place-items: center;
-  position: relative;
-  width: var(--size);
-  height: var(--size);
-  border-radius: 50%;
-}
-.dock button:before {
-  content: attr(aria-label);
-  position: absolute;
-  bottom: calc(100% + 27px);
-  opacity: 0;
-  background: var(--ink);
-  color: var(--paper);
-  font-size: 14px;
-  font-weight: 490;
-  padding: 5px 12px;
-  border-radius: 9px;
-  white-space: nowrap;
-  pointer-events: none;
-  transition: opacity 0.2s;
-}
-.dock button > * {
-  width: 100%;
-  height: 100%;
-  filter: drop-shadow(0 2px 1.5px #2011112e);
-  transition: transform 0.28s cubic-bezier(0.2, 0.85, 0.4, 1.4);
-}
-.dock button:where([aria-expanded="true"], :focus-visible) > * {
-  transform: translateY(-12%) scale(1.16);
-}
-@media (hover: hover) {
-  .dock button:hover > * {
-    transform: translateY(-12%) scale(1.16);
-  }
-  .dock:not(:has([aria-expanded="true"])) button:hover:before {
-    opacity: 1;
-  }
-  .playground:has(.dock:hover) .hint {
-    visibility: hidden;
-  }
-}
-.dock i {
-  height: calc(var(--size) * 0.75);
-  width: 1px;
-  background: var(--hair);
-  margin-inline: calc(var(--size) * 0.05);
-}
-.dock :is(svg, .calendar) {
-  width: 88%;
-  height: 88%;
-  background: #fffefa;
-  border-radius: 28%;
-  box-shadow:
-    0 0 2px #17111430,
-    inset 0 0 1px 1px #fffa;
-}
-.dock .mail {
-  background: #2492fb;
-}
-.dock .music {
-  background: #f93a5f;
-}
-.calendar {
-  font:
-    410 calc(var(--size) * 0.54)/0.98 Geist,
-    sans-serif;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  color: #28222a;
-}
-.calendar b {
-  color: #d6313c;
-  font-size: 0.33em;
-}
-.dock button:is([data-demo="finder"], [data-demo="music"], [data-demo="mail"]):after {
-  content: "";
-  position: absolute;
-  bottom: -10%;
-  width: 7%;
-  aspect-ratio: 1;
-  background: var(--quiet);
-  border-radius: 50%;
-}
-.pop {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% - 12px);
-  width: min(335px, 87vw);
-  padding: 28px 20px 23px;
-  transform: translateX(-50%);
-  background: var(--paper);
-  border: 1px solid var(--hair);
-  border-radius: 24px;
-  box-shadow: 0 10px 46px #3416224d;
-  font-size: 15px;
-}
-.close {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 35px;
-  height: 35px;
-  font-size: 23px;
-  line-height: 1;
-  z-index: 2;
-}
-.pop .example {
-  max-width: 97%;
-  max-height: 120px;
-  object-fit: contain;
-  margin: 14px auto;
-}
-.pop h3 {
-  font:
-    600 18px Geist,
-    Arial,
-    sans-serif;
-  margin: 0 auto 6px;
-  letter-spacing: -0.025em;
 }
 .spread,
 .extra {
@@ -624,26 +556,6 @@ figure {
   flex-wrap: wrap;
   row-gap: 0;
 }
-dialog {
-  background: #19141a;
-  border: 0;
-  padding: 0;
-  width: min(1000px, 94%);
-  border-radius: 22px;
-  box-shadow: 0 0 50px #0007;
-}
-dialog::backdrop {
-  background: #140911b3;
-  backdrop-filter: blur(10px);
-}
-video {
-  width: 100%;
-  max-height: 80vh;
-  display: block;
-}
-body:has(dialog[open]) {
-  overflow: hidden;
-}
 @media (min-width: 1050px) and (max-height: 830px) {
   header {
     height: 82px;
@@ -661,12 +573,12 @@ body:has(dialog[open]) {
   .actions {
     margin-top: 22px;
   }
-  .playground {
-    margin-top: 40px;
-    margin-bottom: 76px;
+  .papers {
+    margin-top: 52px;
+    margin-bottom: 56px;
   }
-  .dock {
-    --size: 65px;
+  .paper {
+    --size: 184px;
   }
 }
 @media (max-width: 1050px) {
@@ -698,9 +610,6 @@ body:has(dialog[open]) {
   .tools {
     gap: 4%;
   }
-  .dock {
-    --size: 7vw;
-  }
   .screen {
     aspect-ratio: 1.1;
   }
@@ -717,9 +626,6 @@ body:has(dialog[open]) {
   }
   .download {
     padding: 0 20px;
-  }
-  #watch {
-    font-size: 15px;
   }
   .garden:before {
     background-size: 165% 100%;
@@ -758,8 +664,9 @@ body:has(dialog[open]) {
   .screen {
     aspect-ratio: 1.3;
   }
-  .dock {
-    --size: 8.6vw;
+  .paper {
+    --size: 27vw;
+    margin-inline: 1vw;
   }
   .end {
     flex-wrap: wrap;
@@ -833,36 +740,36 @@ body:has(dialog[open]) {
     min-height: 52px;
     font-size: 15px;
   }
-  #watch {
-    font-size: 14px;
-    gap: 6px;
-    padding: 5px;
-  }
-  #watch svg {
-    width: 25px;
-    height: 25px;
-    padding: 6px;
-  }
   .meta {
     font-size: 12px;
     margin-top: 12px;
   }
-  .dock {
-    --size: 9.25vw;
-    min-height: 58px;
+  .papers {
+    display: block;
+    width: 88vw;
+    height: 336px;
+    margin: 74px auto 34px;
   }
-  .playground {
-    margin: 78px auto 42px;
+  .paper {
+    --size: 164px;
+    position: absolute;
+    margin: 0;
+  }
+  .green {
+    top: 0;
+    left: 0;
+  }
+  .blue {
+    top: 18px;
+    left: auto;
+    right: 0;
+  }
+  .orange {
+    top: 160px;
+    left: calc(50% - 82px);
   }
   .hint {
-    font-size: 19px;
-    transform: translateX(-9%) rotate(-4deg);
-  }
-  .pop {
-    bottom: calc(100% - 16px);
-  }
-  .pop .example {
-    max-height: 104px;
+    font-size: 21px;
   }
   h2 {
     font-size: clamp(51px, 13vw, 66px);

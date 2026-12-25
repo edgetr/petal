@@ -1,6 +1,6 @@
 import Foundation
 
-/// Reads of website shortcuts' cached icons under way (Sites.swift), each with whoever waits for its answer, without
+/// Reads of websites' cached icons under way (Sites.swift), each with whoever waits for its answer, without
 /// AppKit (checked by checks/SiteLoadsCheck.swift).
 struct SiteLoads {
     private var waiting: [String: [@MainActor (Bool) -> Void]] = [:]

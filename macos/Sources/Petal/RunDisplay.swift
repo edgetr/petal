@@ -157,7 +157,7 @@ final class VirtualDisplay {
 
 /// A hidden display for each Petal AI run (`runDisplays`, on by default): the windows a run opens go to a display
 /// of its own, which the person never sees and their pointer can't reach, so nothing a run does shows up in front of
-/// them. Questions, Buy cards and the vault's card stay over the dock or on the note, on the person's screen.
+/// them. Questions, Buy cards and the vault's card stay under the menu bar or on the note, on the person's screen.
 ///
 /// A run is a helper in a note (with everything that note starts), a chat's reply, or an AI session outside Petal
 /// (`RunDisplayRules.group`). It gets a display the first time it puts a window on the screen, never before; past
@@ -206,7 +206,7 @@ final class RunDisplays {
     final class Display: Identifiable {
         let id = UUID()
         let group: String
-        /// Who it's for, for a tile of its own in the AI button's preview ("Claude Code in T3 Code"); a note's and a
+        /// Who it's for, for a tile of its own in what's at work ("Claude Code in T3 Code"); a note's and a
         /// chat's show on their own tile.
         var label = ""
         @ObservationIgnored var screen: Made?
@@ -750,7 +750,7 @@ final class RunDisplays {
         }
     }
 
-    /// "Waiting for a hidden screen", where the run's state shows (its chat's step: the AI button's preview and the note).
+    /// "Waiting for a hidden screen", where the run's state shows (its chat's step: what's at work and the note).
     private func say(_ group: String, waiting on: Bool) {
         guard alone == nil else { return }
         for (run, member) in members where member.group == group {
@@ -1053,7 +1053,7 @@ final class RunDisplays {
         configuration.activates = false
         configuration.addsToRecentItems = false
         // While a run has a browser of its own going, macOS would take that copy for the app and open this in it:
-        // it's opened as a new one instead (as the dock does: DockController.launch).
+        // it's opened as a new one instead (as Apps.open does).
         if RunApps.running(bundle: bundle) { configuration.createsNewApplicationInstance = true }
         let done = DispatchSemaphore(value: 0)
         let answer = OpenAnswer()
@@ -1661,7 +1661,7 @@ final class RunDisplays {
 
     // MARK: Tiles for sessions outside Petal
 
-    /// The displays of AI sessions outside Petal: each gets a tile of its own in the AI button's preview (a note's
+    /// The displays of AI sessions outside Petal: each gets a tile of its own in what's at work (a note's
     /// and a chat's show on their own).
     var outside: [Display] {
         displays.values.filter { $0.group.hasPrefix("mcp-") && $0.ready }.sorted { $0.group < $1.group }

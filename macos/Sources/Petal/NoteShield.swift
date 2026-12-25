@@ -166,7 +166,7 @@ extension NoteShield {
     /// What a line says when it can't be checked right now.
     static let working: Shielded = "Working…"
 
-    /// A note's title as a helper's tile in the AI button's preview names it: its whole body redacted with the vault's
+    /// A note's title as a helper's tile in what's at work names it: its whole body redacted with the vault's
     /// index when that's already made and readable (`VaultIndex.cached`), then its title derived; else `fallback`
     /// (its app's name). Never a hop, never a wait.
     static func previewTitle(body: String, index: UIMap.SecretIndex?, fallback: String) -> String {
@@ -175,7 +175,7 @@ extension NoteShield {
         return title.isEmpty ? fallback : title
     }
 
-    /// A line shown outside its own chat (the AI button's preview, a note's status line, the pointer's caption), with
+    /// A line shown outside its own chat (what's at work, a note's status line, the pointer's caption), with
     /// no wait: redacted now, where it's made, with the vault's index when that's already made and readable
     /// (`VaultIndex.cached`, which never reads the Keychain); else a plain generic line. Never a hop, never a wait.
     static func now(_ text: String, index: UIMap.SecretIndex?) -> Shielded {

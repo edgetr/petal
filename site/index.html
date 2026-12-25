@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Petal: sticky notes and a dock for your Mac</title>
+    <title>Petal: sticky notes for your Mac</title>
     <meta
       name="description"
       content="Stick a note to a page, chat or PDF on your Mac. Write @Petal on it to give the task to your own Claude Code or Codex. Free and open source."
@@ -43,8 +43,7 @@
         <header>
           <a class="brand" href="#top"><img alt="" src="assets/mark.svg" />Petal</a>
           <nav aria-label="Main">
-            <a href="#notes">Notes</a><a href="#ai">Petal AI</a><a href="#customize">Dock</a
-            ><a href="/docs">Docs</a>
+            <a href="#notes">Notes</a><a href="#ai">Petal AI</a><a href="/docs">Docs</a>
           </nav>
           <div class="utilities">
             <a class="round" href="https://github.com/edgetr/petal" aria-label="Petal on GitHub" title="GitHub"
@@ -76,16 +75,13 @@
             <a class="download" href="https://petal.codes/download/mac"
               ><svg><use href="#mac" /></svg>Download for Mac</a
             >
-            <a id="watch" href="petal-promo.mp4"
-              ><svg><use href="#play" /></svg>Watch the video</a
-            >
           </div>
           <span class="meta">Free and open source, for macOS 26 or later</span>
         </div>
-        <!-- An interactive illustration with Petal's dock controls and sample apps. No system interaction. -->
-        <div id="dock" class="playground">
+        <!-- Three sample notes, drawn as Petal draws them. They can be picked up and moved (landing.js). -->
+        <div class="papers">
           <div class="hint">
-            Click around the dock
+            Pick one up
             <svg viewBox="0 0 53 32" aria-hidden="true">
               <path
                 d="M2 4Q36 2 46 28M31 22l15 6 4-16"
@@ -97,68 +93,21 @@
               />
             </svg>
           </div>
-          <div class="dock" role="group" aria-label="Explore a sample Petal dock">
-            <button aria-label="Finder" data-demo="finder">
-              <img src="assets/dock-finder.webp" alt="" />
-            </button>
-            <button aria-label="Browser" data-demo="browser">
-              <svg viewBox="0 0 64 64" class="compass">
-                <circle cx="32" cy="32" r="27" fill="#0f87fa" />
-                <circle
-                  cx="32"
-                  cy="32"
-                  r="24"
-                  stroke-dasharray="1 3.19"
-                  stroke-width="4"
-                  fill="none"
-                  stroke="#fff"
-                />
-                <path d="M51 13 36 36 13 51 28 28Z" fill="#fff" />
-                <path d="M51 13 36 36 28 28Z" fill="#fd4436" />
-              </svg>
-            </button>
-            <button aria-label="Mail" data-demo="mail">
-              <svg viewBox="0 0 64 64" class="mail">
-                <rect x="10" y="16" rx="4" width="44" height="32" fill="white" />
-                <path
-                  d="M9 17 32 35 55 17M9 47 27 31M55 47 37 31"
-                  fill="none"
-                  stroke="#249bff"
-                  stroke-width="1.8"
-                />
-              </svg>
-            </button>
-            <button aria-label="Calendar" data-demo="calendar">
-              <span class="calendar"><b>Jun</b> 24</span>
-            </button>
-            <button aria-label="Music" data-demo="music">
-              <svg viewBox="0 0 64 64" class="music">
-                <path
-                  d="M23 19Q23 16 26 15L46 11Q49 10 49 13V42C49 52 34 52 34 45S44 39 45 37V22L27 26V46C27 56 12 57 12 50S23 43 23 41Z"
-                  fill="white"
-                />
-              </svg>
-            </button>
-            <i></i>
-            <button aria-label="Petal Notes" data-demo="notes">
-              <img src="assets/dock-pad.webp" alt="" />
-            </button>
-            <button aria-label="Petal AI" data-demo="ai">
-              <img src="assets/dock-ai.webp" alt="" />
-            </button>
-            <i></i>
-            <button aria-label="Trash" data-demo="trash">
-              <img src="assets/dock-trash.webp" alt="" />
-            </button>
-          </div>
-          <div class="pop" hidden>
-            <button class="close" aria-label="Dismiss preview">×</button>
-            <div aria-live="polite">
-              <img hidden alt="" class="example" />
-              <h3></h3>
-              <p></p>
-            </div>
-          </div>
+          <article class="paper green">
+            <small><b>flights.example</b> Trip</small>
+            <h3>Cheaper on Tuesday</h3>
+            <p>Take the 7:40, one bag each.</p>
+          </article>
+          <article class="paper blue">
+            <small><b>clinic.example</b> Inbox</small>
+            <h3>Book the dentist</h3>
+            <p>Tuesday after 4 works. Bring the insurance card.</p>
+          </article>
+          <article class="paper orange">
+            <small><b>Lease.pdf</b> Home</small>
+            <h3>Ask about the deposit</h3>
+            <p><mark>@Petal</mark> bring this back Friday</p>
+          </article>
         </div>
       </section>
       <section class="spread" id="notes">
@@ -227,10 +176,10 @@
       <section class="extra">
         <h2>Also in Petal</h2>
         <div class="tools">
-          <a id="customize" href="/docs/customize">
-            <h3>Dock</h3>
-            <p>All your apps in one dock, at the size, side and color you choose.</p>
-            <span>Customize the dock</span>
+          <a id="viewer" href="/docs/notes#petal-s-viewer">
+            <h3>Viewer</h3>
+            <p>Open a PDF, a document or a deck with your notes in the margin.</p>
+            <span>Read with your notes</span>
           </a>
           <a id="routines" href="/docs/routines">
             <h3>Routines</h3>
@@ -270,15 +219,5 @@
         </nav>
       </div>
     </footer>
-    <dialog aria-label="Petal video">
-      <button class="close" aria-label="Close video">×</button
-      ><video
-        preload="none"
-        controls
-        playsinline
-        poster="petal-promo-poster.jpg"
-        src="petal-promo.mp4"
-      ></video>
-    </dialog>
   </body>
 </html>

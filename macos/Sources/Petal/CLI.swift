@@ -1,27 +1,21 @@
 import AppKit
 
 /// `petal`: Petal.app's own executable, linked as ~/.local/bin/petal, so any agent (T3 Code, Claude Code, Codex in a
-/// terminal) or person can drive the dock from a shell.
+/// terminal) or person can drive Petal from a shell.
 enum CLI {
-    static let commands: Set<String> = ["desktop", "ask", "chat", "search", "settings", "reveal", "dock", "restart", "version", "update",
-                                        "apps", "get", "set", "restore-dock", "help", "logs", "chats", "personal", "bench", "run"]
+    static let commands: Set<String> = ["ask", "chat", "settings", "restart", "version", "update", "get", "set", "help", "logs", "chats",
+                                        "personal", "run"]
 
     static let help = """
-    petal apps                the dock's apps, in the order they show
-    petal get                 everything about the dock: settings (with help), its apps, files
-    petal set <key> <value>   change a setting (value as JSON: true, 44, "#d9367f", ["~/Downloads"])
-    petal dock [petal|macos]  which dock is showing, or switch
+    petal get                 Petal's settings (with help) and where its files are
+    petal set <key> <value>   change a setting (value as JSON: true, 44, "#d9367f", ["com.apple.Notes"])
     petal ask | chat <text>   open the AI panel, or open it with <text> typed for you to send
     petal chats               your kept chats with Petal AI, to read again or carry on
-    petal search | settings   open the "+" search, or Petal's settings (settings privacy: a page by name)
+    petal settings [<page>]   open Petal's settings (settings privacy: a page by name)
     petal restart | update    restart Petal, or check for a new one
     petal doctor [--fix]      check Petal, and repair what it safely can
     petal report "<what>"     tell Petal's maker what went wrong (a GitHub issue; shown to you first)
-    petal restore-dock        give macOS its Dock back, even if Petal crashed
     petal logs [<minutes>]    Petal's own log, the last 30 minutes (or as many as asked)
-    petal bench               time the dock's clicks (brings apps forward for ~15 s; results in
-                              ~/Library/Logs/Petal/bench.json)
-    petal bench quiet         only hovering the icons and a setting back and forth (no app comes forward)
     petal personal …          your own changes to Petal's code, kept through updates (petal personal help)
     petal run --key "<title>" [--env NAME] [--stdin] -- <command…>
                               run a command with an API key from your vault, for an agent testing with a real
@@ -39,8 +33,6 @@ enum CLI {
         switch command {
         case "help":
             print(help)
-        case "apps":
-            for app in ConfigRules.apps(MCP.read(MCP.dockFile)?["apps"]) { print(app) }
         case "get":
             output(try? MCP.call("petal_get_state", [:]))
         case "set":
@@ -54,12 +46,6 @@ enum CLI {
             Personal.command(rest)
         case "run":
             AgentRun.run(rest)
-        case "restore-dock":
-            // Done here, not by the running Petal: it has to work when Petal has crashed.
-            MainActor.assumeIsolated {
-                // Also a Dock still hidden by Petal with nothing saved to put back (SystemDock.restore).
-                print(SystemDock.restore(leftover: true) ? "macOS's Dock is back as you had it." : "macOS's Dock is already as you had it.")
-            }
         case "logs":
             let minutes = rest.first.flatMap(Int.init) ?? 30
             let lines = MainActor.assumeIsolated { Doctor.logLines(minutes: minutes) }

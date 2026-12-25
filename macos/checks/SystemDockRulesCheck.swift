@@ -32,7 +32,7 @@ struct SystemDockRulesCheck {
         expect(NSDictionary(dictionary: kept).isEqual(to: theirs), "the person's own settings are kept as saved", "\(kept)")
 
         // The bug: settings saved after the Dock was already hidden hold Petal's hiding. Putting them back left the
-        // Dock hidden for good, and nothing was saved any more for restore-dock or doctor to notice.
+        // Dock hidden for good, and nothing was saved any more for anyone to notice.
         let hiddenSaved = json(["autohide": true, "autohide-delay": 1000.0, "no-bouncing": true, "tilesize": 48.0,
                                 "orientation": NSNull(), "autohide-time-modifier": NSNull()])
         let own = SystemDockRules.own(hiddenSaved)
@@ -56,6 +56,24 @@ struct SystemDockRulesCheck {
                "clearing a leftover hiding leaves the person's other settings alone")
         expect(SystemDockRules.leftover(delay: 0.2) == nil && SystemDockRules.leftover(delay: nil) == nil,
                "a Dock not hidden by Petal is left alone")
+
+        // Given back at the first start of a Petal without a dock: the person's settings, order and apps; keys Petal
+        // never set aren't written; and whatever was saved, the Dock is never left hidden.
+        let apps: [Any] = [["GUID": 1]]
+        let back = SystemDockRules.giveBack(saved: theirs.merging(["other": 1]) { $1 }, tiles: ["persistent-apps": apps, "magnification": true], delay: 1000.0)
+        expect(back["autohide"] as? Bool == true && back["autohide-delay"] as? Double == 0.2 && back["orientation"] as? String == "left" && back["other"] == nil,
+               "how their Dock hid, its size and its edge", "\(back)")
+        expect((back["persistent-apps"] as? [Any])?.count == 1 && back["magnification"] as? Bool == true && back["persistent-others"] is NSNull,
+               "what it held and how it looked; what wasn't set goes", "\(back)")
+        expect(SystemDockRules.giveBack(saved: theirs, tiles: nil, delay: 1000.0)["persistent-apps"] == nil, "its apps weren't saved: the ones there stay")
+        let hidden = SystemDockRules.giveBack(saved: hiddenSaved, tiles: nil, delay: 1000.0)
+        expect(hidden["autohide"] as? Bool == false && hidden["autohide-delay"] is NSNull, "Petal's hiding saved as theirs: shown", "\(hidden)")
+        let nothing = SystemDockRules.giveBack(saved: nil, tiles: nil, delay: 1000.0)
+        expect(nothing["autohide"] as? Bool == false && nothing["autohide-delay"] is NSNull, "nothing saved and still hidden: shown", "\(nothing)")
+        let unread = SystemDockRules.giveBack(saved: [:], tiles: nil, delay: 1000.0)
+        expect(unread["autohide"] as? Bool == false && unread["autohide-delay"] is NSNull, "saved but unreadable, and still hidden: shown", "\(unread)")
+        expect(SystemDockRules.giveBack(saved: nil, tiles: nil, delay: 0.2).isEmpty && SystemDockRules.giveBack(saved: nil, tiles: nil, delay: nil).isEmpty,
+               "nothing saved and not hidden by Petal: left alone")
 
         print("system dock rules: \(passed) passed, \(failures) failed")
         if failures > 0 { exit(1) }

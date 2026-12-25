@@ -8,7 +8,7 @@ enum WhatsNew {
     /// The versions whose notes open by themselves now, newest first; none when nothing should open.
     /// - `last`: the version Petal last ran as on this Mac (`state.json`'s `lastVersion`), nil when it was never kept.
     /// - `running`: this Petal's version.
-    /// - `welcomed`: the welcome was finished once (`dock.json`'s `welcomed`).
+    /// - `welcomed`: the welcome was finished once (`state.json`'s `welcomed`).
     /// - `carried`: the versions whose notes this app holds.
     ///
     /// A first install (not welcomed) shows nothing: the welcome is what it sees. No record but welcomed is a Petal

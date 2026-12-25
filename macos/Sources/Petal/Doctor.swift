@@ -41,64 +41,37 @@ enum Doctor {
              "Petal \(version) at \(home(Bundle.main.bundlePath))" + (stable ? (signer == "Petal (Personal)" ? ", with your own changes." : ".")
                 : ", signed \(signer ?? "ad hoc"): macOS may ask for its permissions again after each update."))
 
-        // The files, which Petal won't overwrite while they're broken.
-        let fallback = Data("{}\n".utf8)
-        for name in ["settings.json", "dock.json"] {
-            let url = folder.appending(path: name)
-            guard FileManager.default.fileExists(atPath: url.path), Config.parse(url) == nil else { continue }
+        // The settings file, which Petal won't overwrite while it's broken.
+        let file = folder.appending(path: "settings.json")
+        if FileManager.default.fileExists(atPath: file.path), Config.parse(file) == nil {
             var fixed: String?
             if fix {
-                let backup = url.path + ".broken-" + Self.stamp()
-                try? FileManager.default.copyItem(atPath: url.path, toPath: backup)
-                try? fallback.write(to: url, options: .atomic)
+                let backup = file.path + ".broken-" + Self.stamp()
+                try? FileManager.default.copyItem(atPath: file.path, toPath: backup)
+                try? Data("{}\n".utf8).write(to: file, options: .atomic)
                 fixed = "kept a copy (\(URL(fileURLWithPath: backup).lastPathComponent)) and started fresh"
             }
-            note("error", "files", "\(name == "dock.json" ? "Your dock file" : "Your settings file") (\(name)) is damaged, so Petal is using its defaults.", fixed: fixed, fixable: true)
+            note("error", "files", "Your settings file (settings.json) is damaged, so Petal is using its defaults.", fixed: fixed, fixable: true)
         }
-        let settings = Config.parse(folder.appending(path: "settings.json")) ?? [:]
+        let settings = Config.parse(file) ?? [:]
         let unknown = settings.keys.filter { Settings.defaults[$0] == nil }.sorted()
         if !unknown.isEmpty { note("warn", "files", "Settings Petal doesn’t know, left alone: \(unknown.joined(separator: ", ")).") }
 
-        // The dock's apps.
-        let dock = Config.parse(folder.appending(path: "dock.json")) ?? [:]
-        if let apps = dock["apps"] as? [String] {
-            let missing = apps.filter { !Sites.isWeb($0) && Apps.locate($0) == nil }.sorted()
-            note("ok", "apps", "\(apps.count) apps in your dock." + (missing.isEmpty ? "" : missing.count == 1 ? " One isn’t installed and is left out." : " \(missing.count) aren’t installed and are left out."))
-        } else if FileManager.default.fileExists(atPath: folder.appending(path: "modes.json").path) {
-            // Petal for macOS had modes once; opening it moves the default mode's apps into the dock, unless it can't read them.
-            note("warn", "apps", "Your dock from when Petal had modes hasn't been moved over. Open Petal; if the dock stays empty, "
-                 + "it can't be read: choose Import macOS’s Dock in Petal’s settings, or drag apps into it.")
-        }
-
-        // macOS's Dock: never left hidden without Petal running.
+        // Petal itself, and whether `petal` and the AI's tools can reach it.
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
-            .contains { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && PetalProcess.isDock(pid: $0.processIdentifier) }
-        let petalDock = (dock["dock"] as? String ?? "petal") == "petal"
-        if (SystemDock.isReplaced || SystemDock.isLeftHidden) && (!running || !petalDock) {
-            // Hidden with its settings saved, or still with Petal's hiding on it and nothing saved (saved settings
-            // that were Petal's own, put back): either way macOS's Dock never shows.
-            if fix { SystemDock.restore(leftover: true) }
-            note("error", "dock", running ? "macOS's Dock is in use but still hidden by Petal." : "macOS's Dock is hidden but Petal isn't running.",
-                 fixed: fix ? "gave macOS its Dock back" : nil, fixable: true)
-        } else if dock["welcomed"] as? Bool != true {
-            note("ok", "dock", "Petal hasn't been set up yet: open it to start.")
-        } else if (dock["dock"] as? String ?? "petal") == "petal" && !running {
-            note("warn", "dock", "Petal is set to be your dock but isn't running: open Petal.")
-        } else if running && !IPC.answering() {
-            // Running, but `petal` and the AI's tools can't reach it (another copy took its socket, say).
-            note("error", "dock", "Petal AI can’t reach Petal. Quit Petal and open it again.")
+            .contains { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && PetalProcess.isApp(pid: $0.processIdentifier) }
+        if !running {
+            note("warn", "petal", "Petal isn’t running. Open it to see your notes.")
+        } else if !IPC.answering() {
+            // Running, but another copy took its socket, say.
+            note("error", "petal", "Petal AI can’t reach Petal. Quit Petal and open it again.")
         } else {
-            note("ok", "dock", (dock["dock"] as? String ?? "petal") == "petal" ? "Petal is your dock." : "macOS's Dock is in use; Petal's is off.")
-        }
-        if !FileManager.default.fileExists(atPath: DockGuard.plist.path) && dock["welcomed"] as? Bool == true
-            && (dock["dock"] as? String ?? "petal") == "petal" {
-            if fix { DockGuard.install() }
-            note("warn", "dock", "The helper that gives macOS its Dock back if Petal crashes is missing.", fixed: fix ? "installed it" : nil, fixable: true)
+            note("ok", "petal", "Petal is running.")
         }
 
         // The AI apps.
         let chosen = (settings["aiProviders"] as? [String] ?? Settings.defaults["aiProviders"] as? [String] ?? []).compactMap(Provider.init(rawValue:))
-        if chosen.isEmpty { note("ok", "ai", "No AI chosen: Petal works as a dock without it.") }
+        if chosen.isEmpty { note("ok", "ai", "No AI chosen: your notes work without it.") }
         for provider in chosen {
             guard let path = PetalApp.find(provider, setting: settings[provider.pathSetting] as? String ?? "") else {
                 note("error", "ai", "\(provider.name) isn’t installed. Install it in Settings › Petal AI.")

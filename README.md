@@ -1,38 +1,29 @@
 # Petal
 
-**A better dock for the Mac.** It looks and works like the Dock you know, and does more. Your own
-Claude Code or Codex is there when you want it: change anything by asking, or hand it work from a
-sticky note you leave anywhere.
+**Sticky notes for your Mac that stay on what you're looking at, and can do things.** Stick one to a
+sentence, a browser tab, a window, a file or a person you're chatting with, and it's there when you come
+back. Write `@Petal` on a line and your own Claude Code or Codex does the rest.
 
 **[Download](https://petal.codes)** · [Releases](https://github.com/edgetr/petal/releases)
 
-Petal is a native app for macOS 26 and later that takes the place of your Dock, on Liquid Glass.
-It gives your own Dock back whenever you quit. It is free and open source, with no accounts,
+Petal is a native app for macOS 26 and later. It is free and open source, with no accounts,
 servers or analytics.
 Downloads are signed with an Apple Developer ID and notarized by Apple, so they open without a
 Gatekeeper warning.
 
 ## What it does
 
-- **The Dock you know, and more.** It brings over your Dock's apps, folders, size and place, and
-  looks and works the same: each app's own menu, folders as fans and grids, badges, recent apps,
-  magnification, System Settings. On top come window previews, what's playing, website shortcuts,
-  download progress, and "Put Back" for an icon dragged out by accident.
-- **AI when you want it.** ⌃⌥Space, or a button in the dock, opens a chat with your own Claude Code
-  or Codex, on your own plan (or your own API key).
-- **Change anything by asking.** "Make the dock darker", "bigger icons", "stop the bouncing", "add
-  a clock". If a setting can't do it, the AI can change Petal's own code, and Petal keeps
-  your change through every update.
 - **Petal Notes.** Your own writing on paper, stuck to places: a sentence, a browser tab, a window,
-  an app, a file, a person you're chatting with, or the screen itself. Press ⌃⌥N, or switch on the
-  note pad in the dock and drag a paper off it. Each note is a Markdown file and each notebook a
-  folder, in your iCloud Drive. The Petal Notes window (the mark in the menu bar) holds them all.
+  an app, a file, a person you're chatting with, a Desktop, or the screen itself. Press ⌃⌥N for one on
+  whatever is in front. Each note is a Markdown file and each notebook a folder, in your iCloud
+  Drive. The Petal Notes window holds them all, as a grid or a canvas.
 - **Helpers in notes.** Write `@Petal` and what you want on a line, then press Return. It works in
   the background and the answer comes back as ink on the note. A note takes its instructions in
   plain words: "bring this back Friday", "check this every morning".
 - **Petal's viewer.** Open a PDF, a Word document or a deck with your notes in the margin beside the
   passage they're about.
-- **Petal AI.** It sees what's in front of you and can use your apps for you with a pointer of its
+- **Petal AI.** ⌃⌥Space opens a chat with your own Claude Code or Codex, on your own plan (or your
+  own API key). It sees what's in front of you and can use your apps for you with a pointer of its
   own (yours never moves). What changes something asks first: Allow, Always allow or Don't allow. Stop or Escape
   ends it.
 - **The vault.** Logins, addresses, cards and API keys in your Keychain. Petal AI logs in, fills
@@ -41,7 +32,8 @@ Gatekeeper warning.
   agents in a terminal can use it too, once you allow them for a project (`petal run`).
 - **Routines.** "Keep my Downloads tidy." Describe it once and Petal does it by itself. Files are
   moved, never deleted.
-- **Tiling** of windows is there if you want it, off by default.
+- **Yours to change.** Ask for a change to Petal itself. If a setting can't do it, the AI can change
+  Petal's own code, and Petal keeps your change through every update.
 
 Without Claude Code or Codex, everything that isn't AI still works.
 
@@ -56,9 +48,12 @@ Or install from Terminal:
 curl -fsSL https://petal.codes/install.sh | bash
 ```
 
-Petal asks for Accessibility (to see your windows, and to use apps when you ask it to) and Screen
-Recording (for window previews). On macOS 27.3 or later, Accessibility for Petal is under System & App
-Protection Override in Privacy & Security: add Petal with +, then choose Override System Protections.
+Petal asks for Accessibility (to keep notes on their windows and pages, and to use apps when you ask it
+to) and, the first time it's needed, Screen Recording (for Petal AI to see a window). On macOS 27.3 or
+later, Accessibility for Petal is under System & App Protection Override in Privacy & Security: add Petal with +, then choose Override System Protections.
+
+Petal was a dock until version 3. If you had that one, the new one gives your Mac's own Dock back, as
+it was, the first time it opens.
 
 **Updates are automatic:** Petal checks [GitHub Releases](https://github.com/edgetr/petal/releases)
 now and then. The mark in the menu bar turns blue when a new version is ready, and Petal restarts
@@ -66,28 +61,23 @@ when you say so.
 
 ## Customizing
 
-The easy way is to ask the AI, or open Petal's settings from the mark in the menu bar. Under the
+The easy way is to ask the AI, or open Petal's settings (⌘,). Under the
 hood, everything lives in `~/.config/petal/` and reloads when saved:
 
-- **`dock.json`**: the dock's apps in order (`apps`: bundle identifiers, and `https://` addresses
-  for website shortcuts), its edge and auto-hide.
-- **`settings.json`**: the look and the feature switches.
+- **`settings.json`**: the settings.
 - **`instructions.md`** (optional): your own standing instructions for the AI, added to every chat
   ("Always answer in Turkish", "I use Helium, not Chrome", …).
 
-Any other AI session of yours (Claude Code or Codex in a terminal, T3 Code) can change your dock
-too: Petal registers its tools and a skill with them.
+Any other AI session of yours (Claude Code or Codex in a terminal, T3 Code) can read and
+write your notes too: Petal registers its tools and a skill with them.
 
 ## The `petal` command
 
 ```
-petal apps                the dock's apps, in the order they show
-petal get                 everything about the dock: settings (with help), its apps, files
+petal get                 Petal's settings (with help) and where its files are
 petal set <key> <value>   change a setting
-petal dock [petal|macos]  which dock is showing, or switch
 petal ask | chat <text>   open the AI panel, or open it with <text> typed for you to send
 petal doctor [--fix]      check Petal, and repair what it safely can
-petal restore-dock        give macOS its Dock back, even if Petal crashed
 petal update              check for a new version
 petal personal …          your own changes to Petal's code, kept through updates
 petal run --key "<title>" -- <command…>
@@ -123,12 +113,11 @@ The release workflow builds `Petal-<version>-macos.dmg`, `Petal-<version>-macos.
 
 ## Troubleshooting
 
-- **Something's off:** run `petal doctor`, or ask the AI in the dock to fix Petal.
-- **The Dock didn't come back:** `petal restore-dock`.
+- **Something's off:** run `petal doctor`, or ask Petal AI to fix it.
 - **AI features do nothing:** check that `claude -p hi` (or `codex`) works in Terminal, then
   Settings › Petal AI.
 
-To remove Petal, quit it from the mark in the menu bar and move Petal.app to the Trash.
+To remove Petal, quit it and move Petal.app to the Trash.
 
 ## Contributing and security
 
@@ -137,8 +126,8 @@ security problem privately, see [`SECURITY.md`](SECURITY.md), which also says wh
 
 ## Credits
 
-Made by [Edgetr](https://edgetr.tech) in Istanbul, with Claude. Inspired by an AI-native
-focus dock idea from Thariq. Claude is a trademark of Anthropic and Codex of OpenAI; Petal is not
-affiliated with Anthropic, OpenAI or Apple.
+Made by [Edgetr](https://edgetr.tech) in Istanbul, with Claude. It began as a dock, after an idea for an
+AI-native one from Thariq. Claude is a trademark of Anthropic and Codex of OpenAI; Petal is not affiliated with
+Anthropic, OpenAI or Apple.
 
 MIT licensed.

@@ -95,7 +95,7 @@ final class NoteDesk {
     nonisolated static let roomTurn = Generation()
 
     var app: PetalApp { PetalApp.shared }
-    var on: Bool { ready && app.config.bool("notes") }
+    var on: Bool { ready && (app.config.bool("notes") || !Config.apart) }
 
     /// Notes take a change from the person or a tool (a new note, an editor, a paste, a move, a tool's call), on a
     /// paper's own panel, in the Petal Notes window and in Petal's viewer alike, only once they're ready: the store's
@@ -174,8 +174,6 @@ final class NoteDesk {
         // another Mac's version at once).
         store.keepAlive = { [weak self] key in NoteShelf.fenceEditor(dirty: self?.editors[key]?.busy() == true) }
         Self.queue.async { Self.recoverNarrowed() }
-        // Mail drafts' staged pictures a Petal before left behind (it quit before their share finished), older than an hour.
-        DispatchQueue.global(qos: .utility).async { NoteDrop.sweepStaging() }
         // This Mac's notes state and the notes folder, read and resolved off the main thread (the folder may be in
         // iCloud Drive): only then are notes read, watched and shown.
         let setting = app.config.string("notesFolder")
@@ -237,9 +235,9 @@ final class NoteDesk {
         followFolderSetting()
         // Petal's viewer: its margin and the editor open there go with notes off, and come back with notes on.
         app.viewers.notesChanged()
-        // Mission Control from the shared watcher, needed while notes are on (whichever dock is chosen).
+        // Mission Control from the shared watcher, needed while notes are on.
         MissionControlWatch.shared.subscribe("notes") { [weak self] open in self?.missionControl(open) }
-        MissionControlWatch.shared.need("notes", on && !Headless.on)
+        MissionControlWatch.shared.listen(on && !Headless.on)
         if on && !listening {
             listening = true
             WindowEvents.shared.listen("papernotes") { [weak self] event in self?.event(event) }
@@ -296,7 +294,7 @@ final class NoteDesk {
         case .moved, .resized: lookAgain(after: 0.03)
         case .activated, .focused, .closed, .titleChanged, .tabSwitched, .created, .minimized, .unminimized, .shown, .hidden, .quit: lookAgain(after: 0.12)
         case .space, .screens: lookAgain(after: 0.2); refreshSpaces()
-        // Mission Control: the dock's own state, which follows it (`missionControl(_:)`), not these events alone.
+        // Mission Control: the shared watcher's state (`missionControl(_:)`), not these events alone.
         default: break
         }
     }
@@ -452,34 +450,20 @@ final class NoteDesk {
         }
     }
 
-    /// Something couldn't be done to the notes' files: said by the AI button for a moment.
+    /// Something couldn't be done to the notes' files: said under Petal's mark in the menu bar for a moment.
     /// Said on the paper from its editor (a copy refused).
     func tell(_ text: String) { say(text) }
 
     /// For `Petal --helpers-check` only: what the desk says (nothing shows headless), as it's said.
     @ObservationIgnored var heard: ((String) -> Void)?
-    /// Shows a few words by what the person just clicked (true when it did); else they're said by the AI button.
+    /// Shows a few words by what the person just clicked (true when it did); else they're said under Petal's mark in the menu bar.
     @ObservationIgnored private var sayNear: ((String) -> Bool)?
 
-    private func say(_ text: String, about key: String? = nil) {
+    private func say(_ text: String) {
         heard?(text)
         // Said where the person is looking when whoever asked can show it there (Note by a selection).
         if let near = sayNear, near(text) { return }
-        // Said by the AI button of the dock under the pointer (never a window-list lookup on the main thread), else by
-        // the note pad, else over the dock, whether or not names show on hover.
-        let mouse = NSEvent.mouseLocation
-        if app.docks.shown, let dock = app.docks.panels.values.first(where: { $0.screen?.frame.contains(mouse) == true })?.dock
-            ?? app.docks.panels.values.first?.dock {
-            let slot = ["claude", DockView.padSlot].first { dock.own.contains($0) } ?? "petal"
-            app.tooltips.show(text, over: slot, in: dock, always: true)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.app.tooltips.show(nil, over: slot, in: dock) }
-            return
-        }
-        // No dock to say it by (macOS's Dock chosen): on the paper concerned, while it shows
-        // open.
-        guard let key = key ?? keyboard, faces[key] == .open, isShowing(key), let id = store.paper(key)?.noteID else { return }
-        helpers.hints[id] = text
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { MainActor.assumeIsolated { if self.helpers.hints[id] == text { self.helpers.hints[id] = nil } } }
+        app.saying.say(text)
     }
 
     // MARK: What's in front
@@ -1095,7 +1079,7 @@ final class NoteDesk {
 
     private var primaryHeight: CGFloat { Screens.all.first?.frame.height ?? 0 }
 
-    /// The visible frame (Accessibility's coordinates) of the screen a window is on, less Petal's dock (paperArea).
+    /// The visible frame (Accessibility's coordinates) of the screen a window is on (paperArea).
     private func visible(for window: CGRect) -> CGRect? {
         let screens = Screens.all
         guard let screen = NoteRules.screen(for: NoteRules.appKitFrame(window, primaryHeight: primaryHeight), in: screens.map(\.frame)),
@@ -1103,15 +1087,12 @@ final class NoteDesk {
         return CGRect(x: visible.minX, y: primaryHeight - visible.maxY, width: visible.width, height: visible.height)
     }
 
-    /// Where papers may go on a screen (AppKit's coordinates): its visible area less the strip Petal's own dock takes
-    /// there while it shows (it draws over papers, and macOS keeps room only for its own Dock).
-    static func paperArea(_ screen: NSScreen) -> NSRect {
-        let app = PetalApp.shared
-        guard !Headless.on, let docks = app.docks, app.config.whichDock == "petal" else { return screen.visibleFrame }
-        let panel = docks.panels.values.first { $0.screenRef?.frame == screen.frame }
-        let reach = panel.flatMap { $0.hides ? nil : $0.reach }
-        return NoteRoom.freeOfDock(visible: screen.visibleFrame, screen: screen.frame, reach: reach, position: app.config.position)
-    }
+    /// Where papers may go on a screen (AppKit's coordinates): clear of the menu bar and the Dock.
+    static func paperArea(_ screen: NSScreen) -> NSRect { screen.visibleFrame }
+
+    /// The notes' panels go on every Desktop (which one a note shows on is Petal's to say) and over full-screen apps, and
+    /// macOS itself leaves them out of Mission Control (`.transient`).
+    static let onEverySpace: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
 
     /// The tabs on the window in front, and its notes that are showing beside it.
     func layout() {
@@ -1356,8 +1337,7 @@ final class NoteDesk {
         }
     }
 
-    /// Mission Control (or App Exposé) open, as the dock knows it (its events, and its check that macOS's Dock still
-    /// has a window up, for when they don't come): every paper, tab and pin hidden, and nothing shown again until it
+    /// Mission Control (or App Exposé) open, as the shared watcher knows it (`MissionControlWatch`): every paper, tab and pin hidden, and nothing shown again until it
     /// ends.
     @ObservationIgnored private(set) var missionControlOpen = false
 
@@ -1485,7 +1465,7 @@ final class NoteDesk {
             library?.makeKeyAndOrderFront(nil)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { self.handingBack = false } }
         case .app:
-            // Opened from the dock (or the window's gone): the regular fold's handback to the app the person was using.
+            // Opened from Petal Notes (or the window's gone): the regular fold's handback to the app the person was using.
             giveKeyboardBack()
         case .stay:
             break
@@ -2566,8 +2546,8 @@ final class NoteDesk {
     }
 
     /// A new note on the Desktop showing (under the pointer), in `notebook` (else the one new notes go in), open to
-    /// write in near the middle of that screen: "+ Note" in Petal Notes, and the note pad or ⌃⌥N with a window of
-    /// Petal's in front. It's a Desktop note like any other: a click elsewhere folds it there; empty, it goes only
+    /// write in near the middle of that screen: "New note" in Petal Notes, and ⌃⌥N with a window of Petal's
+    /// in front. It's a Desktop note like any other: a click elsewhere folds it there; empty, it goes only
     /// when it's put away or its Desktop is left.
     func newOnDesktop(in notebook: String? = nil) {
         guard on, takesChanges() else { return }
@@ -2835,7 +2815,7 @@ final class NoteDesk {
         }
     }
 
-    /// A blank paper following the pointer out of the note pad or the AI button; let go over the dock, it's nothing.
+    /// A blank paper following the pointer off New note in Petal Notes; let go over that window, it's nothing.
     /// Let go anywhere else, the note is made right there: on the window under it, else on that Desktop; holding
     /// Option, on the screen itself.
     func dragPaper(ended: Bool) {
@@ -2845,10 +2825,10 @@ final class NoteDesk {
             ghost?.orderOut(nil)
             ghost = nil
             ghostKept = nil
-            let overDock = app.docks.shown && app.docks.panels.values.contains { $0.contentFrame.contains(mouse) }
+            let back = app.notesWindow.isOpen && app.notesWindow.window?.frame.contains(mouse) == true
             // The real pointer is hit-tested; only the paper's landing is offset (NoteShelf.dropPoints).
             let drop = NoteShelf.dropPoints(pointer: mouse)
-            if !overDock { note(at: drop.hit, paperAt: drop.paper, onScreen: option) }
+            if !back { note(at: drop.hit, paperAt: drop.paper, onScreen: option) }
             return
         }
         // Holding Option says where it will go: under the paper, "Stays on screen".
@@ -2863,7 +2843,8 @@ final class NoteDesk {
             panel.isOpaque = false
             panel.hasShadow = false
             panel.ignoresMouseEvents = true
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+            panel.canHide = false
+            panel.collectionBehavior = Self.onEverySpace
             ghostKept = option
             panel.contentView = NSHostingView(rootView: PaperGhost(color: store.color(of: defaultNotebook), kept: option))
             panel.setContentSize(PaperGhost.size)
@@ -3217,15 +3198,12 @@ final class NoteDesk {
     func refreshPanels() {
         for panel in panels.values { panel.refresh() }
         for panel in tabPanels.values { panel.refreshSharing() }
-        app.popups.notebookPrivacyChanged()
     }
 
-    /// Petal's own windows showing a Private notebook's note now (papers, edge tabs, a notebook's fan, the Petal Notes
-    /// window): every picture Petal takes leaves them out (NotePrivacy.excludedWindows).
+    /// Petal's own windows showing a Private notebook's note now (papers, edge tabs, the Petal Notes window): every picture Petal takes leaves them out (NotePrivacy.excludedWindows).
     func privateWindowNumbers() -> Set<Int> {
         var surfaces = panels.map { key, panel in NotePrivacy.Surface(window: panel.windowNumber, showsPrivate: isPrivate(key)) }
         surfaces += tabPanels.map { key, panel in NotePrivacy.Surface(window: panel.windowNumber, showsPrivate: panel.showsPrivate) }
-        if let fan = app.popups.privateFanWindow { surfaces.append(NotePrivacy.Surface(window: fan, showsPrivate: true)) }
         if let window = app.notesWindow.window { surfaces.append(NotePrivacy.Surface(window: window.windowNumber, showsPrivate: app.notesWindow.showsPrivate)) }
         return NotePrivacy.excludedWindows(surfaces)
     }
@@ -3286,7 +3264,6 @@ final class NoteDesk {
         // Every paper and tab redrawn, and left out of Petal's pictures again if its notebook turned Private (here or elsewhere).
         for panel in panels.values { panel.refresh() }
         for panel in tabPanels.values { panel.refreshSharing() }
-        app.popups.notebookPrivacyChanged()
         watchPeople()
     }
 
@@ -3376,9 +3353,10 @@ final class NotePanel: NSPanel {
         isOpaque = false
         hasShadow = false
         hidesOnDeactivate = false
-        // Petal is a background app: without this, the paper's tooltips never show.
+        // Petal is seldom the app in front: without this, the paper's tooltips would hardly ever show.
         allowsToolTipsWhenApplicationIsInactive = true
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        collectionBehavior = NoteDesk.onEverySpace
+        canHide = false   // hiding Petal hides its windows, never the notes on others
         refresh()
     }
 
@@ -3573,7 +3551,8 @@ final class EdgeTabPanel: NSPanel {
         hidesOnDeactivate = false
         becomesKeyOnlyIfNeeded = true
         acceptsMouseMovedEvents = true
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        collectionBehavior = NoteDesk.onEverySpace
+        canHide = false
     }
 
     override var canBecomeKey: Bool { false }
@@ -3660,10 +3639,11 @@ final class PinPanel: NSPanel {
         isOpaque = false
         hasShadow = false
         hidesOnDeactivate = false
+        canHide = false
         ignoresMouseEvents = true
         // Under the notes and their tabs (one level down), over the windows: it never crosses a tab.
         level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue - 1)
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        collectionBehavior = NoteDesk.onEverySpace
     }
 
     override var canBecomeKey: Bool { false }

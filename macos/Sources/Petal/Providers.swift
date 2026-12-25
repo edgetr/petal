@@ -292,6 +292,19 @@ struct OpenAIMark: View {
     }
 }
 
+/// Claude's mark, from Petal's own assets.
+struct ClaudeMark: View {
+    static let image: NSImage? = Bundle.main.url(forResource: "claude", withExtension: "svg").flatMap { NSImage(contentsOf: $0) }
+
+    var body: some View {
+        if let image = Self.image {
+            Image(nsImage: image).resizable().scaledToFit()
+        } else {
+            Image(systemName: "bubble.left.fill").resizable().scaledToFit().foregroundStyle(Color(red: 0.85, green: 0.47, blue: 0.34))
+        }
+    }
+}
+
 /// Each AI's mark, from Petal's assets.
 struct ProviderMark: View {
     let provider: Provider?

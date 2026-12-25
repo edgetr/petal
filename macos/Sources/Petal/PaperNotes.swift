@@ -1649,12 +1649,6 @@ final class NoteStore {
     /// Whether a picture's recovery bytes are still kept for a note (for checks).
     func keepsBytes(_ noteID: String, _ name: String) -> Bool { pendingPictures[noteID]?[name] != nil }
 
-    /// A picture's bytes Petal still holds (not stored in its folder yet, or set aside after a failed save).
-    func heldPicture(_ noteID: String, _ name: String) -> Data? {
-        if let data = pendingPictures[noteID]?[name] { return data }
-        return notes.filter { $0.noteID == noteID }.lazy.compactMap { self.pictureTrouble[$0.key]?.first { $0.name == name }?.data }.first
-    }
-
     /// Pictures set aside on a paper (their bytes couldn't be written): said with Try again and Remove.
     func setAside(_ key: String, _ pictures: [NotePictureBytes]) { pictureTrouble[key, default: []] += pictures }
 
@@ -2344,9 +2338,6 @@ final class NoteStore {
 
     /// Pictures still being read for the note: it isn't empty.
     func importing(_ key: String) -> Bool { paper(key).map { importsLoading[$0.noteID]?.isEmpty == false } ?? false }
-
-    /// How many pictures pasted or dropped on a note are still being read in.
-    func importingCount(_ key: String) -> Int { paper(key).map { (importsLoading[$0.noteID] ?? [:]).values.reduce(0) { $0 + $1.count } } ?? 0 }
 
     /// Quitting: a paste finishing now is left in the journal for the next launch.
     var quitting: Bool { draining }

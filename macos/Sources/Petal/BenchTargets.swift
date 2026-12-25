@@ -3,7 +3,7 @@ import SwiftUI
 import WebKit
 
 /// The windows and panels `Petal --bench-windows` times besides Settings, each with made-up content: a long
-/// conversation of markdown replies, 150 kept chats, 300 logins, a stack of 60 files, notes at work.
+/// conversation of markdown replies, 150 kept chats, 300 logins, notes at work.
 @MainActor
 enum BenchTargets {
     static func all(app: PetalApp) -> [WindowBench.Target] {
@@ -18,16 +18,7 @@ enum BenchTargets {
         let chats = ClaudePanel()
         chats.chatsOpen = true
 
-        // A stack of 60 files in a temporary folder.
-        let stackFolder = SettingsBench.scratch.appending(path: "Stack")
-        try? FileManager.default.createDirectory(at: stackFolder, withIntermediateDirectories: true)
-        for n in 0..<60 {
-            let ext = ["pdf", "png", "txt", "zip", "mov", "md"][n % 6]
-            FileManager.default.createFile(atPath: stackFolder.appending(path: "File \(n).\(ext)").path, contents: Data("x".utf8))
-        }
-        let entries = Stacks.entries(stackFolder.path, limit: 40)
-
-        // Notes at work, and an app's windows, for the hover previews.
+        // Notes at work.
         let picture = NSImage(size: NSSize(width: 240, height: 150), flipped: false) { rect in
             NSColor(white: 0.12, alpha: 1).setFill(); rect.fill()
             NSColor(red: 0.11, green: 0.73, blue: 0.33, alpha: 1).setFill(); NSRect(x: 0, y: 0, width: 56, height: rect.height).fill()
@@ -40,11 +31,6 @@ enum BenchTargets {
                             line: index == 2 ? "Done" : NoteStatus.step("Typing in “Ask anything”"), working: index != 2, needsYou: index == 0,
                             hidden: false, pid: 0, window: nil, attached: true)
         }
-        let me = AXUIElementCreateApplication(getpid())
-        let windows = ["Liked Songs", "Radiohead – OK Computer", "Discover Weekly", ""].enumerated().map { index, title in
-            AppWindow(id: "bench-\(index)", pid: getpid(), title: title, minimized: index == 3, frame: .zero, element: me)
-        }
-
         let notesText = Self.releaseNotes
 
         var login = VaultItem(kind: .login, title: "GitHub", sites: ["github.com"])
@@ -69,22 +55,10 @@ enum BenchTargets {
             .init(name: "What's New", size: CGSize(width: 560, height: 600),
                   view: { AnyView(ReleaseNotesView(sections: notesText)) }),
             .init(name: "Vault editor", size: CGSize(width: 640, height: 520), view: { AnyView(VaultEditor(item: login, isNew: false) {}) }),
-            .init(name: "Notes preview", view: {
-                app.previews.preview(notes: notes, thumbnails: [ids[0]: picture, ids[1]: picture])
-                return AnyView(PreviewView(id: Previews.notes) {})
-            }, reset: { app.previews.preview(notes: nil) }),
-            .init(name: "Window previews", view: {
-                app.previews.preview(windows: windows, pictures: true, thumbnails: ["bench-0": picture, "bench-1": picture, "bench-2": picture])
-                return AnyView(PreviewView(id: "com.spotify.client") {})
-            }, reset: { app.previews.preview(windows: [], pictures: false) }),
-            .init(name: "Stack", view: { AnyView(StackView(contents: StackContents(folder: stackFolder.path, entries: entries)) {}) }),
-            .init(name: "\"+\" search", view: { AnyView(AppSearchView(search: app.search)) }, actions: [
-                ("typing a search (a key)", {
-                    let words = ["s", "sa", "saf", "safa", "", "m", "ma", "mai", ""]
-                    let index = (words.firstIndex(of: app.search.query) ?? -1) + 1
-                    app.search.query = words[index % words.count]
-                }),
-            ], reset: { app.search.query = "" }),
+            .init(name: "At work", view: {
+                app.atWork.preview(notes: notes, thumbnails: [ids[0]: picture, ids[1]: picture])
+                return AnyView(AtWorkCard {})
+            }, reset: { app.atWork.preview(notes: nil) }),
         ]
         return targets
     }
@@ -92,11 +66,11 @@ enum BenchTargets {
     /// Twelve releases' notes, newest first, for a long What's New.
     static let releaseNotes = (1...12).reversed().map { n in
         ReleaseNotes.Section(version: "1.\(n)", body: """
-        Your dock holds **your notes** now, and a *note pad* to take a paper from.
+        Your notes stay on **what you're looking at**, and *go where it goes*.
 
-        - Drag a paper off the note pad and let go anywhere
+        - Drag a paper off New note and let go anywhere
         - Keyboard shortcuts: ⌃⌥N for a new note
-        - Magnification, and [a menu bar icon](https://github.com/edgetr/petal)
+        - Notes on Liquid Glass, and [a menu bar icon](https://github.com/edgetr/petal)
 
         ### Fixes
         * A note no longer covers the update notice

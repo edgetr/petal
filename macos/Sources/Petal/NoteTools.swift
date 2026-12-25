@@ -399,7 +399,7 @@ extension NoteDesk {
             return done(anchor)
         }
         if wanted == .desktop {
-            // The Desktop showing under the pointer, read off the main thread (whichever dock): unknown, refused.
+            // The Desktop showing under the pointer, read off the main thread: unknown, refused.
             return resolveDesktop { number in
                 guard live() else { return }
                 guard let desk = NoteShelf.desktopAnchor(number: number) else {

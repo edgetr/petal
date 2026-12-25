@@ -40,7 +40,7 @@
   <div class="paper dhead">
     <div class="dwrap">
       <h1>Getting started</h1>
-      <p class="lede">Petal runs on any Mac with macOS 26 or later. Setup takes a minute, and you can skip AI completely if you only want the dock and notes.</p>
+      <p class="lede">Petal runs on any Mac with macOS 26 or later. Setup takes a minute, and you can skip AI completely if you only want the notes.</p>
     </div>
   </div>
 
@@ -51,37 +51,37 @@
 <ol><li>Open <a href="https://petal.codes/download/mac">Download for Mac</a> to get the newest release from GitHub, open the disk image and drag <code>Petal.app</code> to Applications.</li><li>Open Petal. Releases are signed with Edgetr's Apple Developer ID and notarized by Apple.</li></ol>
 <aside class="aside"><p><b>In Terminal.</b> Run <code>curl -fsSL https://petal.codes/install.sh | bash</code>. The script checks that your Mac runs macOS 26 or later, downloads the newest release from GitHub, verifies its SHA-256 checksum, version and signature, quits any running Petal, installs to <code>/Applications</code> (or <code>~/Applications</code> if <code>/Applications</code> isn't writable) and opens it.</p></aside>
 <h2 id="first-setup">First setup</h2>
-<p>When “Set up Petal” opens, pick what you want to turn on:</p>
-<ul><li>“Import macOS’s Dock” (on by default) brings your Dock's apps, folders, size, place and magnification. Later, Settings › Dock › “Import macOS’s Dock” adds only what is missing.</li><li>“Open Petal at login” (on by default) starts Petal when you log in.</li><li>“Apps’ own menus and minimized windows” opens Accessibility, the permission Petal needs for them. Choose “Allow…” until it shows “Allowed”. The dock works without it.</li><li>“Petal AI in the dock” and “Sticky notes in the dock” (off by default) add a button for each before Finder. Without them, press <kbd>⌃⌥Space</kbd> to ask Petal AI and <kbd>⌃⌥N</kbd> for a note.</li></ul>
+<p>“Welcome to Petal” opens the first time, with only what has to be decided now:</p>
+<ul><li><kbd>⌃⌥N</kbd> makes a note on what's in front, from anywhere.</li><li>“Notes stay on their window or page” opens Accessibility, the permission Petal needs to see where your windows are. Choose “Allow…” until it shows “Allowed”. Without it, notes still work on a Desktop and on the screen.</li><li>“Petal AI” picks the AI that answers <code>@Petal</code> on a note, or none.</li><li>“Open Petal at login” starts Petal when you log in.</li></ul>
+<p>Choose “Get started”, and Petal's icon in the Dock opens <a href="/docs/notes">Petal Notes</a>.</p>
 <p><a href="/docs/petal-ai">Petal AI</a> uses Claude or ChatGPT (Codex) on your own plan. One that's already on your Mac is ready. Otherwise pick one in Settings › Petal AI: “Install” runs its maker's installer, and “Sign in…” finishes in your browser.</p>
-<p>Choose “Use Petal” to switch to Petal's dock, or “Keep macOS’s Dock” to use notes and AI beside Apple's Dock. Closing the window keeps macOS's Dock.</p>
+<aside class="aside"><p><b>Coming from Petal 2?</b> Petal was a dock until version 3. It isn't one any more: your Mac's own Dock comes back as you had it, and your notes, notebooks, chats, vault and routines stay. Website shortcuts, tiling and window previews are gone.</p></aside>
 <h2 id="using-an-api-key-instead">Using an API key instead</h2>
 <p>You don't need a subscription to use <a href="/docs/petal-ai">Petal AI</a>. Open Settings › Petal AI › “Paying”, switch from “My subscription” to “An API key”, paste your Anthropic or OpenAI key and choose “Save”. You can also “Check”, “Replace” or “Remove” it, or follow “Get a key from …”. Your key stays in your Mac's Keychain, and only Petal AI uses it.</p>
 <aside class="aside"><p><b>Where Petal looks for Claude Code and Codex.</b> Petal checks your shell's <code>PATH</code> and the usual install folders: <code>~/.local/bin</code>, <code>/opt/homebrew/bin</code> and <code>/usr/local/bin</code>.</p></aside>
 <h2 id="permissions">Permissions</h2>
 <p>Petal asks for other permissions only when you first use a feature. You can review them in Settings › Privacy › “Permissions”:</p>
-<ul><li>“Accessibility” for apps' own menus, minimized windows, notes on windows and using your apps. On macOS 27.3 or later, Petal is under “System &amp; App Protection Override” in Privacy &amp; Security.</li><li>“Screen Recording” for a still preview of each window, and to keep the dock as it is while an icon's menu is open. Never a recording. Restart Petal after allowing it.</li><li>“Browsers” to see which site a tab is on.</li><li>“Music and Spotify” for now playing in the dock.</li></ul>
+<ul><li>“Accessibility” for notes that stay on windows and pages, and for using your apps. On macOS 27.3 or later, Petal is under “System &amp; App Protection Override” in Privacy &amp; Security.</li><li>“Screen Recording” so Petal AI can see a window when words aren't enough. Never a recording. Restart Petal after allowing it.</li><li>“Browsers” to see which site a tab is on.</li></ul>
 <aside class="aside"><p><b>On in System Settings, but not in Petal?</b> If you gave Petal a permission in version 2.1.5 or earlier, macOS still shows it as on, but it no longer counts: Petal is signed with an Apple Developer ID since 2.1.6. In System Settings › Privacy &amp; Security, select Petal under Accessibility (“System &amp; App Protection Override” on macOS 27.3 or later), remove it with −, then add it again with +. Do the same under Screen Recording, then restart Petal.</p></aside>
-<h2 id="updates-switching-back-and-removing">Updates, switching back and removing</h2>
-<p>While “Update automatically” is on, Petal checks GitHub Releases 2 minutes after launch and every 6 hours after that. When an update is ready, the menu-bar mark turns blue with a dot and offers “Restart to Update” and “What’s New in &lt;version&gt;”. You can check manually from the menu-bar mark's “Check for Updates” or Settings › About › “Check for updates” › “Check now”.</p>
-<p>The menu-bar mark also opens “Petal AI”, “Petal Notes” (when notes are on), “Petal Settings…”, “Use macOS’s Dock” / “Use Petal’s Dock” and “Quit Petal”.</p>
-<p>Quitting Petal brings macOS's Dock back as it was. If Petal ever stops by itself, it opens again at once; if it can't, a small helper brings macOS's Dock back within 30 seconds. To uninstall Petal, choose “Quit Petal” from the menu-bar mark and move <code>Petal.app</code> to the Trash.</p>
+<h2 id="updates-and-removing">Updates and removing</h2>
+<p>While “Update automatically” is on, Petal checks GitHub Releases 2 minutes after launch and every 6 hours after that. When an update is ready, the menu-bar mark turns blue with a dot and offers “Restart to Update” and “What’s New in &lt;version&gt;”. You can check manually from the menu-bar mark's “Check for Updates…” or Settings › About › “Check for updates” › “Check now”.</p>
+<p>The menu-bar mark also has “New Note”, “Ask Petal AI”, what Petal AI is working on, “Petal Notes”, “Settings…” and “Quit Petal”. Right-click Petal in the Dock for a new note or Petal AI.</p>
+<p>To uninstall Petal, choose “Quit Petal” and move <code>Petal.app</code> to the Trash. Your notes stay in iCloud Drive.</p>
 </article>
-      <nav class="pager" aria-label="Previous and next"><a class="pn prev" href="/docs"><span>Previous</span>Overview</a><a class="pn next" href="/docs/dock"><span>Next</span>The dock</a></nav>
+      <nav class="pager" aria-label="Previous and next"><a class="pn prev" href="/docs"><span>Previous</span>Overview</a><a class="pn next" href="/docs/notes"><span>Next</span>Petal Notes</a></nav>
     </main>
     <div class="side-wrap">
         <nav class="side" aria-label="Docs">
         <a href="/docs">Overview</a>
         <a class="s-paper" href="/docs/getting-started" aria-current="page">Getting started</a>
-        <a class="s-pink" href="/docs/dock">The dock</a>
-        <a class="s-yellow" href="/docs/customize">Customize Petal</a>
-        <a class="s-yellow" href="/docs/settings">Settings</a>
         <a class="s-orange" href="/docs/notes">Petal Notes</a>
         <a class="s-orange" href="/docs/helpers">Helpers in notes</a>
         <a class="s-blue" href="/docs/petal-ai">Petal AI</a>
         <a class="s-green" href="/docs/routines">Routines</a>
         <a class="s-purple" href="/docs/vault">The vault</a>
         <a class="s-purple" href="/docs/agents">Other AI agents</a>
+        <a class="s-yellow" href="/docs/customize">Customize Petal</a>
+        <a class="s-yellow" href="/docs/settings">Settings</a>
         <a class="s-paper" href="/docs/support">Support</a>
         </nav>
     </div>

@@ -315,35 +315,12 @@ extension Snapshot {
         write(render(AnyView(ClaudePanelView(panel: ask)), app: app, size: nil), name: "quick-question-sources", folder: folder)
     }
 
-    /// The note pad on the dock with a paper being dragged off it, and a note kept on the screen itself, over a
+    /// A new paper being dragged to its place, and a note kept on the screen itself, over a
     /// made-up window and the desk beside it. Made-up notes, never the person's.
     @MainActor private static func anywhere(app: PetalApp, folder: String, root: URL, day: Date) {
-        // The pad by the AI button, as the dock draws them (the real buttons, on glass), and the paper
-        // that comes off it, held up and to the right of the pad as it's dragged away (Option held: "Stays on screen").
-        let dock = ScreenDock()
-        let icon: CGFloat = 36, slot: CGFloat = 46
-        let size = icon * 0.95
-        let row = HStack(spacing: 0) {
-            ClaudeButton(dock: dock, size: size).frame(width: slot, height: slot)
-            NotePadButton(dock: dock, size: size).frame(width: slot, height: slot)
-            Rectangle().fill(.primary.opacity(0.22)).frame(width: 1, height: icon).frame(width: slot * 0.45)
-            Image(nsImage: Apps.icon(DockController.finder)).resizable().frame(width: icon, height: icon).frame(width: slot, height: slot)
-            ForEach(["#4f8ef7", "#2fb36d", "#f2a33a", "#a550a7", "#ff5f57"], id: \.self) { hex in
-                RoundedRectangle(cornerRadius: icon * 0.24).fill(Color(nsColor: NSColor(hex: hex) ?? .gray)).frame(width: icon, height: icon)
-                    .frame(width: slot, height: slot)
-            }
-        }
-        .padding(4)
-        .glassEffect(.regular, in: .rect(cornerRadius: (slot + 8) / 2.6))
-        let padScene = ZStack(alignment: .bottomLeading) {
-            row
-            // Its paper's corner by the pointer, 70 points up and right of the pad's middle.
-            PaperGhost(color: app.paper.store.color(of: app.paper.defaultNotebook), kept: true)
-                .offset(x: 4 + slot * 1.5 + 50, y: -(slot + 30))
-        }
-        .frame(width: 4 + slot * 9 + 30, height: slot + 8 + 30 + PaperGhost.size.height, alignment: .bottomLeading)
-        .padding(40)
-        write(render(AnyView(padScene), app: app, size: nil), name: "dock-note-pad", folder: folder)
+        // The paper that comes off New note, held up and to the right of the pointer (Option held: "Stays on screen").
+        write(render(AnyView(PaperGhost(color: app.paper.store.color(of: app.paper.defaultNotebook), kept: true).padding(20)), app: app, size: nil),
+              name: "note-dragged", folder: folder)
 
         // A note kept on the screen: above the window in front, where it was left, whatever that window is.
         var call = NoteFile(id: "S5", created: day, modified: Date().addingTimeInterval(-1800), body: "# Call the plumber\nBefore noon. Ask about Thursday.")

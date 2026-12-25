@@ -13,7 +13,7 @@
 ## Petal's own Claude
 
 - Petal's Claude panel is a Claude Code session too (`Claude.swift`): it gets the `mcp__petal` tools (Petal itself, `Petal --mcp`) and `~/.config/petal/instructions.md`. When a change here touches what that Claude can do (a new setting or tool), add the setting to `Settings.swift` with its help, the tool to `macos/Resources/mcp/tools.json` and `MCP.swift`, and say so in its system prompt in `Claude.swift` when it needs to know how to use it.
-- To change the owner's dock (settings, the dock's apps), prefer the `mcp__petal` tools when they are connected; otherwise edit `~/.config/petal/` directly. Either way Petal reloads live.
+- To change the owner's Petal settings, prefer the `mcp__petal` tools when they are connected; otherwise edit `~/.config/petal/` directly. Either way Petal reloads live.
 - Petal calls Haiku at low effort for its quick calls and uses the chat model the user picks. Keep new background calls on Haiku; they count toward the user's Claude usage.
 
 ## Skills and commands
@@ -27,6 +27,6 @@
 - T3 tools (`delegate_task`, `link_pull_request`, `t3_thread_launch`, previews) exist only when this runs inside T3, not in the Claude app or Petal's panel. Don't assume them.
 - Call `link_pull_request` for every PR you open or work on.
 - T3 creates its own worktrees under `~/.t3/worktrees/`, separate from Claude Code's `.claude/worktrees/`. Remove a worktree and its local branch once its branch has merged or been pushed to `main`.
-- A worktree is not the installed app: only the Petal.app in `/Applications` runs as the owner's dock. A worktree's build can be checked without running as the dock (`docs/agents/verification.md`); say when a change wasn't run as the dock.
+- A worktree is not the installed app: only the Petal.app in `/Applications` is the Petal the owner uses. A worktree's build can be checked without being it (`docs/agents/verification.md`); say when a change wasn't run as the installed app.
 - Claude agents that build run on Opus 5.6 (`claude-opus-5-6`), unless the owner names another model for the task.
 - For parallel work, give each delegated agent its own worktree (`isolation: "worktree"`). It starts from the last local commit, so commit what it needs first.

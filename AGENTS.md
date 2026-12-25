@@ -6,7 +6,7 @@ This file is the core every session loads: the project in one line, the rules an
 
 ## Project
 
-Petal is a dock for the Mac that looks and works like macOS's own and then does more, with Claude built in for whoever wants it: a native app (macOS 26 and later, in `macos/`) that replaces macOS's Dock with one dock of the person's apps, and has Petal AI, the vault, routines and Petal Notes. It runs on the Mac only.
+Petal is a note app for the Mac: sticky notes that stay on what the person is looking at and can do things, with Claude built in for whoever wants it. A native app (macOS 26 and later, in `macos/`): Petal Notes, Petal AI, the vault and routines. It runs on the Mac only. It was a dock until 3.0; macOS's own Dock is the only one now, and Petal leaves it alone.
 
 - **Wording:** Petal is a Mac app: say the Mac for where it runs, and macOS 26 or later for what it needs.
 
@@ -18,7 +18,7 @@ The owner, the repository, status, business model, and what Petal does, part by 
 | --- | --- |
 | what Petal does or promises the person, its words in `README.md`, on the site or in `macos/notes/`, or Petal's skill (`macos/Resources/skill/SKILL.md`) | `docs/agents/product.md` |
 | where checkouts live and how they sync (`tools/fleet`), `get.sh`, `brand/icon.py`, the files in `~/.config/petal/`, a dependency, signing (`UpdateTrust.swift`), `macos/VERSION`, `macos/notes/`, a `macos-v` tag, `.github/workflows/`, or a release | `docs/agents/repo.md` |
-| the app's shell, the dock, windows, Desktops, tiling, macOS's Dock, the menu bar, What's New, the settings window, the welcome, updates, `dock.json` or the socket (`App.swift`, `Config*.swift`, `Dock*.swift`, `Windows.swift`, `Tiling.swift`, `SystemDock.swift`, `NativeDock.swift`, `Local.swift` and `macos/Resources/*.lproj`, `SettingsWindow.swift`, `SettingsPages.swift`, `Updater.swift`, `IPC.swift` and the like); any file in `macos/` no other row names | `docs/agents/app-core.md` |
+| the app's shell, its menus and icon in the Dock, windows, Desktops, the menu bar, Petal's cards, What's New, the settings window, the welcome, updates or the socket (`App.swift`, `MainMenu.swift`, `MenuBar.swift`, `Cards.swift`, `Config*.swift`, `DockReturn.swift`, `Windows.swift`, `SettingsWindow.swift`, `SettingsPages.swift`, `Updater.swift`, `IPC.swift` and the like); any file in `macos/` no other row names | `docs/agents/app-core.md` |
 | a setting (`Settings.swift`), a tool (`macos/Resources/mcp/tools.json`, `MCP.swift`), the `petal` command (`CLI.swift`, `Doctor.swift`, `PetalProcess.swift`), `AgentSetup.swift` and `otherAgents`, or the personal source (`petal-personal`, `Personal*.swift`, `PersonalSigning.swift`) | `docs/agents/app-settings-tools.md` |
 | Petal AI's chat and tools on the Mac: `Providers.swift`, `APIKeys.swift`, `Claude.swift`, `Assist*.swift`, `HistoryLine.swift`, `SelectionAsk.swift`, `Chats.swift`, `StickyNotes.swift`, `NotePreviews.swift`, `TextServices.swift`, `Markdown.swift`, `Routine*.swift`, `Brain.swift`, `Browsers.swift`, `Site*.swift` | `docs/agents/app-ai.md` |
 | the vault, a secret, redaction, or agents outside Petal: `Vault*.swift`, `AgentAccess.swift`, `AgentCallers.swift`, `AgentVault.swift`, `AgentRun.swift`, `Sensitive.swift`, `petal run`, the Keychain | `docs/agents/app-vault.md` |
@@ -69,11 +69,11 @@ Add no Swift package and no other dependency without the owner. Python stays sta
 
 The minimum before saying something works:
 
-- **Build and run:** `macos/build.sh`, then run `macos/build/Petal.app/Contents/MacOS/Petal` (`PETAL_KEEP_DOCK=1` leaves macOS's Dock alone). `printf '["version"]\n' | nc -U ~/.config/petal/petal.sock` talks to it. After quitting, `defaults read com.apple.dock autohide` shows the owner's Dock setting is back.
+- **Build and run:** `macos/build.sh`, then run `macos/build/Petal.app/Contents/MacOS/Petal`. `printf '["version"]\n' | nc -U ~/.config/petal/petal.sock` talks to it.
 - **The AI's tools:** after changing `tools.json` or `MCP.swift`, send a built copy of Petal `initialize` and `tools/list` on stdin (`Petal --mcp`, with `PETAL_SOCKET` pointed at a path that isn't the running Petal's socket, and never `tools/call` against the owner's Petal).
 - **Site:** `python3 -m http.server 8104` from `site/`, then look at 1440px and 390px, in light and dark.
-- **Reporting:** say what was seen working in the running app and what was not checked. A worktree's build is not the installed Petal: say when a change was built and checked but not run as the dock.
-- **The owner's screen:** never test on it while they're working without saying so, or while they're in a call or sharing it. `Petal --display-check`, `Petal --browser-check --live` and `Petal --look-check` change or read the owner's screens: only the owner, or the main session with a heads-up, runs them; an agent working alone never does. Tiling moves real windows: try it live only on the owner's say-so. The full text of each: `docs/agents/verification.md`.
+- **Reporting:** say what was seen working in the running app and what was not checked. A worktree's build is not the installed Petal: say when a change was built and checked but not run as the installed app.
+- **The owner's screen:** never test on it while they're working without saying so, or while they're in a call or sharing it. `Petal --display-check`, `Petal --browser-check --live` and `Petal --look-check` change or read the owner's screens: only the owner, or the main session with a heads-up, runs them; an agent working alone never does. The full text of each: `docs/agents/verification.md`.
 
 Every other check and what it proves (`macos/checks/run.sh`, `--snapshot`, `--helpers-check`, `--browser-check`, the benches): `docs/agents/verification.md`.
 

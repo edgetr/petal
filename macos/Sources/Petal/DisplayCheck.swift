@@ -620,8 +620,8 @@ enum DisplayCheck {
             let listB = listed(displays, for: "B", pids: pids), listC = listed(displays, for: "C", pids: pids)
             step(listB.contains(windowB.window) && !listB.contains(windowC.window) && listC.contains(windowC.window) && !listC.contains(windowB.window),
                  "each run's list of windows (as petal_windows gives it) has its own and not the other's", "B is given \(listB.sorted()), C is given \(listC.sorted())")
-            let dock = Set(pids.flatMap { Windows.windows(of: $0) }.compactMap(\.number))
-            step(!dock.contains(windowB.window) && !dock.contains(windowC.window), "the dock's own window lists leave both out", "the dock sees \(dock.sorted())")
+            let own = Set(pids.flatMap { Windows.windows(of: $0) }.compactMap(\.number))
+            step(!own.contains(windowB.window) && !own.contains(windowC.window), "Petal's own window lists leave both out", "Petal sees \(own.sorted())")
         } else if !calculatorWas {
             step(false, "each run's window is on its own display, and not listed for the other", "one of the two windows wasn't made")
         }

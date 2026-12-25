@@ -3,7 +3,7 @@ import Combine
 import Darwin
 import SwiftUI
 
-/// Set by `--bench-settings`, `--bench-windows`, `--bench-dock` and `--snapshot`: Petal runs nothing in the
+/// Set by `--bench-settings`, `--bench-windows` and `--snapshot`: Petal runs nothing in the
 /// background (no looking at what's in front, no AI apps started, no Keychain, no chats saved), so a benchmark only
 /// measures and never touches the person's things.
 enum Headless {
@@ -45,7 +45,7 @@ enum SettingsBench {
         let real = URL(fileURLWithPath: NSHomeDirectory()).appending(path: ".config/petal")
         let copy = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: "petal-bench-\(getpid())")
         try? FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
-        for name in ["settings.json", "dock.json", "instructions.md", "instructions.draft.md", "routines.json", "memory.json"] {
+        for name in ["settings.json", "instructions.md", "instructions.draft.md", "routines.json", "memory.json"] {
             try? FileManager.default.copyItem(at: real.appending(path: name), to: copy.appending(path: name))
         }
         setenv("PETAL_CONFIG_DIR", copy.path, 1)
@@ -75,12 +75,12 @@ enum SettingsBench {
 /// timed as the person uses it, headless. Each is made as Petal makes it (the settings window through
 /// `SettingsWindow.prepare`, the others as their own window or panel hosts them) but never shown: it sits off every
 /// screen, unordered, and each measurement lays it out and draws it (`layoutSubtreeIfNeeded`, `displayIfNeeded`, a
-/// Core Animation commit), as `--bench-dock` does. Nothing runs in the background (`Headless`), the vault is made-up
-/// items, the Keychain is never read, no socket is opened, chats and stacks are made-up files in a temporary folder,
+/// Core Animation commit). Nothing runs in the background (`Headless`), the vault is made-up
+/// items, the Keychain is never read, no socket is opened, chats are made-up files in a temporary folder,
 /// and the settings are a copy in a temporary folder (`PETAL_CONFIG_DIR`), so a switch never changes the person's Petal.
 ///
 /// - Cold: a fresh process per run (`--bench-windows-child`): each window opened first in its process.
-/// - Warm, in one process: opening again, switching pages, typing, a switch, a slider, scrolling every scrollable
+/// - Warm, in one process: opening again, switching pages, typing, a switch, scrolling every scrollable
 ///   window top to bottom and back in 8 pt steps, and the CPU an open window uses while nobody touches it.
 /// Each action is followed by think time on the run loop (300 ms; a person can't click faster), whose CPU is
 /// reported too, so work moved out of the measured frame still counts.
@@ -408,11 +408,10 @@ enum WindowBench {
         AgentGrants.shared.preview([
             AgentAccess.Grant(item: vault.first { $0.kind == .apiKey }?.id ?? "", title: "OpenAI", project: home + "/petal", agent: .codex),
         ])
-        // As at launch: the installed apps and their icons, read off the main thread, and the "+" search made ahead.
+        // As at launch: the installed apps and their icons, read off the main thread.
         Apps.warm()
         let until = Date().addingTimeInterval(10)
         while Apps.cachedIcon("com.apple.finder") == nil && Date() < until { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
-        app.search.prepare()
         app.settings.makeAhead()
         return app
     }
@@ -466,8 +465,8 @@ enum WindowBench {
         BodyCount.on = true
         var cold = Cold()
         let cpu = processCPU()
-        cold.opens["Settings"] = measure({ app.settings.window }) { _ = app.settings.prepare(.dock) }
-        for section in SettingsSection.allCases where section != .dock {
+        cold.opens["Settings"] = measure({ app.settings.window }) { _ = app.settings.prepare(.notes) }
+        for section in SettingsSection.allCases where section != .notes {
             cold.firstVisit[section.rawValue] = measure({ app.settings.window }) { SettingsBench.commands.send(.select(section)) }
         }
         for target in targets {
@@ -602,15 +601,15 @@ enum WindowBench {
         let window = { app.settings.window }
         let send = { (command: SettingsBench.Command) in SettingsBench.commands.send(command) }
         step("settings: warm open")
-        _ = measure(window) { _ = app.settings.prepare(.dock) }
-        for section in SettingsSection.allCases.dropFirst() + [.dock] { _ = measure(window) { send(.select(section)) } }
-        // Opened again a moment after it was closed (as a person does), on the Dock page as Settings… opens it,
+        _ = measure(window) { _ = app.settings.prepare(.notes) }
+        for section in SettingsSection.allCases.dropFirst() + [.notes] { _ = measure(window) { send(.select(section)) } }
+        // Opened again a moment after it was closed (as a person does), on the Notes page as Settings… opens it,
         // and on Petal AI as "Open Settings › Petal AI" does.
         var opens: [Sample] = [], others: [Sample] = []
         for _ in 0..<runs {
             closeAsAPerson(app.settings.window)
             RunLoop.main.run(until: Date().addingTimeInterval(1.5))
-            opens.append(measure(window) { _ = app.settings.prepare(.dock) })
+            opens.append(measure(window) { _ = app.settings.prepare(.notes) })
         }
         for _ in 0..<runs {
             closeAsAPerson(app.settings.window)
@@ -625,14 +624,14 @@ enum WindowBench {
         for _ in 0..<runs {
             closeAsAPerson(app.settings.window)
             ahead.append(measure(window) { app.settings.makeAhead() })
-            _ = measure(window) { _ = app.settings.prepare(.dock) }
+            _ = measure(window) { _ = app.settings.prepare(.notes) }
         }
         result.rows.append(("made ahead while closed (not waited on)", stat(ahead)))
 
         step("settings: switching pages")
         var visits: [SettingsSection: [Sample]] = [:]
         for _ in 0..<runs {
-            for section in SettingsSection.allCases.dropFirst() + [.dock] {
+            for section in SettingsSection.allCases.dropFirst() + [.notes] {
                 visits[section, default: []].append(measure(window) { send(.select(section)) })
             }
         }
@@ -644,10 +643,10 @@ enum WindowBench {
             result.rows.append(("  \(section.title), switch back", stat(visits[section] ?? [])))
         }
 
-        // Typing in the ask bar, on the Dock page: a keystroke at a time, each searching the settings as it's typed.
+        // Typing in the ask bar, on the Notes page: a keystroke at a time, each searching the settings as it's typed.
         step("settings: typing")
-        _ = measure(window) { send(.select(.dock)) }
-        let words = "Make my dock icons a bit bigger please"
+        _ = measure(window) { send(.select(.notes)) }
+        let words = "Make my notes look like glass please"
         var typing: [Sample] = []
         for round in 0...max(1, runs / 10) {
             var keys: [Sample] = []
@@ -657,20 +656,14 @@ enum WindowBench {
         }
         result.rows.append(("typing in the ask bar (a key)", stat(typing)))
 
-        // A switch on Dock, and a slider on Look (with the dock drawn above it): what their bindings do.
-        step("settings: a switch, a slider")
-        _ = measure(window) { send(.select(.dock)) }
-        let badges = app.config.bool("badges")
+        // A switch on General: what its binding does.
+        step("settings: a switch")
+        _ = measure(window) { send(.select(.general)) }
+        let menuBar = app.config.bool("menuBarIcon")
         var toggles: [Sample] = []
-        for index in 0..<runs { toggles.append(measure(window) { app.config.set("badges", index % 2 == 0 ? !badges : badges) }) }
-        app.config.set("badges", badges)
-        result.rows.append(("a switch (Dock)", stat(toggles)))
-        _ = measure(window) { send(.select(.look)) }
-        let size = app.config.number("iconSize")
-        var slides: [Sample] = []
-        for index in 0..<runs { slides.append(measure(window, think: 0.05) { app.config.set("iconSize", Double(Int(size) + (index % 2 == 0 ? 1 : 0))) }) }
-        app.config.set("iconSize", size)
-        result.rows.append(("dragging a slider (Look), a step", stat(slides)))
+        for index in 0..<runs { toggles.append(measure(window) { app.config.set("menuBarIcon", index % 2 == 0 ? !menuBar : menuBar) }) }
+        app.config.set("menuBarIcon", menuBar)
+        result.rows.append(("a switch (General)", stat(toggles)))
 
         // Scrolling every page that scrolls, top to bottom and back.
         step("settings: scrolling")
@@ -685,11 +678,11 @@ enum WindowBench {
         step("settings: a big vault")
         VaultStore.standIn(Snapshot.sampleVault() + BenchTargets.logins(300))
         VaultModel.shared.load()
-        _ = measure(window) { send(.select(.dock)) }
+        _ = measure(window) { send(.select(.notes)) }
         var bigVault: [Sample] = []
         for _ in 0..<runs {
             bigVault.append(measure(window) { send(.select(.vault)) })
-            _ = measure(window) { send(.select(.dock)) }
+            _ = measure(window) { send(.select(.notes)) }
         }
         result.rows.append(("  Vault with 300 logins, switch back", stat(bigVault)))
         _ = measure(window, think: 0.6) { send(.select(.vault)) }
@@ -700,11 +693,11 @@ enum WindowBench {
 
         // Doing nothing, each page alone in a fresh process.
         step("settings: idle")
-        for section in [SettingsSection.dock, .ai, .privacy] {
+        for section in [SettingsSection.notes, .ai, .privacy] {
             if let idle = idleChild("Settings: \(section.rawValue)") { result.idle.append((section.title, idle.cpu, idle.bodies)) }
         }
         // The person closes it.
-        _ = measure(window) { send(.select(.dock)) }
+        _ = measure(window) { send(.select(.notes)) }
         closeAsAPerson(app.settings.window)
         return result
     }

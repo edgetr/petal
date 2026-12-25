@@ -7,7 +7,6 @@ import Foundation
 enum MCP {
     static let folder = Config.folder
     static let settingsFile = folder.appending(path: "settings.json")
-    static let dockFile = folder.appending(path: "dock.json")
     /// The running Petal's socket (`PETAL_SOCKET` points a client at another, for testing).
     static let socket = ProcessInfo.processInfo.environment["PETAL_SOCKET"].flatMap { $0.isEmpty ? nil : $0 } ?? folder.appending(path: "petal.sock").path
 
@@ -43,7 +42,7 @@ enum MCP {
         case "initialize":
             return ["protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18", "capabilities": ["tools": [:]],
                     "serverInfo": ["name": "petal", "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") ?? ""],
-                    "instructions": "Petal, the user's dock on this Mac, and Petal AI's tools. To change the dock, call petal_get_state first. For what the user is looking at, petal_look (text: true gives the window's words: read them to answer about or summarize a page, a document or a thread)."]
+                    "instructions": "Petal, the user's sticky notes on this Mac, and Petal AI's tools. To change one of Petal's settings, call petal_get_state first. For what the user is looking at, petal_look (text: true gives the window's words: read them to answer about or summarize a page, a document or a thread)."]
         case "tools/list":
             return ["tools": tools]
         case "tools/call":
@@ -83,11 +82,11 @@ enum MCP {
         init(_ text: String) { errorDescription = text }
     }
 
-    /// Inside the running Petal (set at its start): settings and dock changes go through its Config.
+    /// Inside the running Petal (set at its start): settings changes go through its Config.
     nonisolated(unsafe) static var inPetal = false
 
-    /// The tools that change settings.json or dock.json.
-    static let writeTools: Set<String> = ["petal_set_settings", "petal_reset_settings", "petal_set_dock"]
+    /// The tools that change settings.json.
+    static let writeTools: Set<String> = ["petal_set_settings", "petal_reset_settings"]
 
     static func call(_ name: String, _ args: [String: Any]) throws -> Any {
         // While Petal runs, a change is made by Petal itself, in order with every other change (two notes changing
@@ -102,12 +101,9 @@ enum MCP {
                 effective[setting.key] = settings[setting.key] ?? setting.fallback.value
                 help[setting.key] = setting.help
             }
-            let dock = read(dockFile) ?? [:]
             let environment = ProcessInfo.processInfo.environment
             return ["settings": effective, "settings_help": help,
-                    "dock": ["apps": ConfigRules.apps(dock["apps"]), "position": dock["position"] ?? "bottom",
-                             "autohide": dock["autoHide"] ?? false, "dock": dock["dock"] ?? "petal"],
-                    "files": ["settings": settingsFile.path, "dock": dockFile.path,
+                    "files": ["settings": settingsFile.path,
                               "instructions": folder.appending(path: "instructions.md").path,
                               "source": Personal.sourceForAgents ?? environment["PETAL_SOURCE"] ?? "",
                               "app": environment["PETAL_APP"] ?? Bundle.main.bundlePath],
@@ -141,51 +137,19 @@ enum MCP {
                 let had = Set(current["aiNeverLook"] as? [String] ?? Settings.defaults["aiNeverLook"] as? [String] ?? [])
                 if !had.isSubset(of: Set(hidden)) { throw Failure("Only the person can take an app off the private list, in Petal's settings.") }
             }
-            try update(settingsFile) { $0.merge(changes) { _, new in new } }
+            try changeSettings { $0.merge(changes) { _, new in new } }
             return ["ok": true, "changed": changes]
         case "petal_reset_settings":
             let asked = args["keys"] as? [String] ?? []
             // Never the private list, which only the person shortens, nor using apps once it's off, which only they
             // turn back on.
-            try update(settingsFile) { settings in
+            try changeSettings { settings in
                 let off = !computerUseOn(settings)
                 for key in asked.isEmpty ? Settings.forTools.map(\.key) : asked where key != "aiNeverLook" && !(off && key == "computerUse") {
                     if let setting = Settings.named(key), setting.forTools { settings[key] = setting.fallback.value }
                 }
             }
             return ["ok": true, "reset": asked.isEmpty ? "all" as Any : asked as Any]
-        case "petal_set_dock":
-            var done: [String: Any] = [:]
-            if let position = args["position"] as? String, !["bottom", "left", "right"].contains(position) {
-                throw Failure("position must be bottom, left or right (the menu bar holds the top)")
-            }
-            // The dock's apps: the whole list in its order, or a few added at the end or taken out.
-            func ids(_ key: String) throws -> [String]? {
-                guard let value = args[key] else { return nil }
-                guard let list = value as? [String] else { throw Failure("\(key) is a list of bundle ids and https:// addresses") }
-                return list.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            }
-            let whole = try ids("apps"), add = try ids("add"), remove = try ids("remove")
-            try update(dockFile) { dock in
-                if let position = args["position"] as? String { dock["position"] = position; done["position"] = position }
-                if let hide = args["autohide"] as? Bool { dock["autoHide"] = hide; done["autohide"] = hide }
-                guard whole != nil || add != nil || remove != nil else { return }
-                var apps: [String] = []
-                for app in (whole ?? ConfigRules.apps(dock["apps"])) + (add ?? []) where !apps.contains(app) { apps.append(app) }
-                apps.removeAll { remove?.contains($0) == true }
-                dock["apps"] = apps
-                done["apps"] = apps
-            }
-            if let use = args["use"] as? String {
-                guard ["petal", "macos"].contains(use) else { throw Failure("use must be petal or macos") }
-                if inPetal, Thread.isMainThread {
-                    MainActor.assumeIsolated { PetalApp.shared.useDock(use) }
-                    done["use"] = "ok"
-                } else {
-                    done["use"] = petal("dock", use)
-                }
-            }
-            return done
         case "petal_list_apps":
             return apps(matching: args["query"] as? String ?? "")
         case "petal_look", "petal_apps", "petal_windows", "petal_trash", "petal_remember", "petal_forget", "petal_memories", "petal_show", "petal_vault", "petal_ui", "petal_act", "petal_browser",
@@ -222,8 +186,12 @@ enum MCP {
 
     // MARK: Files
 
-    /// The two files Petal keeps in memory: inside Petal, asked of it (its own changes may not be written yet).
-    private static func kept(_ url: URL) -> Bool { [settingsFile.path, dockFile.path].contains(url.path) }
+    /// Changes the settings: inside Petal through its Config (its own changes may not be written yet), elsewhere in
+    /// the file.
+    private static func changeSettings(_ change: @escaping (inout [String: Any]) throws -> Void) throws {
+        if inPetal, Thread.isMainThread { return try MainActor.assumeIsolated { try PetalApp.shared.config.change(change) } }
+        try update(settingsFile, change)
+    }
 
     /// One of the write tools, done by the running Petal (["mcpCall", name, json]); nil when Petal isn't running
     /// (or is one from before this), to be done here.
@@ -237,10 +205,10 @@ enum MCP {
     }
 
     /// What the running Petal does for `viaPetal`: one line of JSON, the result or the error. Only the write tools
-    /// `viaPetal` sends (`writeTools`); any other is refused, never done on the dock's thread.
+    /// `viaPetal` sends (`writeTools`); any other is refused, never done on Petal's main thread.
     static func answer(_ name: String, _ json: String) -> String {
         var reply: [String: Any]
-        guard writeTools.contains(name) else { return #"{"error": "Only Petal's settings and dock tools come this way."}"# }
+        guard writeTools.contains(name) else { return #"{"error": "Only Petal's settings tools come this way."}"# }
         do {
             let args = (try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]) ?? [:]
             reply = ["result": try call(name, args)]
@@ -264,18 +232,14 @@ enum MCP {
     }
 
     static func read(_ url: URL) -> [String: Any]? {
-        if inPetal, Thread.isMainThread, kept(url) { return MainActor.assumeIsolated { PetalApp.shared.config.root(of: url) } }
+        if inPetal, Thread.isMainThread, url.path == settingsFile.path { return MainActor.assumeIsolated { PetalApp.shared.config.settings } }
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 
     /// Changes a file in place. A file that's there but isn't valid JSON is left alone, with an error for Claude.
-    /// Inside Petal, settings and dock changes go through its Config; elsewhere every change is made under
-    /// the lock, read to written, and written whole (renamed into place).
-    static func update(_ url: URL, fallback: [String: Any] = [:], _ change: @escaping (inout [String: Any]) throws -> Void) throws {
-        if inPetal, Thread.isMainThread, kept(url) {
-            return try MainActor.assumeIsolated { try PetalApp.shared.config.change(url, fallback: fallback, change) }
-        }
+    /// Every change is made under the lock, read to written, and written whole (renamed into place).
+    static func update(_ url: URL, _ change: @escaping (inout [String: Any]) throws -> Void) throws {
         try locked {
             var object: [String: Any]
             if FileManager.default.fileExists(atPath: url.path) {
@@ -284,7 +248,7 @@ enum MCP {
                 }
                 object = parsed
             } else {
-                object = fallback
+                object = [:]
             }
             try change(&object)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

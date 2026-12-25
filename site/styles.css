@@ -116,12 +116,11 @@ html:not([data-theme]) .theme-toggle { display: none; }
 .side a { position: relative; padding: 6px 10px 6px 26px; border-radius: 9px; font-size: 15px; font-weight: 500; line-height: 1.3; text-decoration: none; }
 .side a::before { content: ''; position: absolute; left: 10px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--c, #9b9a95); }
 /* Room where one group of pages ends and the next starts. */
-.side .s-pink, .side .s-yellow + .s-orange, .side .s-orange + .s-blue, .side .s-green + .s-purple, .side .s-purple + .s-paper { margin-top: 14px; }
+.side .s-paper + .s-orange, .side .s-orange + .s-blue, .side .s-green + .s-purple, .side .s-purple + .s-yellow, .side .s-yellow + .s-paper { margin-top: 14px; }
 .side a:hover { background: rgba(23, 24, 28, 0.06); }
 [data-theme='dark'] .side a:hover { background: rgba(255, 255, 255, 0.07); }
 .side a[aria-current] { background: var(--ink); color: #fff; }
 [data-theme='dark'] .side a[aria-current] { background: #ecebe6; color: #17181c; }
-.s-pink { --c: var(--pink); }
 .s-orange { --c: var(--orange); }
 .s-yellow { --c: var(--yellow); }
 .s-blue { --c: var(--blue); }

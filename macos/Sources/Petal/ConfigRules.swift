@@ -1,15 +1,8 @@
 import Foundation
 
-/// How Petal reads its own files in ~/.config/petal, as rules without AppKit (checked by checks/ConfigRulesCheck.swift):
+/// How Petal reads settings.json in ~/.config/petal, as rules without AppKit (checked by checks/ConfigRulesCheck.swift):
 /// a file someone is editing is never taken for an empty one, and what Petal AI may do grows only in Petal itself.
 enum ConfigRules {
-    /// The dock's apps as dock.json lists them: each entry that is text, trimmed, in order. Anything else in the list
-    /// (a number, null, an object left by a hand edit) is passed over, never taken for an empty dock, so a change made
-    /// afterwards keeps every app that was there.
-    static func apps(_ value: Any?) -> [String] {
-        ((value as? [Any]) ?? []).compactMap { $0 as? String }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-    }
-
     /// The furthest any number setting is taken from 0. No setting means anything near it, and everything that rounds
     /// a setting to a whole number (a slider's label, the displays' limit) traps on one past Int's range.
     static let numberBound = 1_000_000.0

@@ -69,40 +69,37 @@ final class SettingsWindow {
 
 /// The settings window's pages, in the sidebar's order: one for each part of Petal.
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case dock, look, notes, ai, vault, routines, privacy, about
+    case notes, ai, vault, routines, general, privacy, about
     var id: String { rawValue }
 
     /// The page the person was last on, kept across launches: where the window opens unless a page is asked for. A
     /// headless run (a bench, a snapshot, a check) neither reads nor keeps it.
     @MainActor static var last: SettingsSection {
-        get { Headless.on ? .dock : UserDefaults.standard.string(forKey: "settingsPage").flatMap { SettingsSection(rawValue: $0) } ?? .dock }
+        get { Headless.on ? .notes : UserDefaults.standard.string(forKey: "settingsPage").flatMap { SettingsSection(named: $0) } ?? .notes }
         set { if !Headless.on { UserDefaults.standard.set(newValue.rawValue, forKey: "settingsPage") } }
     }
 
     /// What these pages were called before, for whoever still opens one by that name.
-    static let claude = SettingsSection.ai, apps = SettingsSection.dock, permissions = SettingsSection.privacy
+    static let claude = SettingsSection.ai, permissions = SettingsSection.privacy
 
-    /// A page by its name, old or new ("claude" is Petal AI, "apps" the Dock, "permissions" Privacy).
+    /// A page by its name, old or new ("claude" is Petal AI, "permissions" Privacy, and the pages of the dock
+    /// Petal once was are General).
     init?(named name: String) {
         switch name {
         case "claude": self = .ai
-        case "apps": self = .dock
+        case "apps", "dock", "look": self = .general
         case "permissions": self = .privacy
         default: self.init(rawValue: name)
         }
     }
 
-    var title: String { local(name) }
-
-    /// The same in English.
-    var name: String {
+    var title: String {
         switch self {
-        case .dock: "Dock"
-        case .look: "Look"
         case .notes: "Notes"
         case .ai: "Petal AI"
         case .vault: "Vault"
         case .routines: "Routines"
+        case .general: "General"
         case .privacy: "Privacy"
         case .about: "About"
         }
@@ -110,12 +107,11 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .dock: "dock.rectangle"
-        case .look: "paintbrush.pointed.fill"
         case .notes: "note.text"
         case .ai: "bubble.left.fill"
         case .vault: "key.fill"
         case .routines: "repeat"
+        case .general: "gearshape.fill"
         case .privacy: "hand.raised.fill"
         case .about: "info"
         }
@@ -124,12 +120,11 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     /// The part of Petal the page is about: its color is the tile's, and its controls'.
     var part: Part {
         switch self {
-        case .dock: .dock
-        case .look: .look
         case .notes: .notes
         case .ai: .ai
         case .vault: .vault
         case .routines: .routines
+        case .general: .general
         case .privacy: .privacy
         case .about: .about
         }
@@ -138,10 +133,10 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     var tint: Color { part.color }
 
     /// The color of the page's switches, sliders and filled buttons: its part's, or, where that is the neutral one
-    /// (and on the Dock's page, whose color is the accent itself), the person's accent.
+    /// (and on General, whose color is the accent itself), the person's accent.
     @MainActor func controls(_ app: PetalApp) -> Color {
         switch self {
-        case .dock, .privacy, .about: Color(nsColor: app.accent)
+        case .general, .privacy, .about: Color(nsColor: app.accent)
         default: part.color
         }
     }
@@ -149,12 +144,11 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     /// More words the ask bar finds the page by.
     var words: String {
         switch self {
-        case .dock: "apps position shortcuts windows"
-        case .look: "size color appearance theme"
         case .notes: "petal notes paper notebook"
         case .ai: "claude codex chat model"
         case .vault: "passwords logins cards keys addresses contacts import export agents"
         case .routines: "automation rules tidy"
+        case .general: "color shortcuts login menu bar updates"
         case .privacy: "permissions private memory history accessibility"
         case .about: "version update help report"
         }
@@ -199,8 +193,8 @@ struct SettingsView: View {
         let _ = BodyCount.hit("SettingsView")
         ZStack {
             Backdrop()
-            // No glass container around these: one would lift glass drawn behind its content (a note on Liquid Glass,
-            // the dock's own glass while it magnifies) over that content.
+            // No glass container around these: one would lift glass drawn behind its content (a note on Liquid
+            // Glass) over that content.
             VStack(spacing: 12) {
                 AskBar(state: state)
                 HStack(alignment: .top, spacing: 10) {
@@ -243,7 +237,7 @@ struct AskBar: View {
                 .font(.system(size: TextSize.body, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .frame(width: 18)
-            TextField(ai ? local("Search settings or ask Petal AI") : local("Search settings"), text: $state.ask)
+            TextField(ai ? "Search settings or ask Petal AI" : "Search settings", text: $state.ask)
                 .textFieldStyle(.plain)
                 .font(.system(size: TextSize.body))
                 .onSubmit {
@@ -272,7 +266,7 @@ struct AskBar: View {
 }
 
 /// The pages, down the window's left side with no panel of their own: a tile in each part's color, its name, and a
-/// dot by the page that's showing, as under a running app in the dock.
+/// dot by the page that's showing.
 struct SettingsSidebar: View {
     let state: SettingsState
 
@@ -352,7 +346,7 @@ struct SettingsContent: View {
     }
 }
 
-/// One page: its title, then its groups. Look keeps the dock itself in view above what scrolls.
+/// One page: its title, then its groups.
 struct SettingsPage: View {
     @Environment(PetalApp.self) private var app
     let section: SettingsSection
@@ -360,8 +354,6 @@ struct SettingsPage: View {
     var body: some View {
         Group {
             switch section {
-            case .look:
-                LookPage()
             case .vault:
                 PageScroll {
                     PageTitle(text: section.title)
@@ -527,7 +519,7 @@ struct SettingsGroup<Content: View>: View {
         let _ = BodyCount.hit("SettingsGroup")
         VStack(alignment: .leading, spacing: 0) {
             if let title {
-                Text(local(title)).font(.system(size: TextSize.callout, weight: .semibold)).foregroundStyle(.secondary)
+                Text(title).font(.system(size: TextSize.callout, weight: .semibold)).foregroundStyle(.secondary)
                     .padding(.bottom, 4)
             }
             // Every row draws the hairline above itself, and the rows are cut along their top edge only, which takes
@@ -568,7 +560,7 @@ struct SettingRow<Control: View>: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(local(title)).font(.system(size: TextSize.body))
+                Text(title).font(.system(size: TextSize.body))
                 if let help {
                     Text(help).font(.system(size: TextSize.small)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -578,7 +570,7 @@ struct SettingRow<Control: View>: View {
             control
         }
         .contentShape(.rect)
-        .help(tip.map { local($0) } ?? "")
+        .help(tip ?? "")
     }
 }
 
@@ -592,7 +584,7 @@ struct SwitchRow: View {
 
     var body: some View {
         SettingRow(title: title, help: help, tip: tip) {
-            Toggle(local(title), isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(tint)
+            Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(tint)
         }
     }
 }
@@ -611,34 +603,6 @@ struct SettingToggle: View, SettingControl {
     }
 }
 
-/// A slider bound to a number: its label in the labels' column, its value in tabular digits at the right edge.
-struct SettingSlider: View, SettingControl {
-    @Environment(PetalApp.self) private var app
-    @Environment(\.settingsTint) private var tint
-    let key: String
-    let title: String
-    let range: ClosedRange<Double>
-    var step: Double = 1
-    /// Shown as a percentage (a setting kept as 0 to 1).
-    var percent = false
-
-    var body: some View {
-        let _ = BodyCount.hit("SettingSlider")
-        let value = app.config.number(key)
-        HStack(spacing: 12) {
-            Text(local(title)).font(.system(size: TextSize.body)).frame(width: SettingsLook.label, alignment: .leading)
-            Slider(value: Binding(get: { app.config.number(key) },
-                                  set: { app.config.set(key, step >= 1 ? Double(Int($0)) : ($0 * 100).rounded() / 100) }),
-                   in: range, step: step) { Text(local(title)) }
-                .labelsHidden()
-                .tint(tint)
-            Text(percent ? "\(Int((value * 100).rounded()))%" : String(Int(value)))
-                .font(.system(size: TextSize.callout).monospacedDigit()).foregroundStyle(.secondary)
-                .frame(width: SettingsLook.value, alignment: .trailing)
-        }
-    }
-}
-
 /// A color, or none: the well at the right edge, Clear beside it while one is set.
 struct ColorSetting: View, SettingControl {
     @Environment(PetalApp.self) private var app
@@ -648,10 +612,10 @@ struct ColorSetting: View, SettingControl {
     var body: some View {
         SettingRow(title: title) {
             if !app.config.string(key).isEmpty {
-                Button(local("Clear")) { app.config.set(key, "") }.buttonStyle(.plain)
+                Button("Clear") { app.config.set(key, "") }.buttonStyle(.plain)
                     .font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
             }
-            ColorPicker(local(title), selection: Binding(get: { Color(nsColor: NSColor(hex: app.config.string(key)) ?? .clear) },
+            ColorPicker(title, selection: Binding(get: { Color(nsColor: NSColor(hex: app.config.string(key)) ?? .clear) },
                                                   set: { app.config.set(key, NSColor($0).hex) }), supportsOpacity: false)
                 .labelsHidden()
         }
@@ -667,8 +631,8 @@ struct ChoiceRow: View {
 
     var body: some View {
         SettingRow(title: title) {
-            let picker = Picker(local(title), selection: selection) {
-                ForEach(options, id: \.0) { Text(local($0.1)).tag($0.0) }
+            let picker = Picker(title, selection: selection) {
+                ForEach(options, id: \.0) { Text($0.1).tag($0.0) }
             }
             .labelsHidden()
             if menu { picker.pickerStyle(.menu).fixedSize() } else { picker.pickerStyle(.segmented).fixedSize() }
@@ -741,7 +705,7 @@ struct SettingsEntry: Identifiable {
 
     /// By its title as it shows, and in English.
     private static func found(_ title: String, _ words: String) -> String {
-        let shown = local(title)
+        let shown = title
         return ((shown == title ? title : shown + " " + title) + " " + words).lowercased()
     }
 }
@@ -799,12 +763,11 @@ enum SettingsList {
     /// A page's groups. The vault is its own view (`VaultSettings`): its name finds it.
     static func blocks(_ section: SettingsSection) -> [SettingsBlock] {
         switch section {
-        case .dock: dock
-        case .look: look
         case .notes: notes
         case .ai: ai
         case .vault: []
         case .routines: routines
+        case .general: general
         case .privacy: privacy
         case .about: about
         }
@@ -824,22 +787,22 @@ enum SettingsList {
     }
 
     /// What the ask bar found: on each page, the rows that hold every word of `query` in their title, their extra
-    /// words, their group's label or their page's name ("hide dock" finds Dock's Auto-hide); and a page whose own name
+    /// words, their group's label or their page's name ("notes folder" finds Notes' folder); and a page whose own name
     /// or words hold them, with or without rows.
     static func find(_ query: String, app: PetalApp) -> [Hit] {
         let words = query.split(separator: " ")
         func holds(_ text: String) -> Bool { words.allSatisfy { text.contains($0) } }
         return SettingsSection.allCases.compactMap { section in
-            let page = (section.title + " " + section.name).lowercased() + " "
+            let page = section.title.lowercased() + " "
             let entries = blocks(section).filter { $0.when(app) }.flatMap { block in
-                let label = (block.title.map { local($0) + " " + $0 } ?? "").lowercased() + " "
-                // The page's name counts only beside the row's own words: "dock" alone isn't every row of Dock.
+                let label = (block.title ?? "").lowercased() + " "
+                // The page's name counts only beside the row's own words: "notes" alone isn't every row of Notes.
                 return block.entries.filter { entry in
                     let own = label + entry.found
                     return entry.when(app) && words.contains(where: { own.contains($0) }) && holds(page + own)
                 }
             }
-            let named = holds((section.title + " " + section.name + " " + section.words).lowercased())
+            let named = holds((section.title + " " + section.words).lowercased())
             return entries.isEmpty && !named ? nil : Hit(section: section, entries: entries)
         }
     }

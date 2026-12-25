@@ -562,7 +562,7 @@ final class Browsers {
         guard let window = found else { return nil }
         var queue: [(AXUIElement, Int)] = [(window, 0)]
         var seen = 0
-        let deadline = Date().addingTimeInterval(0.4)   // never long: the dock waits on this
+        let deadline = Date().addingTimeInterval(0.4)   // never long: Petal waits on this
         while !queue.isEmpty, seen < 600, Date() < deadline {
             let (element, depth) = queue.removeFirst()
             seen += 1

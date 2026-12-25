@@ -4,7 +4,7 @@ import AppKit
 /// open, read, click, type, select, check, key, scroll, wait, tabs, tab, close_tab, back, forward, reload.
 ///
 /// The first use in a reply asks the person once, as the first act on an app does (kind `browser`; Allow covers the
-/// reply), on the note or over the dock, never on the hidden display. Every action checks its reply wasn't stopped
+/// reply), on the note or under the menu bar, never on the hidden display. Every action checks its reply wasn't stopped
 /// right before it changes anything (Stop, Pause, a new turn, using apps or hidden displays turned off). Everything
 /// it tells goes through the vault's redaction, and nothing is told while the vault can't be read. Never into a
 /// password, card or token field: those are the vault's (`petal_vault`, with ids from `read`). Nothing is downloaded.
@@ -116,7 +116,7 @@ extension Assist {
         if computer.allowed(caller, token: token, app: RunBrowsers.kind) { return go() }
         let lasting = caller.hasPrefix("mcp-") ? "For this task" : "Until this reply is done"
         ask(RunBrowsers.kind, "Let Petal AI use a browser of its own?", wants: "use a browser of its own",
-            detail: "\(lasting) it can open pages, click and type in its own browser on a hidden screen. It isn't signed in to anything and is removed when the work is done. You can stop it from its note or the AI button.",
+            detail: "\(lasting) it can open pages, click and type in its own browser on a hidden screen. It isn't signed in to anything and is removed when the work is done. You can stop it from its note or Petal’s menu.",
             owner: caller) { [weak self] allowed in
             guard let self else { return }
             guard self.computer.live(caller, token) else { return fail(Self.browserOver) }

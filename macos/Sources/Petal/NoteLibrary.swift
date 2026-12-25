@@ -5,8 +5,7 @@ import UniformTypeIdentifiers
 
 // Petal Notes' library, its pure side (checked by macos/checks/run.sh, no file or window): what the Petal Notes
 // window shows (its views, search, the grid, a notebook's cover), the shared contract's fields read from a note's
-// front matter, Private notebooks, notes on people, the canvas's layout file, a notebook's fan in the dock, and what
-// dropping a note on an app does there.
+// front matter, Private notebooks, notes on people, and the canvas's layout file.
 
 // MARK: - The shared contract's fields
 
@@ -410,7 +409,7 @@ extension NoteLibrary {
     static func privateNotebook(covers: [NoteFile], unread: Bool) -> Bool { unread || covers.contains(where: NoteContract.isPrivate) }
 }
 
-/// A Private notebook (`private: true` on its cover) stays out of Petal's own pictures, the AI button's previews and every other
+/// A Private notebook (`private: true` on its cover) stays out of Petal's own pictures, what's at work and every other
 /// notebook's memory; tools read its notes only when asked from inside it (an @ in one of its notes).
 enum NotePrivacy {
     /// Whether a tool or a helper asking from `asker` (the notebook of the note it's in; nil: from no note) may read
@@ -430,7 +429,7 @@ extension NotePrivacy {
         var showsPrivate: Bool
     }
 
-    /// The windows every picture Petal takes leaves out (petal_look's, the AI button's previews, any SCContentFilter
+    /// The windows every picture Petal takes leaves out (petal_look's, what's at work, any SCContentFilter
     /// Petal builds): all those showing a Private notebook's note.
     static func excludedWindows(_ surfaces: [Surface]) -> Set<Int> { Set(surfaces.filter(\.showsPrivate).map(\.window)) }
 
@@ -1319,161 +1318,4 @@ enum CanvasQueue {
 
     /// How long to wait before trying again after `failures` failed tries in a row (2 s, doubling, at most a minute).
     static func retry(after failures: Int) -> TimeInterval { min(60, 2 * pow(2, Double(max(0, failures - 1)))) }
-}
-
-// MARK: - A notebook in the dock
-
-/// A notebook's stack fanned up from its dock icon: up to `limit` papers, newest at the bottom, rising in a gentle
-/// curve away from the dock, each turned a little.
-enum NoteFan {
-    static let limit = 8
-    static let paper: CGFloat = 112
-
-    /// Each paper's offset from the fan's bottom centre (y up), and its turn in degrees (leaning with the curve).
-    static func spots(count: Int) -> [(x: CGFloat, y: CGFloat, angle: Double)] {
-        (0..<min(count, limit)).map { n in
-            let t = CGFloat(n)
-            return (x: t * t * 2.4, y: t * (paper * 0.62), angle: Double(t) * 2.2)
-        }
-    }
-
-    /// The fan's width: the bottom paper centred over the stack, the rest leaning right from it.
-    static func width(count: Int) -> CGFloat { paper + 2 * (spots(count: count).last?.x ?? 0) + 24 }
-}
-
-// MARK: - Dropping a note on an app
-
-/// What dropping a note on an app in the dock does there. Nothing is ever sent: Mail gets a new message left as a
-/// draft, Calendar a new event (asked first), every other app the note's text on the clipboard, said so.
-enum NoteDrop {
-    enum Action: Equatable { case mail, calendar, clipboard }
-
-    static func action(_ bundle: String) -> Action {
-        switch bundle {
-        case "com.apple.mail": .mail
-        case "com.apple.iCal": .calendar
-        default: .clipboard
-        }
-    }
-
-    /// A note's text for another app: its words as a person reads them (headings without their marks, checkboxes as
-    /// ☐ and ☑, cards as their addresses), its pictures left out (they go along as files, where they can).
-    static func plain(_ body: String) -> String {
-        NoteBlock.blocks(body).compactMap { block -> String? in
-            switch block {
-            case .heading(_, let text): return text
-            case .check(let done, let text): return (done ? "☑ " : "☐ ") + text
-            case .bullet(let text): return "• " + text
-            case .link(let url): return url
-            case .image: return nil
-            case .ink(let text): return text
-            case .text(let text): return text
-            }
-        }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// A picture for a Mail draft: its file in the note's folder, else the bytes Petal holds for it (staged in a
-    /// temporary file), else missing.
-    enum Attachment: Equatable { case file, stage, missing }
-
-    static func attachment(onDisk: Bool, held: Bool) -> Attachment { onDisk ? .file : held ? .stage : .missing }
-
-    /// Whether a Mail draft waits a little longer before it's made: a picture's bytes still being saved, or pictures
-    /// pasted or dropped still being read in.
-    static func waitForPictures(saving: Bool, importing: Int) -> Bool { saving || importing > 0 }
-
-    /// Where Mail drafts' staged pictures go: a folder per draft inside it.
-    static var stagingRoot: URL { FileManager.default.temporaryDirectory.appending(path: "Petal Mail") }
-
-    /// The staging folders to sweep: those older than an hour (a draft's pictures are long taken in by then).
-    static func staleStaging(_ folders: [(name: String, modified: Date)], now: Date, after: TimeInterval = 3600) -> [String] {
-        folders.filter { now.timeIntervalSince($0.modified) > after }.map(\.name)
-    }
-
-    /// At launch, off the main thread: staging folders a Petal before left (it quit before cleaning up) and older
-    /// than an hour, removed. Returns how many.
-    @discardableResult
-    static func sweepStaging(in root: URL = stagingRoot, now: Date = Date()) -> Int {
-        let fm = FileManager.default
-        let folders = ((try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.contentModificationDateKey], options: [])) ?? []).compactMap { url in
-            (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate).map { (name: url.lastPathComponent, modified: $0) }
-        }
-        let stale = staleStaging(folders, now: now)
-        for name in stale { try? fm.removeItem(at: root.appending(path: name)) }
-        return stale.count
-    }
-
-    /// Held bytes written to a file of their own in `folder` (made for this draft), by the picture's name only.
-    static func stage(_ data: Data, name: String, in folder: URL) -> URL? {
-        let safe = (name as NSString).lastPathComponent
-        guard !safe.isEmpty, safe != ".", safe != "..", !safe.contains("/") else { return nil }
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let url = folder.appending(path: safe)
-        return (try? data.write(to: url, options: .withoutOverwriting)) != nil ? url : nil
-    }
-
-    /// The one rule for a picture leaving Petal (a Mail draft, or anything else a note's picture links become files
-    /// for): only a file inside the notes' Pictures folder (its links resolved first), of an image type, that decodes as
-    /// an image. Anything else a picture link reaches (another note, a notebook's cover, a file beside a note) is
-    /// missing, never sent. Phase 1's `pictureFile` stays as it is for showing pictures; this is the export's own check.
-    static func exportPicture(_ url: URL, root: URL) -> URL? {
-        let real = url.resolvingSymlinksInPath().standardizedFileURL
-        let pictures = root.appending(path: NoteShelf.picturesRoot).resolvingSymlinksInPath().standardizedFileURL
-        guard inside(real.path, pictures.path),
-              let type = try? real.resourceValues(forKeys: [.contentTypeKey]).contentType, type.conforms(to: .image),
-              let source = CGImageSourceCreateWithURL(real as CFURL, nil), CGImageSourceGetCount(source) > 0,
-              CGImageSourceCreateImageAtIndex(source, 0, nil) != nil else { return nil }
-        return real
-    }
-
-    /// Held bytes leave Petal only when they decode as an image.
-    static func decodesAsImage(_ data: Data) -> Bool {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else { return false }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil) != nil
-    }
-
-    /// `path` strictly inside `folder`.
-    static func inside(_ path: String, _ folder: String) -> Bool { path.hasPrefix(folder.hasSuffix("/") ? folder : folder + "/") }
-
-    /// What the person is told when pictures couldn't go along.
-    static func missingWords(_ count: Int) -> String? {
-        count == 0 ? nil : count == 1 ? "1 picture couldn't be attached." : "\(count) pictures couldn't be attached."
-    }
-
-    /// A note with two versions or more (a conflict not kept yet) isn't used anywhere until one is kept: which
-    /// version's words would go is the person's to pick.
-    static func allowed(versions: Int) -> Bool { versions <= 1 }
-
-    /// An event from a note: its title, and the first date-time its words name from now on (an hour long), else
-    /// tomorrow at 9:00. `found`: the dates the text names, in order (NSDataDetector's, with their durations).
-    struct Event: Equatable {
-        var title: String
-        var start: Date
-        var end: Date
-        var allDay: Bool
-        /// The text named no time: Petal picked one, and the card says so.
-        var guessed: Bool
-    }
-
-    static func event(title: String, found: [(date: Date, duration: TimeInterval, allDay: Bool)], now: Date, calendar: Calendar = .current) -> Event {
-        let name = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "From a note" : title
-        if let hit = found.first(where: { $0.date >= now.addingTimeInterval(-3600) }) {
-            let length = hit.duration > 0 ? hit.duration : hit.allDay ? 86400 : 3600
-            return Event(title: name, start: hit.date, end: hit.date.addingTimeInterval(length), allDay: hit.allDay, guessed: false)
-        }
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
-        let start = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) ?? tomorrow
-        return Event(title: name, start: start, end: start.addingTimeInterval(3600), allDay: false, guessed: true)
-    }
-
-    /// The dates a text names (NSDataDetector, no network).
-    static func dates(in text: String) -> [(date: Date, duration: TimeInterval, allDay: Bool)] {
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue) else { return [] }
-        return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
-            guard let date = match.date else { return nil }
-            let words = (text as NSString).substring(with: match.range)
-            let hasTime = words.range(of: #"\d[:.]\d|\d\s?(am|pm)|noon|midnight"#, options: [.regularExpression, .caseInsensitive]) != nil
-            return (date, match.duration, !hasTime)
-        }
-    }
 }

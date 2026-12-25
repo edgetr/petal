@@ -1,7 +1,7 @@
 import Foundation
 
 /// How scripts and the AI's tools reach the running Petal: a Unix socket at ~/.config/petal/petal.sock. A client writes one line, the function and its arguments as a JSON array
-/// (["dock", "macos"]), and reads one line back. Only the person's own account can open it.
+/// (["settings", "notes"]), and reads one line back. Only the person's own account can open it.
 ///
 ///     printf '["version"]\n' | nc -U ~/.config/petal/petal.sock
 @MainActor
@@ -124,7 +124,7 @@ final class IPC {
         unlink(Self.path)
     }
 
-    /// Runs on the socket's thread; the handler itself runs on the main thread, where the dock lives.
+    /// Runs on the socket's thread; the handler itself runs on the main thread, where the app lives.
     nonisolated private func serve(_ client: Int32) {
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 4096)
