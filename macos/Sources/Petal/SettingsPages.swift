@@ -657,10 +657,10 @@ struct ReportSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 if preview.isEmpty {
-                    Button("Preview report") { run(["--preview"]) { preview = $0 } }
+                    Button("Preview report") { run(.preview) }
                         .buttonStyle(.glassProminent).disabled(what.trimmingCharacters(in: .whitespaces).isEmpty || working)
                 } else {
-                    Button("Post on GitHub") { run(["--yes"]) { status = $0.split(separator: "\n").last.map(String.init) ?? "" } }
+                    Button("Post on GitHub") { run(.post) }
                         .buttonStyle(.glassProminent).disabled(working || !status.isEmpty)
                 }
             }
@@ -669,15 +669,28 @@ struct ReportSheet: View {
         .frame(width: 560)
     }
 
-    private func run(_ flags: [String], done: @escaping (String) -> Void) {
+    private enum Action: String { case preview = "--preview", post = "--yes" }
+
+    private func run(_ action: Action) {
         let draft = what
+        status = ""
         working = true
         Task {
-            let result = await AISetup.run(Bundle.main.executablePath ?? "", ["report", draft] + flags,
+            let result = await AISetup.run(Bundle.main.executablePath ?? "", ["report", draft, action.rawValue],
                                            environment: ProcessInfo.processInfo.environment, timeout: 120)
             working = false
             guard draft == what else { return }
-            done(result.output.trimmingCharacters(in: .whitespacesAndNewlines))
+            let output = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch action {
+            case .preview:
+                guard result.status == 0, !output.isEmpty else {
+                    status = "Petal couldn’t prepare the report. Click Preview report to try again."
+                    return
+                }
+                preview = output
+            case .post:
+                status = output.split(separator: "\n").last.map(String.init) ?? ""
+            }
         }
     }
 }
