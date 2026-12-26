@@ -18,13 +18,21 @@ theme.onclick = () => {
 
 // The sample notes: picked up and put down anywhere in the garden, as in Petal.
 const garden = $(".garden");
+const resetPapers = [];
 let above = 1;
 for (const paper of $$(".paper")) {
   let x = 0,
     y = 0,
     grab;
+  resetPapers.push(() => {
+    x = y = 0;
+    grab = null;
+    paper.classList.remove("held");
+    paper.style.translate = "";
+    paper.style.zIndex = "";
+  });
   paper.onpointerdown = (event) => {
-    if (event.button) return;
+    if (event.button || !event.isPrimary) return;
     const box = paper.getBoundingClientRect(),
       room = garden.getBoundingClientRect();
     grab = {
@@ -40,17 +48,25 @@ for (const paper of $$(".paper")) {
     paper.classList.add("held");
   };
   paper.onpointermove = (event) => {
-    if (!grab) return;
+    if (!grab || !paper.hasPointerCapture(event.pointerId)) return;
     x = Math.min(grab.right, Math.max(grab.left, event.clientX - grab.x));
     y = Math.min(grab.down, Math.max(grab.up, event.clientY - grab.y));
     paper.style.translate = `${x}px ${y}px`;
     garden.classList.add("moved");
   };
-  paper.onpointerup = paper.onpointercancel = () => {
+  paper.onlostpointercapture = () => {
     grab = null;
     paper.classList.remove("held");
   };
 }
+
+// Drag offsets belong to one layout. On rotation or resize a note could otherwise end up outside the garden.
+new ResizeObserver(() => {
+  if (above === 1) return;
+  for (const reset of resetPapers) reset();
+  above = 1;
+  garden.classList.remove("moved");
+}).observe(garden);
 
 // The example a section shows is kept in the address (?note=pdf), so a link or a refresh opens on it.
 function examplesIn(section, name) {

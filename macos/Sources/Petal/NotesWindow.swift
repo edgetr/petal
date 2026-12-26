@@ -79,6 +79,7 @@ final class NotesWindow {
 final class NotesModel {
     var shelf: NoteLibrary.Shelf = .notebook(NoteShelf.inbox)
     var query = ""
+    var searching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     /// The canvas showing (its notebook and what its file says), read off the main thread: only while the folder's
     /// session it was read in is the one in use (a switch shows nothing of another folder's canvas).
     private var shownCanvas: (session: RootSession, notebook: String, layout: NoteCanvas?)?
@@ -368,8 +369,7 @@ struct NotesLook: Equatable {
     var main: Color { dark ? Color(white: 0.11) : .white }
     var line: Color { dark ? Color(white: 0.24) : Color(.sRGB, red: 0xe2 / 255.0, green: 0xe2 / 255.0, blue: 0xe6 / 255.0) }
     var text: Color { dark ? Color(white: 0.9) : Color(white: 0.2) }
-    var dim: Color { dark ? Color(white: 0.55) : Color(white: 0.6) }
-    var header: Color { dark ? Color(white: 0.5) : Color(.sRGB, red: 0x8a / 255.0, green: 0x8a / 255.0, blue: 0x8f / 255.0) }
+    var dim: Color { Color(white: dark ? 0.7 : 0.38) }
     var field: Color { dark ? Color(white: 0.22) : Color(.sRGB, red: 0xe4 / 255.0, green: 0xe4 / 255.0, blue: 0xe9 / 255.0) }
     var picked: Color { dark ? Color.white.opacity(0.09) : Color.black.opacity(0.07) }
     var toggle: Color { dark ? Color(white: 0.2) : Color(.sRGB, red: 0xec / 255.0, green: 0xec / 255.0, blue: 0xf0 / 255.0) }
@@ -391,6 +391,7 @@ struct NotesWindowView: View {
     var rootPath: String? = nil
     /// The page's scroll view, put back at its top when it shows other notes.
     @State private var top = ScrollPosition(edge: .top)
+    @FocusState private var searchFocused: Bool
 
     private var look: NotesLook { NotesLook(dark: scheme == .dark) }
     private var store: NoteStore { app.paper.store }
@@ -401,7 +402,7 @@ struct NotesWindowView: View {
         return store.notebook(name) ?? store.notebook(app.paper.defaultNotebook) ?? store.notebooks.first
     }
 
-    private var canvasShowing: Bool { model.query.isEmpty && book?.view == .canvas }
+    private var canvasShowing: Bool { !model.searching && book?.view == .canvas }
 
     /// Whether a Private notebook's note is showing (its page, a search hit, a view across notebooks): the window is
     /// left out of Petal's own pictures while it is (and macOS asked not to share it, a best effort only).
@@ -410,7 +411,7 @@ struct NotesWindowView: View {
         guard !books.isEmpty else { return false }
         let all = model.index
         let shown: [PaperNote]
-        if !model.query.isEmpty { shown = model.found(model.query) }
+        if model.searching { shown = model.found(model.query) }
         else if let book { return book.isPrivate }
         else { shown = NoteLibrary.listed(model.shelf, all.items, now: now).map { all.papers[$0] } }
         return shown.contains { paper in books.contains { NoteLibrary.same($0, paper.notebook) } }
@@ -441,18 +442,7 @@ struct NotesWindowView: View {
         let files = model.index.items
         let books = store.notebooks
         return VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 7) {
-                Image(systemName: "magnifyingglass").font(.system(size: TextSize.small)).foregroundStyle(look.dim)
-                if snapshotting {
-                    Text(model.query.isEmpty ? "Search notes" : model.query).font(.system(size: TextSize.callout)).foregroundStyle(look.dim)
-                    Spacer(minLength: 0)
-                } else {
-                    TextField("Search notes", text: Bindable(model).query).textFieldStyle(.plain).font(.system(size: TextSize.callout))
-                }
-            }
-            .padding(.horizontal, 10).frame(height: 30)
-            .background(look.field, in: .rect(cornerRadius: Radius.control))
-            .padding(.bottom, 4)
+            searchField.padding(.bottom, 4)
 
             // A view across notebooks shows while it holds a note (or is the one open).
             let views = shelves.filter { model.shelf == $0.shelf || !NoteLibrary.listed($0.shelf, files, now: now).isEmpty }
@@ -464,13 +454,13 @@ struct NotesWindowView: View {
             // "New notebook" stays pinned under the list, always in reach.
             notebookList(books)
             Button { model.newNotebook() } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: "plus").font(.system(size: TextSize.small, weight: .medium)).frame(width: 10)
+                HStack(spacing: 8) {
+                    Image(systemName: "plus").font(.system(size: TextSize.small, weight: .medium)).frame(width: 16)
                     Text("New notebook")
                     Spacer()
                 }
-                .font(.system(size: TextSize.body)).foregroundStyle(look.dim)
-                .padding(.horizontal, 8).padding(.vertical, 6).contentShape(.rect)
+                .font(.system(size: TextSize.body)).foregroundStyle(look.text)
+                .padding(.horizontal, 8).frame(height: 32).contentShape(.rect)
             }
             .buttonStyle(.plain)
             Spacer(minLength: 0)
@@ -478,6 +468,36 @@ struct NotesWindowView: View {
         .padding(.top, 50).padding(.horizontal, 12).padding(.bottom, 12)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(look.sidebar.opacity(snapshotting ? 1 : 0.62))
+    }
+
+    private var searchField: some View {
+        let prompt = Text("Search all notes").foregroundColor(look.dim)
+        return HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(look.dim).accessibilityHidden(true)
+            if snapshotting {
+                if model.query.isEmpty { prompt } else { Text(model.query).lineLimit(1) }
+                Spacer(minLength: 0)
+            } else {
+                TextField("Search all notes", text: Bindable(model).query, prompt: prompt)
+                    .textFieldStyle(.plain)
+                    .focused($searchFocused)
+                    .onExitCommand { model.query = "" }
+            }
+            if !model.query.isEmpty {
+                Button {
+                    model.query = ""
+                    searchFocused = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(look.dim)
+                        .frame(width: 24, height: 28).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search").help("Clear search")
+            }
+        }
+        .font(.system(size: TextSize.body)).foregroundStyle(look.text)
+        .padding(.leading, 10).padding(.trailing, 4).frame(height: 32)
+        .background(look.field, in: .rect(cornerRadius: Radius.control))
     }
 
     /// The notebooks, in a vertical scroll view: as tall as its rows while they fit (so "New notebook" sits right under
@@ -488,7 +508,7 @@ struct NotesWindowView: View {
         let rows = VStack(alignment: .leading, spacing: 1) {
             ForEach(books) { book in
                 // Drawn again only when something it shows changed (not for every character typed in the search).
-                NotebookRow(book: book, on: model.query.isEmpty && model.shelf == .notebook(book.name),
+                NotebookRow(book: book, on: !model.searching && model.shelf == .notebook(book.name),
                             isDefault: NoteLibrary.same(app.paper.defaultNotebook, book.name), color: store.color(of: book.name),
                             look: look, droppable: !snapshotting, model: model)
                     .equatable()
@@ -508,8 +528,8 @@ struct NotesWindowView: View {
     }
 
     private func header(_ text: String) -> some View {
-        Text(text).font(.system(size: TextSize.small, weight: .semibold)).foregroundStyle(look.header)
-            .padding(.top, 12).padding(.horizontal, 8).padding(.bottom, 5)
+        Text(text).font(.system(size: TextSize.callout, weight: .semibold)).foregroundStyle(look.dim)
+            .padding(.top, 12).padding(.horizontal, 8).padding(.bottom, 4)
     }
 
     private let shelves: [(shelf: NoteLibrary.Shelf, symbol: String, title: String)] = [
@@ -517,19 +537,20 @@ struct NotesWindowView: View {
     ]
 
     private func shelfRow(_ shelf: NoteLibrary.Shelf, symbol: String, title: String) -> some View {
-        let on = model.query.isEmpty && model.shelf == shelf
+        let on = !model.searching && model.shelf == shelf
         return Button { model.query = ""; model.shelf = shelf } label: {
-            HStack(spacing: 9) {
-                Image(systemName: symbol).font(.system(size: TextSize.small)).frame(width: 14)
+            HStack(spacing: 8) {
+                Image(systemName: symbol).font(.system(size: TextSize.callout)).frame(width: 16)
                 Text(title)
                 Spacer(minLength: 4)
             }
             .font(.system(size: TextSize.body)).foregroundStyle(look.text)
-            .padding(.horizontal, 8).padding(.vertical, 6)
+            .padding(.horizontal, 8).frame(height: 32)
             .background(on ? look.picked : .clear, in: .rect(cornerRadius: Radius.control))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     // MARK: Main
@@ -544,9 +565,9 @@ struct NotesWindowView: View {
     }
 
     private var shown: Shown {
-        if !model.query.isEmpty {
+        if model.searching {
             let hits = model.found(model.query)
-            return Shown(title: "Search", book: nil, papers: hits, cover: nil, across: true)
+            return Shown(title: store.loaded && hits.isEmpty ? "No matching notes" : "Search results", book: nil, papers: hits, cover: nil, across: true)
         }
         let all = model.index
         if let book {
@@ -603,7 +624,17 @@ struct NotesWindowView: View {
                         }
                     }
                     if papers.isEmpty && cover == nil {
-                        Text(model.query.isEmpty ? shelfWords.1 : "No notes found").font(.system(size: TextSize.body)).foregroundStyle(look.dim).padding(.top, 20)
+                        if !store.loaded {
+                            ProgressView().controlSize(.small).accessibilityLabel("Loading notes")
+                        } else if model.searching {
+                            Button { model.query = "" } label: {
+                                Label("Back to \(self.book?.name ?? shelfWords.0)", systemImage: "chevron.left")
+                                    .lineLimit(1).padding(.vertical, 6).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain).foregroundStyle(look.text)
+                        } else {
+                            Text(shelfWords.1).font(.system(size: TextSize.body)).foregroundStyle(look.dim)
+                        }
                     }
                 }
                 .padding(.horizontal, 36).padding(.top, 20).padding(.bottom, 30)
@@ -713,18 +744,19 @@ struct NotebookRow: View, Equatable {
 
     var body: some View {
         Button { model.query = ""; model.shelf = .notebook(book.name) } label: {
-            HStack(spacing: 9) {
-                RoundedRectangle(cornerRadius: Radius.chip).fill(Color(nsColor: color)).frame(width: 10, height: 10)
+            HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: Radius.chip).fill(Color(nsColor: color)).frame(width: 10, height: 10).frame(width: 16)
                 Text(book.name).lineLimit(1)
                 Spacer(minLength: 4)
                 if book.isPrivate { PrivateMark(look: look) }
             }
             .font(.system(size: TextSize.body)).foregroundStyle(look.text)
-            .padding(.horizontal, 8).padding(.vertical, 6)
+            .padding(.horizontal, 8).frame(height: 32)
             .background(on ? look.picked : .clear, in: .rect(cornerRadius: Radius.control))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
         .help(isDefault ? "New notes go here" : "")
         .modifier(NoteDropTarget(on: droppable) { drop($0, into: book.name) })
         .contextMenu { menu }
@@ -776,6 +808,7 @@ struct NotesViewToggle: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(view == option ? .isSelected : [])
             }
         }
         .padding(2)

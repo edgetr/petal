@@ -98,6 +98,12 @@ extension Snapshot {
         windowShot("notes-window-grid")
         windowShot("notes-window-grid-dark", dark: true)
 
+        model.query = "balcony"
+        windowShot("notes-window-search")
+        model.query = "basil"
+        windowShot("notes-window-no-matches", size: CGSize(width: 820, height: 560))
+        model.query = ""
+
         // The same notebook as a canvas: areas, arrows and words, where the person laid them out.
         if let index = books.firstIndex(where: { $0.name == "Garden" }) { books[index].view = .canvas }
         app.paper.store.preview(notes, notebooks: books)
