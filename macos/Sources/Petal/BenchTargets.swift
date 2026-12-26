@@ -110,9 +110,11 @@ enum BenchTargets {
     }
 
     /// Made-up logins for a big vault.
-    static func logins(_ count: Int) -> [VaultItem] {
+    static func logins(_ count: Int, mixed: Bool = false) -> [VaultItem] {
         (0..<count).map { n in
-            var item = VaultItem(kind: .login, title: "Site \(n)", sites: ["site\(n).example.com"])
+            if mixed, n % 11 == 5 { return VaultItem(kind: .login, title: "Site \(n) with nothing else known") }
+            let long = mixed && n % 17 == 3 ? " whose title goes on" + String(repeating: " and on", count: 20) : ""
+            var item = VaultItem(kind: .login, title: "Site \(n)" + long, sites: ["site\(n).example.com"])
             item[.username] = "ada\(n)@example.com"
             item[.password] = "sample-password-\(n)"
             return item

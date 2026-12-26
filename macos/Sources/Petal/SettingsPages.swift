@@ -420,13 +420,13 @@ struct AllowedKindName: View {
 struct Permissions: View {
     @Environment(PetalApp.self) private var app
     @State private var trusted = Windows.trusted
-    @State private var capture = Capture.allowed
     @State private var askedCapture = Capture.asked
     @State private var asking = false
     let timer = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
         let _ = BodyCount.hit("PermissionsSettings")
+        let capture = app.screenRecording
         PermissionRow(symbol: "accessibility", title: Windows.list,
                       help: trusted ? "Notes that stay on windows and pages, and using your apps" : "For notes that stay on windows and pages. " + Windows.howToAllow) {
             if trusted { AllowedMark() } else { Button("Allow…") { Windows.askForPermission() }.buttonStyle(.glass) }
@@ -443,9 +443,9 @@ struct Permissions: View {
     }
 
     private func check() {
-        let nowTrusted = Windows.trusted, nowCapture = Capture.allowed
+        let nowTrusted = Windows.trusted
         if nowTrusted != trusted { trusted = nowTrusted }
-        if nowCapture != capture { capture = nowCapture }
+        app.refreshScreenRecording()
         app.browsers.refresh()
     }
 }

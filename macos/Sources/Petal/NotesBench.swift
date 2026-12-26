@@ -11,8 +11,9 @@ import SwiftUI
 /// What it times: the first read of the folder until notes are ready; a read after one file changed; the Petal Notes
 /// window opening on the biggest notebook, switching notebooks and switching to the canvas; a search typed a
 /// character at a time (the person's own, and the tools' redacted one); the grid scrolled top to bottom; the tabs
-/// on the edge of a window with 30 notes; a note with 20 pictures opening; and the CPU Petal uses with the window
-/// open and closed while nobody touches it. Beside each time, the longest the main thread was held during it.
+/// on the edge of a window with 30 notes; a note with 20 pictures opening; a note and an area dragged on the canvas,
+/// zoomed and scrolled; notes of 40, 400 and 1,600 lines opened, typed in and saved; and the CPU Petal uses with the
+/// window open and closed while nobody touches it. Beside each time, the longest the main thread was held during it.
 @MainActor
 enum NotesBench {
     struct Row: Codable {
@@ -342,6 +343,7 @@ enum NotesBench {
             if let shown = window() { WindowBench.frame(shown) }
             row("switching to the canvas of 100 notes", WindowBench.ms(toCanvas, WindowBench.now()), "its first frame \(f(first.ms)) ms, then the canvas read and laid out")
             if let shown = window() { WindowBench.settle(shown, seconds: 0.3) }
+            canvas(window, model)
 
             // 4. A search typed a character at a time (the person's own), over every note.
             _ = WindowBench.measure(window, think: 0.1) { model.shelf = .notebook(self.big) }
@@ -465,7 +467,10 @@ enum NotesBench {
                 app.paper.fold(paper.key)
             }
 
-            // 8. Nobody touching anything: the window open (laid out and drawn 60 times a second, as --bench-windows
+            // 8. A long note written in, the Petal Notes window open on its notebook.
+            longNote(window, model)
+
+            // 9. Nobody touching anything: the window open (laid out and drawn 60 times a second, as --bench-windows
             //    measures every window; then with nothing asking it to draw), then closed. The whole process's CPU,
             //    as a share of one core.
             held.stop()
@@ -484,6 +489,109 @@ enum NotesBench {
             }
             report.memory = WindowBench.footprint().now
             return report
+        }
+
+        /// 3b. The canvas of 100 notes: a note dragged, an area dragged with its notes, zoomed and scrolled. What a
+        /// drag's gesture does each time the pointer moves (`NotesModel.dragging`), then put back, nothing saved.
+        private func canvas(_ window: () -> NSWindow?, _ model: NotesModel) {
+            guard let layout = model.canvas?.layout, let ids = books.first(where: { $0.name == board })?.ids else { return }
+            BodyCount.on = true
+            defer { BodyCount.on = false }
+            func dragged(_ name: String, _ moving: [String]) {
+                var steps: [Double] = [], papers: [Double] = []
+                _ = held.take()
+                for step in 1...60 {
+                    let sample = WindowBench.measure(window, think: 0) {
+                        for id in moving {
+                            guard let from = layout.notes[id] else { continue }
+                            model.dragging[id] = .init(x: from.x + Double(step) * 3, y: from.y + Double(step) * 2)
+                        }
+                    }
+                    steps.append(sample.ms)
+                    papers.append(Double(BodyCount.counts["GridPaper"] ?? 0))
+                }
+                row(name, median(steps), "median of \(steps.count) steps; p95 \(f(WindowBench.pick(steps.sorted(), 0.95))), the slowest \(f(steps.max() ?? 0)) ms; "
+                    + "\(Int(median(papers))) papers drawn a step")
+                _ = WindowBench.measure(window, think: 0.2) { model.dragging = [:] }
+            }
+            dragged("a note dragged on the canvas, a step", [ids[5]])
+            if let area = layout.areas.first { dragged("an area dragged with its notes, a step", layout.inside(area, spots: layout.notes)) }
+            var zooms: [Double] = []
+            for zoom in [0.75, 0.5, 0.75, 1.0] { zooms.append(WindowBench.measure(window, think: 0.3) { model.edit(self.board, .zoom(zoom)) }.ms) }
+            row("the canvas zoomed", median(zooms), "median of \(zooms.count); the slowest \(f(zooms.max() ?? 0)) ms")
+            if let shown = window(), let scroll = WindowBench.scroll(shown) {
+                row("the canvas scrolled, a step", scroll.median, "\(scroll.steps) steps; p95 \(f(scroll.p95)), over 8.3 ms: \(scroll.over8), over 16.7 ms: \(scroll.over16)")
+            }
+        }
+
+        /// The editor in a note's own panel.
+        private func editor(_ key: String) -> NoteTextView? {
+            func find(_ view: NSView?) -> NoteTextView? {
+                guard let view else { return nil }
+                if let text = view as? NoteTextView { return text }
+                for child in view.subviews { if let found = find(child) { return found } }
+                return nil
+            }
+            return find(app.paper.benchPanel(key)?.contentView)
+        }
+
+        /// 8. Notes of 40, 400 and 1,600 lines opened and typed in: each key laid out and drawn as the editor does it,
+        /// and what's typed saved (what the half second after the last key does), the library open beside it.
+        private func longNote(_ window: () -> NSWindow?, _ model: NotesModel) {
+            for lines in [40, 400, 1600] {
+                let id = "BENCH-LONG-\(lines)"
+                let body = "# A long note\n" + (0..<lines).map { line in
+                    line % 40 == 7 ? "- [ ] \(sentence(4)) with @Work on Friday"
+                        : line % 25 == 3 ? "See [\(sentence(2))](https://pages.example/\(line))" : line % 12 == 0 ? "" : sentence(6 + next(8))
+                }.joined(separator: "\n")
+                let file = NoteFile(id: id, created: Date(), modified: Date(), body: body)
+                try? Data(file.serialized().utf8).write(to: notes.appending(path: "Letters").appending(path: "Long \(lines).md"))
+            }
+            var read = false
+            app.paper.store.reload { read = true }
+            wait { read && !self.app.paper.store.working }
+            _ = WindowBench.measure(window, think: 0.3) { model.shelf = .notebook("Letters") }
+            for lines in [40, 400, 1600] {
+                guard let paper = app.paper.store.notes.first(where: { $0.noteID == "BENCH-LONG-\(lines)" }) else { continue }
+                _ = held.take()
+                let opening = WindowBench.measure({ self.app.paper.benchPanel(paper.key) }, think: 0.3) {
+                    app.paper.openStandalone(paper.key, at: CGPoint(x: 300, y: 900))
+                }
+                row("a note of \(lines) lines opens", opening.ms, "")
+                guard let text = editor(paper.key), let panel = app.paper.benchPanel(paper.key) else { Swift.print("no editor for \(lines)"); continue }
+                for (place, at) in [("at its end", (text.string as NSString).length), ("in its middle", (text.string as NSString).length / 2)] {
+                    text.setSelectedRange(NSRange(location: at, length: 0))
+                    var keys: [Double] = [], handled: [Double] = []
+                    _ = held.take()
+                    for character in "a few more words typed here, as a person would" {
+                        let from = WindowBench.now()
+                        text.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
+                        handled.append(WindowBench.ms(from, WindowBench.now()))
+                        WindowBench.frame(panel)
+                        keys.append(WindowBench.ms(from, WindowBench.now()))
+                    }
+                    row("  a key typed \(place)", median(keys), "median of \(keys.count); p95 \(f(WindowBench.pick(keys.sorted(), 0.95))), the slowest \(f(keys.max() ?? 0)) ms; "
+                        + "\(f(median(handled))) ms of it before drawing")
+                }
+                var saves: [Double] = [], handled: [Double] = []
+                _ = held.take()
+                for _ in 0..<12 {
+                    text.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+                    WindowBench.frame(panel)
+                    let from = WindowBench.now()
+                    app.paper.editors[paper.key]?.flush()
+                    handled.append(WindowBench.ms(from, WindowBench.now()))
+                    WindowBench.frame(panel)
+                    if let shown = window() { WindowBench.frame(shown) }
+                    saves.append(WindowBench.ms(from, WindowBench.now()))
+                    wait { !self.app.paper.store.working }
+                }
+                row("  what's typed saved", median(saves), "median of \(saves.count); the slowest \(f(saves.max() ?? 0)) ms; \(f(median(handled))) ms of it before drawing")
+                app.paper.fold(paper.key)
+                wait { !self.app.paper.store.working }
+                let saved = (try? String(contentsOf: paper.url, encoding: .utf8)) ?? ""
+                if !saved.contains("as a person would") || !saved.contains("xxxxxxxxxxxx") { Swift.print("the \(lines)-line note wasn't saved as typed") }
+            }
         }
 
         private func f(_ value: Double) -> String { String(format: "%.1f", value) }

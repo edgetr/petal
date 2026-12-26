@@ -512,7 +512,7 @@ enum NoteRich {
     /// Words with their inline links ([words](address), or a bare address) as link runs.
     static func inline(_ text: String, _ attrs: [NSAttributedString.Key: Any]) -> NSAttributedString {
         let result = NSMutableAttributedString()
-        guard let regex = try? NSRegularExpression(pattern: #"\[([^\]]+)\]\(([^)\s]+)\)|(https?://[^\s)]+)"#) else {
+        guard let regex = NotePattern.kept(#"\[([^\]]+)\]\(([^)\s]+)\)|(https?://[^\s)]+)"#) else {
             return NSAttributedString(string: text, attributes: attrs)
         }
         let ns = text as NSString

@@ -454,6 +454,8 @@ enum SettingsLook {
     static let between: CGFloat = 26
     /// A row's least height, so a row with a switch and one with a button are as tall.
     static let row: CGFloat = 28
+    /// The room over and under a row in its group.
+    static let around: CGFloat = 5
     /// The sliders' labels: one column, so every slider starts on one line.
     static let label: CGFloat = 132
     /// A slider's value, right-aligned in tabular digits.
@@ -543,11 +545,13 @@ struct SettingsGroup<Content: View>: View {
 
 /// One row of a group: as wide as the group, never shorter than a row with a switch, the hairline right above it.
 struct SettingsGroupRow: ViewModifier {
+    var line = true
+
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, minHeight: SettingsLook.row, alignment: .leading)
-            .padding(.vertical, 5)
-            .overlay(alignment: .top) { Divider().offset(y: -1) }
+            .padding(.vertical, SettingsLook.around)
+            .overlay(alignment: .top) { if line { Divider().offset(y: -1) } }
     }
 }
 

@@ -120,6 +120,12 @@ function examplesIn(section, name) {
       buttons.findIndex((button) => button.dataset.show === asked),
     ),
   );
+  // Lazy, so the garden at the top loads first. Once this section's own picture is in, the others follow, so choosing
+  // one shows it at once.
+  const shown = images.find((image) => !image.hidden);
+  const others = () => images.forEach((image) => (image.loading = "eager"));
+  if (shown.naturalWidth) others();
+  else shown.addEventListener("load", others, { once: true });
   buttons.forEach((button, index) => {
     button.onclick = () => {
       show(index);

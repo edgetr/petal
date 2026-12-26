@@ -5,6 +5,25 @@ import Foundation
 // steps, stamps, a watcher, a task, a time to come back), a notebook's memory, plain arithmetic, prices on a page,
 // chained notes and the person's own checkouts. No file, no window, no AI: checked by macos/checks/run.sh.
 
+/// The notes' patterns, each compiled once and kept: compiling one costs more than matching a line with it, and
+/// these run on every line with an @ at every key typed. Only for patterns written in the source (a handful), never
+/// ones made from a note's words. Safe from any thread.
+enum NotePattern {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var compiled: [String: NSRegularExpression] = [:]
+    /// How many were compiled (for checks: once each, however many lines are read).
+    static var count: Int { lock.withLock { compiled.count } }
+
+    static func kept(_ pattern: String) -> NSRegularExpression? {
+        lock.withLock {
+            if let known = compiled[pattern] { return known }
+            let made = try? NSRegularExpression(pattern: pattern)
+            compiled[pattern] = made
+            return made
+        }
+    }
+}
+
 // MARK: - Front matter values
 
 /// A small, indented value in a note's front matter (a helper's ink, a watcher), written and read back exactly:
@@ -900,7 +919,7 @@ enum NoteHelp {
 
     /// Each @ written in the line: its range (the @ included) and the name it says.
     static func mentions(_ line: String) -> [(range: NSRange, name: String)] {
-        guard let regex = try? NSRegularExpression(pattern: #"(?<![\w@])@(?:\[([^\]\n]{1,80})\]|([\p{L}\p{N}][\p{L}\p{N}_\-]*))"#) else { return [] }
+        guard let regex = NotePattern.kept(#"(?<![\w@])@(?:\[([^\]\n]{1,80})\]|([\p{L}\p{N}][\p{L}\p{N}_\-]*))"#) else { return [] }
         let ns = line as NSString
         return regex.matches(in: line, range: NSRange(location: 0, length: ns.length)).compactMap { match in
             let group = match.range(at: 1).location != NSNotFound ? 1 : 2
@@ -1034,7 +1053,7 @@ enum NoteHelp {
     /// GPT models (with any name after the version). Petal picks the provider from these, among those installed.
     static func models(_ line: String) -> [Model] {
         let pattern = #"(?i)\b(?:claude\s+)?(opus|sonnet|haiku|fable)(?:\s+(\d+(?:[.\-]\d+)?))?\b|\b(gpt)[\s\-]?(\d+(?:\.\d+)?)(?:[\s\-]((?:codex|sol|mini|nano|pro|luna|max)\b(?:[\s\-](?:mini|max|pro)\b)?))?|\b(codex)\b"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        guard let regex = NotePattern.kept(pattern) else { return [] }
         let ns = line as NSString
         var out: [Model] = []
         for match in regex.matches(in: line, range: NSRange(location: 0, length: ns.length)) {
@@ -1082,7 +1101,7 @@ enum NoteHelp {
     static func timeWords(_ text: String, now: Date, calendar: Calendar = .current) -> [(range: NSRange, date: Date, label: String)] {
         let days = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
         let pattern = #"(?i)\b(?:in\s+(\d+|an?|one|two|three|half\s+an)\s+(minutes?|mins?|hours?|hrs?|days?|weeks?)|(next\s+week)|(today|tonight|tomorrow|this(?=\s+(?:morning|afternoon|evening))|(?:next\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday))(?:\s+(morning|afternoon|evening|night))?(?:\s+(?:at\s+)?(\d{1,2}(?::\d{2})?\s*(?:am|pm)?|noon|midnight))?)\b"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        guard let regex = NotePattern.kept(pattern) else { return [] }
         let ns = text as NSString
         var out: [(NSRange, Date, String)] = []
         let clockLabel = { (date: Date) -> String in
@@ -1211,7 +1230,7 @@ enum NoteHelp {
             return nil
         }
         for (kind, pattern) in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+            guard let regex = NotePattern.kept(pattern) else { continue }
             for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
                 guard !taken.contains(where: { NSIntersectionRange($0, match.range).length > 0 }) else { continue }
                 let group = { (i: Int) -> String? in
@@ -1437,7 +1456,7 @@ enum NoteHelp {
 
     /// "when @Research is done, draft @Proposal" → after Research, ask "draft", then Proposal (nil: this note).
     static func chainWords(_ line: String) -> (after: String, ask: String, then: String?)? {
-        guard let regex = try? NSRegularExpression(pattern: #"(?i)\bwhen\s+(@(?:\[[^\]\n]+\]|[\p{L}\p{N}][\p{L}\p{N}_\-]*))\s+(?:is|are|'s)\s+(?:done|finished|ready)\s*[,:]?\s*(.+)$"#) else { return nil }
+        guard let regex = NotePattern.kept(#"(?i)\bwhen\s+(@(?:\[[^\]\n]+\]|[\p{L}\p{N}][\p{L}\p{N}_\-]*))\s+(?:is|are|'s)\s+(?:done|finished|ready)\s*[,:]?\s*(.+)$"#) else { return nil }
         let ns = line as NSString
         guard let match = regex.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
         guard let after = mentions(ns.substring(with: match.range(at: 1))).first?.name else { return nil }
@@ -1490,7 +1509,7 @@ enum NoteHelp {
 
     /// The line a watcher waits for: "under $300", "below ¥12k", "over 50".
     static func condition(_ text: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: #"(?i)\b(under|below|less than|cheaper than|drops below|falls below|over|above|more than|goes over|rises above)\s+([$€£¥₺]?\s?\d[\d.,]*\s?(?:(?:million|billion|bn|k|m|b)\b)?\s?(?:[$€£¥₺]|usd|eur|gbp|jpy|try|tl)?)"#) else { return nil }
+        guard let regex = NotePattern.kept(#"(?i)\b(under|below|less than|cheaper than|drops below|falls below|over|above|more than|goes over|rises above)\s+([$€£¥₺]?\s?\d[\d.,]*\s?(?:(?:million|billion|bn|k|m|b)\b)?\s?(?:[$€£¥₺]|usd|eur|gbp|jpy|try|tl)?)"#) else { return nil }
         let ns = text as NSString
         guard let match = regex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) else { return nil }
         return ns.substring(with: match.range).trimmingCharacters(in: .whitespaces)
@@ -1509,7 +1528,7 @@ enum NoteHelp {
     static func amounts(_ text: String, needCurrency: Bool = true) -> [Amount] {
         let symbols = "$€£¥₺"
         let pattern = #"(?i)([$€£¥₺]|usd|eur|gbp|jpy|try)?\s?(\d{1,3}(?:[,.\x{202F}\x{00A0} ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s?(million\b|billion\b|bn\b|k\b|m\b|b\b)?\s?([$€£¥₺]|usd\b|eur\b|gbp\b|jpy\b|try\b|tl\b)?"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        guard let regex = NotePattern.kept(pattern) else { return [] }
         let ns = text as NSString
         return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { match in
             let group = { (i: Int) -> String? in match.range(at: i).location == NSNotFound ? nil : ns.substring(with: match.range(at: i)) }
@@ -1983,7 +2002,7 @@ enum NoteHelp {
 
     /// A pull request's address in what a helper said (its last one).
     static func pullRequest(in text: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: #"https://github\.com/[\w.\-]+/[\w.\-]+/pull/\d+"#) else { return nil }
+        guard let regex = NotePattern.kept(#"https://github\.com/[\w.\-]+/[\w.\-]+/pull/\d+"#) else { return nil }
         let ns = text as NSString
         return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).last.map { ns.substring(with: $0.range) }
     }

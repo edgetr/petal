@@ -1029,6 +1029,7 @@ struct GridPaper: View, Equatable {
     var words: CGFloat = TextSize.callout
 
     var body: some View {
+        let _ = BodyCount.hit("GridPaper")
         let color = app.paper.store.color(of: paper.notebook)
         let tint = PaperLook.rgb(color)
         let watch = NoteContract.watch(paper.file)
@@ -1284,7 +1285,7 @@ struct CanvasBoard: View {
                     }
                     ForEach(papers, id: \.key) { paper in
                         if let spot = spots[paper.noteID] {
-                            CanvasPaper(paper: paper, spot: spot, model: model, others: papers.filter { $0.noteID != paper.noteID }, layout: layout)
+                            CanvasPaper(paper: paper, spot: spot, model: model, papers: papers, layout: layout)
                         }
                     }
                 }
@@ -1400,9 +1401,12 @@ struct CanvasPaper: View {
     let paper: PaperNote
     let spot: NoteCanvas.Spot
     let model: NotesModel
-    let others: [PaperNote]
+    /// Every note on the canvas, this one too: the one list all its papers share. A list of its own for each (the
+    /// others) was made and compared again for every paper at every step of a drag.
+    let papers: [PaperNote]
     let layout: NoteCanvas
     @State private var start: NoteCanvas.Spot?
+    private var others: [PaperNote] { papers.filter { $0.noteID != paper.noteID } }
 
     var body: some View {
         GridPaper(paper: paper, now: Date(), draggable: false, words: TextSize.body)
@@ -1420,6 +1424,7 @@ struct CanvasPaper: View {
                     start = nil
                 })
             .contextMenu {
+                let others = others
                 Button("Open") { GridPaper.open(paper, app: app) }
                 Menu("Draw an arrow to") {
                     ForEach(others, id: \.key) { other in

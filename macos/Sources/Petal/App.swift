@@ -200,12 +200,14 @@ final class PetalApp {
 
     /// Whether Petal opens at login, as macOS's login items say.
     private(set) var loginItem = false
+    /// Whether macOS lets Petal take pictures of windows (Screen Recording), as last read.
+    private(set) var screenRecording = false
     /// The person's notes for the AI (~/.config/petal/instructions.md), as the settings window edits them.
     @ObservationIgnored let instructions = InstructionsText()
 
     /// Reads what the settings and welcome windows show of macOS and of files off the main thread, so those
-    /// windows never wait on them while they draw: the login item (an XPC call to macOS's service manager), Codex's
-    /// default model and the notes for the AI.
+    /// windows never wait on them while they draw: the login item (an XPC call to macOS's service manager), Screen
+    /// Recording (one to its privacy service), Codex's default model and the notes for the AI.
     /// Called at launch and as each of them opens. Reads go one after another, and only the newest one asked for is
     /// used: one begun before another (or before the login item was changed here) never overwrites it. `wait` reads
     /// it all before returning (snapshots).
@@ -218,6 +220,7 @@ final class PetalApp {
             if login != self.loginItem { self.loginItem = login }
         }
         refreshCodexDefault(wait: wait)
+        refreshScreenRecording(wait: wait)
         instructions.refresh(wait: wait)
         if wait { apply(Self.factsQueue.sync { read() }); return }
         Self.factsQueue.async {
@@ -231,6 +234,26 @@ final class PetalApp {
     /// How many reads were asked for: only the newest one's answer is used.
     @ObservationIgnored private var factsAsked = 0
     @ObservationIgnored private var codexAsked = 0
+    @ObservationIgnored private var recordingAsked = false
+
+    /// Reads whether macOS lets Petal take pictures off the main thread (asking its privacy service takes several
+    /// milliseconds each time): as the windows open, and every 1.5 s while Privacy shows its permissions. One read
+    /// at a time.
+    func refreshScreenRecording(wait: Bool = false) {
+        let apply = { (allowed: Bool) in if allowed != self.screenRecording { self.screenRecording = allowed } }
+        if wait { apply(Self.factsQueue.sync { Capture.allowed }); return }
+        guard !recordingAsked else { return }
+        recordingAsked = true
+        Self.factsQueue.async {
+            let allowed = Capture.allowed
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.recordingAsked = false
+                    apply(allowed)
+                }
+            }
+        }
+    }
 
     /// Reads Codex's default model (~/.codex/config.toml) off the main thread: as the windows open, and every 10 s
     /// while no Codex model is chosen, so a change to Codex's own default shows (with its efforts) as it did.

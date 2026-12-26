@@ -1897,6 +1897,18 @@ struct NoteHelpCheck {
         let shownNow = NoteShield.now("Running  deploy --token \(secret)", index: index).text
         expect(shownNow.hasPrefix("Running  deploy") && !shownNow.contains(secret), "the index settled: redacted at once, synchronously", shownNow)
 
+        // A line's patterns are compiled once, however many lines are read (the editor reads each @ line at every key).
+        let lineRead = { (n: Int) in
+            _ = NoteHelp.bindings("@Petal compare \(n) with GPT 6.1 on March \(n % 28 + 1) at 5pm, under $\(n)", notes: [], notebooks: [], now: Date())
+            _ = NoteHelp.chainWords("when @Research is done, email \(n)")
+            _ = NoteHelp.condition("under $\(n)")
+            _ = NoteHelp.amounts("$\(n)")
+        }
+        lineRead(0)
+        let compiled = NotePattern.count
+        for n in 1...200 { lineRead(n) }
+        expect(compiled > 0 && NotePattern.count == compiled, "200 more lines compile no pattern again", "\(compiled), then \(NotePattern.count)")
+
         print("note helpers: \(passed) passed" + (failures > 0 ? ", \(failures) failed" : ""))
         if failures > 0 { exit(1) }
     }
