@@ -682,7 +682,8 @@ enum WindowBench {
         var bigVault: [Sample] = []
         for _ in 0..<runs {
             bigVault.append(measure(window) { send(.select(.vault)) })
-            if let rows = BodyCount.counts["VaultRow"], rows > 60 { print("the vault made \(rows) rows to show its first ones") }
+            // Every row is there, not only those in sight: VoiceOver and the keyboard reach a row wherever it is.
+            if let rows = BodyCount.counts["VaultRow"], rows < 300 { print("the vault made only \(rows) of its 300 rows") }
             _ = measure(window) { send(.select(.notes)) }
         }
         result.rows.append(("  Vault with 300 logins, switch back", stat(bigVault)))

@@ -106,29 +106,48 @@ new ResizeObserver(() => {
 
 // The example a section shows is kept in the address (?note=pdf), so a link or a refresh opens on it.
 function examplesIn(section, name) {
-  const buttons = $$("[data-show]", $(section)),
-    images = $$(".screen img", $(section));
-  const show = (index) =>
-    buttons.forEach((button, i) => {
-      images[i].hidden = i !== index;
-      button.setAttribute("aria-pressed", String(i === index));
-    });
-  const asked = new URLSearchParams(location.search).get(name);
-  show(
-    Math.max(
-      0,
-      buttons.findIndex((button) => button.dataset.show === asked),
-    ),
-  );
-  // Lazy, so the garden at the top loads first. Once this section's own picture is in, the others follow, so choosing
-  // one shows it at once.
-  const shown = images.find((image) => !image.hidden);
+  const screen = $(".screen", $(section)),
+    buttons = $$("[data-show]", $(section)),
+    images = $$("img", screen);
+  let chosen;
+  const reveal = (index) => {
+    images.forEach((image, i) => (image.hidden = i !== index));
+    screen.removeAttribute("aria-busy");
+  };
+  // The button answers at once. A picture that's in stays, dimmed, until the chosen one is: never an empty frame
+  // between two of them. While none is in there's nothing to keep.
+  const choose = (index) => {
+    chosen = index;
+    buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
+    const kept = images.some((image) => !image.hidden && image.naturalWidth);
+    if (images[index].naturalWidth || !kept) reveal(index);
+    else screen.setAttribute("aria-busy", "true");
+  };
+  // Lazy, so the garden at the top loads first. Once a picture of this section is in, or can't be, the others follow,
+  // so choosing one shows it at once.
   const others = () => images.forEach((image) => (image.loading = "eager"));
-  if (shown.naturalWidth) others();
-  else shown.addEventListener("load", others, { once: true });
+  // Only the latest choice is shown, however late the others come in. One that can't load shows its words instead.
+  images.forEach((image, index) => {
+    image.onload = image.onerror = () => {
+      if (index === chosen) reveal(index);
+      others();
+    };
+  });
+  // A link opens on its own example, whichever the page came with.
+  const asked = new URLSearchParams(location.search).get(name);
+  const first = Math.max(
+    0,
+    buttons.findIndex((button) => button.dataset.show === asked),
+  );
+  reveal(first);
+  choose(first);
+  if (images[first].naturalWidth) others();
   buttons.forEach((button, index) => {
     button.onclick = () => {
-      show(index);
+      const image = images[index];
+      image.loading = "eager";
+      if (image.complete && !image.naturalWidth) image.src = image.src; // it failed: asked for again
+      choose(index);
       const address = new URL(location);
       if (index) address.searchParams.set(name, button.dataset.show);
       else address.searchParams.delete(name);

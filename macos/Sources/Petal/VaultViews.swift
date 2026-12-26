@@ -242,7 +242,12 @@ struct VaultSettings: View {
                     Text(model.items.isEmpty ? "Your vault is empty." : "No items match.")
                         .font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
                 }
-                VaultRows(items: shown) { item in isNew = false; editing = item }
+                // Every row, not lazily: a lazy list on this page sets AppKit's constraint updates looping as the
+                // page comes in (the window stops updating, or AppKit throws).
+                ForEach(shown) { item in
+                    Button { isNew = false; editing = item } label: { VaultRow(item: item) }
+                        .buttonStyle(.plain)
+                }
             }
             AgentsCard()
             transfer
@@ -461,138 +466,8 @@ struct DropExport: ViewModifier {
     }
 }
 
-/// The vault's rows. A few are all made; of a longer list only those in sight and a few either side are, so a vault of
-/// hundreds comes in and is searched about as quickly as a small one. Not a lazy stack: one on this page sets AppKit's
-/// constraint updates looping as the page comes in (the window stops updating, or AppKit throws).
-struct VaultRows: View {
-    @Environment(\.snapshotting) private var snapshotting
-    let items: [VaultItem]
-    let open: (VaultItem) -> Void
-
-    /// The longest list with every row made (more than the window shows as it opens).
-    static let few = 40
-
-    var body: some View {
-        if items.count <= Self.few || snapshotting {
-            ForEach(items) { item in VaultRowButton(item: item, open: open) }
-        } else {
-            VaultLongList(items: items, open: open)
-                .padding(.vertical, -SettingsLook.around)   // one view to the group: its rows have their own room
-        }
-    }
-}
-
-private struct VaultRowButton: View, Equatable {
-    let item: VaultItem
-    let open: (VaultItem) -> Void
-
-    nonisolated static func == (a: Self, b: Self) -> Bool { a.item == b.item }
-
-    var body: some View {
-        Button { open(item) } label: { VaultRow(item: item) }.buttonStyle(.plain)
-    }
-}
-
-/// A long list's rows (`VaultRows`), each put where it goes. A row scrolled out of those made hands its view to the
-/// one scrolling in, as a table reuses its cells: making a new one costs more than a frame.
-private struct VaultLongList: View {
-    let items: [VaultItem]
-    let open: (VaultItem) -> Void
-    @State private var sight = Sight()
-    /// How tall a row turned out when it isn't what `VaultRow.height` says (a long title wraps), by its item.
-    @State private var measured: [String: CGFloat] = [:]
-
-    /// The rows made: `count` of them from `first`.
-    struct Sight: Equatable {
-        var first = 0, count = 24
-    }
-
-    struct Row: Identifiable {
-        let item: VaultItem
-        let index: Int
-        let y: CGFloat, height: CGFloat
-        /// Which of the views made shows it.
-        let id: Int
-    }
-
-    /// A row as it was laid out.
-    struct Laid: Equatable {
-        var item: String
-        var height: CGFloat
-    }
-
-    /// Rows made beyond what shows, above and below: there before they scroll in.
-    static let ahead = 3
-
-    /// Where each row starts, and after the last one where the list ends.
-    private var tops: [CGFloat] {
-        var tops: [CGFloat] = [0]
-        tops.reserveCapacity(items.count + 1)
-        for item in items { tops.append(tops[tops.count - 1] + (measured[item.id] ?? VaultRow.height(item))) }
-        return tops
-    }
-
-    /// The rows to make for the part of the list a scroll view shows: the same number wherever it's scrolled to (so
-    /// their views can be reused), in steps of eight as the window's height changes.
-    static func sight(_ tops: [CGFloat], showing visible: CGRect?) -> Sight {
-        guard let visible, visible.height > 0 else { return Sight(first: 0, count: tops.count - 1) }
-        let count = (Int((visible.height / VaultRow.least).rounded(.up)) + 1 + 2 * ahead + 7) / 8 * 8
-        let first = (tops.firstIndex { $0 > visible.minY } ?? tops.count) - 1 - ahead
-        return Sight(first: max(0, min(first, tops.count - 1 - count)), count: count)
-    }
-
-    var body: some View {
-        let tops = self.tops
-        // (A search may have left fewer than were scrolled past.)
-        let first = max(0, min(sight.first, items.count - sight.count))
-        let rows = (first..<min(first + sight.count, items.count)).map { index in
-            Row(item: items[index], index: index, y: tops[index], height: tops[index + 1] - tops[index], id: index % sight.count)
-        }
-        VaultSlots(height: tops[tops.count - 1]) {
-            ForEach(rows) { row in
-                VaultRowButton(item: row.item, open: open).equatable()
-                    .modifier(SettingsGroupRow(line: row.index > 0))   // the group draws the first one's
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: Laid.self) { Laid(item: row.item.id, height: $0.size.height) } action: { laid in
-                        if abs((measured[laid.item] ?? VaultRow.height(row.item)) - laid.height) > 0.5 { measured[laid.item] = laid.height }
-                    }
-                    .layoutValue(key: VaultSlots.Top.self, value: row.y)
-            }
-        }
-        .onGeometryChange(for: Sight.self) { geometry in
-            Self.sight(tops, showing: geometry.bounds(of: .scrollView(axis: .vertical)))
-        } action: { sight = $0 }
-    }
-}
-
-/// Puts each row at its own height down the list, which is as tall as all of them, made or not.
-private struct VaultSlots: Layout {
-    struct Top: LayoutValueKey {
-        static let defaultValue: CGFloat = 0
-    }
-    let height: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        CGSize(width: proposal.width ?? SettingsLook.column, height: height)
-    }
-
-    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? { nil }
-    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? { nil }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for subview in subviews {
-            subview.place(at: CGPoint(x: bounds.minX, y: bounds.minY + subview[Top.self]), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: nil))
-        }
-    }
-}
-
 struct VaultRow: View {
     let item: VaultItem
-
-    /// How tall a row is in the page's group: a title alone, or one over a line about it. One whose title wraps is
-    /// taller.
-    static let least: CGFloat = 38
-    static func height(_ item: VaultItem) -> CGFloat { Vault.subtitle(item).isEmpty ? least : 44 }
 
     var body: some View {
         let _ = BodyCount.hit("VaultRow")
