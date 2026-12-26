@@ -19,13 +19,15 @@ final class Welcome {
         window.titleVisibility = .hidden
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
-        window.setGlassContent(WelcomeView { [weak self] in self?.window?.close() }.environment(PetalApp.shared))
+        let ai = WelcomeAI()
+        window.setGlassContent(WelcomeView(ai: ai) { [weak self] in self?.window?.close() }.environment(PetalApp.shared))
         window.letContentGoWhenClosed()
         // Closed with its own button: as "Get started", so the welcome doesn't come back at every launch.
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
             MainActor.assumeIsolated {
                 let app = PetalApp.shared
                 guard !app.config.welcomed else { return }
+                app.config.set("aiProviders", ai.providers(fallback: Provider.claude.rawValue))
                 app.config.finishWelcome()
                 app.notesWindow.show()
             }
@@ -38,9 +40,9 @@ final class Welcome {
 
 struct WelcomeView: View {
     @Environment(PetalApp.self) private var app
+    @Bindable var ai = WelcomeAI()
     let done: () -> Void
     @State private var atLogin = true
-    @State private var ai = false
     /// Checked every second; the window draws again only when it changes.
     @State private var trusted = Windows.trusted
     @State private var asked = false
@@ -59,14 +61,14 @@ struct WelcomeView: View {
                 WelcomePapers()
                     .padding(.top, 22)
                 VStack(spacing: 0) {
-                    WelcomeRow(title: "A new note on what’s in front") {
+                    WelcomeRow(title: trusted ? "A new note on what’s in front" : "A new note on your Desktop") {
                         PartMark(part: .notes, size: WelcomeLook.mark)
                     } trailing: {
                         KeyCaps(text: "⌃⌥N")
                     }
                     // What macOS still needs from the person, once they've asked for it (macOS 27.3's list).
-                    WelcomeRow(title: "Notes stay on their window or page", help: asked && Windows.overrides && !trusted ? Windows.howToAdd : nil,
-                               hint: "macOS asks for this permission. Without it, notes stay on the Desktop.") {
+                    WelcomeRow(title: "Notes stay on their window or page", help: trusted ? nil : (asked && Windows.overrides ? Windows.howToAdd : "Optional. Allow Petal in \(Windows.list)."),
+                               hint: "Allow Petal in Privacy & Security under \(Windows.list).") {
                         Image(systemName: "macwindow.on.rectangle")
                     } trailing: {
                         if trusted {
@@ -82,7 +84,7 @@ struct WelcomeView: View {
                     WelcomeRow(title: "Petal AI", hint: "Write @Petal on a note, and it’s done for you there.") {
                         PartMark(part: .ai, size: WelcomeLook.mark)
                     } trailing: {
-                        Toggle("", isOn: $ai).toggleStyle(.switch).labelsHidden().controlSize(.small)
+                        Toggle("", isOn: $ai.enabled).toggleStyle(.switch).labelsHidden().controlSize(.small)
                     }
                     WelcomeRow(title: "Open Petal at login") {
                         Image(systemName: "power")
@@ -95,13 +97,8 @@ struct WelcomeView: View {
                 HStack {
                     Spacer()
                     Button("Get started") {
-                        // (None on this Mac yet: the chat offers to install it, when it's first opened.)
-                        if !ai { app.config.set("aiProviders", [String]()) }
-                        else if app.providers.isEmpty { app.config.set("aiProviders", [Provider.claude.rawValue]) }
                         app.openAtLogin = atLogin
-                        app.config.finishWelcome()
                         done()
-                        app.notesWindow.show()
                     }
                     .buttonStyle(.glassProminent)
                     .tint(Color(nsColor: app.accent))
@@ -122,9 +119,8 @@ struct WelcomeView: View {
             // Start with the AIs already on this Mac switched on, and none otherwise: it's optional.
             guard !Headless.on else { return }   // a benchmark changes no setting by itself
             for provider in Provider.allCases { await app.lookFor(provider) }
-            let found = Provider.allCases.filter { app.paths[$0] != nil }
-            app.config.set("aiProviders", found.map(\.rawValue))
-            ai = !found.isEmpty
+            guard !Task.isCancelled, !app.config.welcomed else { return }
+            ai.detected = Provider.allCases.filter { app.paths[$0] != nil }.map(\.rawValue)
             app.aiSetup.refreshAll()
         }
     }

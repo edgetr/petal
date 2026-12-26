@@ -2590,7 +2590,7 @@ final class NoteDesk {
                 guard let self else { return }
                 guard let desk = NoteShelf.desktopAnchor(number: number) else { return self.say(Self.unknownFront) }
                 guard self.make(on: desk) != nil else { return }
-                self.say("On your Desktop: Petal needs Accessibility to stick notes to windows.")
+                self.say("On your Desktop. To stick notes to windows, allow Petal in \(Windows.list).")
             }
         }
         let name = running.localizedName ?? ""
