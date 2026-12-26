@@ -11,7 +11,21 @@ struct ConfigRulesCheck {
         if ok { passed += 1 } else { failures += 1; print("FAIL \(what) \(detail())") }
     }
 
-    static func main() {
+    @MainActor static func main() {
+        // Provider detection may finish after a switch change, or after the welcome has already closed.
+        let welcome = WelcomeAI()
+        func selected() -> [String] { welcome.providers(fallback: "claude") }
+        expect(selected().isEmpty, "the welcome starts with no AI before detection")
+        welcome.detected = ["codex"]
+        expect(selected() == ["codex"], "the untouched switch follows installed apps")
+        welcome.enabled = false
+        welcome.detected = ["claude", "codex"]
+        expect(selected().isEmpty, "late discovery cannot turn AI back on")
+        welcome.enabled = true
+        expect(selected() == welcome.detected, "the switch can turn the detected apps back on")
+        welcome.detected = []
+        expect(selected() == ["claude"], "choosing AI before installation keeps the setup route")
+
         // A file read again.
         let before: [String: Any] = ["chatModel": "opus"]
         let fine = ConfigRules.reread(["chatModel": "sonnet"], exists: true, before: before)

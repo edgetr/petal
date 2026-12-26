@@ -420,6 +420,14 @@ h2 {
   line-height: 1.55;
   text-wrap: pretty;
 }
+.first-note {
+  display: inline-block;
+  margin-top: 12px;
+  color: var(--red);
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .choices,
 .queries {
   margin-top: 28px;

@@ -602,6 +602,7 @@ struct NotesWindowView: View {
 
     private func page(title: String, book: Notebook?, papers: [PaperNote], cover: PaperNote?, across: Bool) -> some View {
         let opened = app.paper.local.opened ?? [:]
+        let emptyNotebook = store.loaded && book != nil && papers.isEmpty
         let fresh = papers.filter { !NoteShelf.faded(modified: $0.file.modified, opened: opened[$0.noteID], now: now) }
         let faded = papers.filter { NoteShelf.faded(modified: $0.file.modified, opened: opened[$0.noteID], now: now) }
         return VStack(alignment: .leading, spacing: 0) {
@@ -610,20 +611,31 @@ struct NotesWindowView: View {
                     .lineLimit(1)
                 Spacer()
                 if let book {
-                    NotebookBar(model: model, book: book, look: look, layout: nil)
+                    NotebookBar(model: model, book: book, look: look, layout: nil, empty: emptyNotebook)
                     viewToggle(book)
                 }
             }
             .padding(.top, 38).padding(.horizontal, 36).padding(.trailing, -16)
             ScrollDown {
                 VStack(alignment: .leading, spacing: 14) {
-                    NotesGrid(papers: fresh, cover: cover, across: across, now: now)
+                    if emptyNotebook, let book {
+                        HStack(spacing: NotesGrid.gap) {
+                            if let cover {
+                                CoverPaper(paper: cover)
+                                    .frame(width: NotesGrid.cell, height: NotesGrid.cell * 2 + NotesGrid.gap)
+                            }
+                            FirstNote(book: book, look: look)
+                                .frame(maxWidth: .infinity)
+                        }
+                    } else {
+                        NotesGrid(papers: fresh, cover: cover, across: across, now: now)
+                    }
                     if !faded.isEmpty {
                         FlowRows(items: faded, width: 150, gap: 14) { paper in
                             FadedLine(paper: paper, look: look)
                         }
                     }
-                    if papers.isEmpty && cover == nil {
+                    if papers.isEmpty && cover == nil && !emptyNotebook {
                         if !store.loaded {
                             ProgressView().controlSize(.small).accessibilityLabel("Loading notes")
                         } else if model.searching {
@@ -674,6 +686,39 @@ struct NotebookMenuItems: View {
     }
 }
 
+/// The same click and drag, whether the button is in the empty notebook or up beside its title.
+struct NewNoteButton: View {
+    @Environment(PetalApp.self) private var app
+    let book: Notebook
+
+    var body: some View {
+        Button { app.paper.newOnDesktop(in: book.name) } label: {
+            Label("New note", systemImage: "plus")
+        }
+        .help("Click to write on the Desktop, or drag a paper to where you want it")
+        .simultaneousGesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
+            .onChanged { _ in app.paper.dragPaper(ended: false) }
+            .onEnded { _ in app.paper.dragPaper(ended: true) })
+    }
+}
+
+struct FirstNote: View {
+    @Environment(PetalApp.self) private var app
+    let book: Notebook
+    let look: NotesLook
+
+    var body: some View {
+        VStack(spacing: 12) {
+            NewNoteButton(book: book)
+                .buttonStyle(.glassProminent).tint(Color(nsColor: app.accent)).controlSize(.large)
+            Text(book.view == .canvas ? "Drag notes to arrange them here. Grid shows the same notes." :
+                    "Click Petal in the Dock to find your notes here.")
+                .font(.system(size: TextSize.body)).foregroundStyle(look.dim)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 /// By a notebook's title: New note, and "…" with its menu (on a canvas, adding an area or words too).
 struct NotebookBar: View {
     @Environment(PetalApp.self) private var app
@@ -683,6 +728,7 @@ struct NotebookBar: View {
     let look: NotesLook
     /// On a canvas: its layout, for what can be added to it.
     let layout: NoteCanvas?
+    let empty: Bool
 
     private var more: some View { Image(systemName: "ellipsis").font(.system(size: TextSize.body)).foregroundStyle(look.text) }
 
@@ -690,14 +736,10 @@ struct NotebookBar: View {
         HStack(spacing: 12) {
             // On a canvas the sidebar, whose row says it, may be hidden.
             if book.isPrivate, layout != nil, !model.sidebar { PrivateMark(look: look) }
-            Button { app.paper.newOnDesktop(in: book.name) } label: {
-                Label("New note", systemImage: "plus").font(.system(size: TextSize.callout)).foregroundStyle(look.text)
+            if !empty {
+                NewNoteButton(book: book)
+                    .buttonStyle(.plain).font(.system(size: TextSize.callout)).foregroundStyle(look.text)
             }
-            .buttonStyle(.plain)
-            .help("Click, or drag a paper to where you want it")
-            .simultaneousGesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
-                .onChanged { _ in app.paper.dragPaper(ended: false) }
-                .onEnded { _ in app.paper.dragPaper(ended: true) })
             // (A menu draws as a placeholder in a snapshot: its mark stands in for it there.)
             if snapshotting { more } else {
             Menu {
@@ -1178,6 +1220,7 @@ struct NotesCanvasView: View {
     }
 
     var body: some View {
+        let empty = papers.isEmpty && layout?.areas.isEmpty == true && layout?.texts.isEmpty == true
         VStack(spacing: 0) {
             ZStack {
                 HStack(spacing: 10) {
@@ -1191,13 +1234,16 @@ struct NotesCanvasView: View {
                             .foregroundStyle(Color(red: 0.7, green: 0.15, blue: 0.12))
                     }
                     Spacer()
-                    NotebookBar(model: model, book: book, look: look, layout: layout).padding(.trailing, 16)
+                    NotebookBar(model: model, book: book, look: look, layout: layout, empty: empty).padding(.trailing, 16)
                 }
                 NotesViewToggle(view: .canvas, look: look) { model.setView(book, $0) }
             }
             .frame(height: 44)
             if let layout {
                 CanvasBoard(model: model, book: book, papers: papers, layout: layout, look: look)
+                    .overlay {
+                        if empty { FirstNote(book: book, look: look) }
+                    }
             } else if model.canvas != nil {
                 Text("Petal can't read this notebook's canvas file, so it leaves it as it is.").font(.system(size: TextSize.body)).foregroundStyle(look.dim)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

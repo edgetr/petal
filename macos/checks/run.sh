@@ -18,7 +18,7 @@ swiftc -parse-as-library -O -o "$out/systemdock" Sources/Petal/SystemDockRules.s
 # Petal's own files: a file someone is editing that doesn't read as JSON yet keeps what was read before, and a change in
 # settings.json that would let Petal AI do more isn't taken, while Petal runs or at launch, while one that lets it do
 # less is (ConfigRules).
-swiftc -parse-as-library -O -o "$out/configrules" Sources/Petal/ConfigRules.swift checks/ConfigRulesCheck.swift
+swiftc -parse-as-library -O -o "$out/configrules" Sources/Petal/ConfigRules.swift Sources/Petal/WelcomeAI.swift checks/ConfigRulesCheck.swift
 "$out/configrules"
 # Claude Code or Codex from claudePath or codexPath: run only when it's that app as its maker signed it, never a script
 # or a program signed otherwise (MakerSigned, against throwaway copies; the real ones on this Mac when there are).

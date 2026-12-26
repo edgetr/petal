@@ -173,7 +173,20 @@ private final class DeskChecker {
             front(82, frame: frame.offsetBy(dx: 40, dy: 0))
             wait(5) { self.trashed() > before }
             expect(desk.store.notes.first { $0.noteID == empty.noteID } == nil && trashed() == before + 1, "an empty new note left behind wasn't let go")
-            return "kept with its words; an empty one let go"
+            // Find the first note again without its window.
+            front(82, frame: frame)
+            let library = app.notesWindow.model
+            library.query = "Milk"
+            defer { library.query = "" }
+            let hits = library.found(library.query)
+            guard hits.count == 1, let hit = hits.first, hit.noteID == paper.noteID else {
+                expect(false, "search didn't return the note just written")
+                return ""
+            }
+            desk.openStandalone(hit.key, fromLibrary: true)
+            expect(wait(5) { self.editor(hit.key)?.string.contains("Milk") == true }, "the search result didn't reopen with its words")
+            desk.fold(hit.key)
+            return "kept, found and reopened with its words; an empty one let go"
         }
     }
 
