@@ -763,7 +763,7 @@ final class LinkCell: NSTextAttachmentCell {
         let left = icon.maxX + 9
         let words = NSRect(x: left, y: card.minY, width: card.maxX - left - 9, height: card.height)
         let titleAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: TextSize.callout, weight: .medium), .foregroundColor: NSColor(white: 0.13, alpha: 1)]
-        let siteAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: TextSize.callout), .foregroundColor: NSColor(white: 0.53, alpha: 1)]
+        let siteAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: TextSize.callout), .foregroundColor: NSColor(white: 0.38, alpha: 1)]
         let flipped = view?.isFlipped ?? true
         let top = flipped ? words.midY - 15 : words.midY + 1
         let bottom = flipped ? words.midY + 1 : words.midY - 15
@@ -1156,7 +1156,7 @@ final class NoteTextView: NSTextView {
 
     private func drawPlaceholder() {
         guard string.isEmpty, !hasMarkedText() else { return }
-        let words = NSAttributedString(string: Self.placeholder, attributes: [.font: NoteRich.Style.body, .foregroundColor: style.ink.withAlphaComponent(0.35)])
+        let words = NSAttributedString(string: Self.placeholder, attributes: [.font: NoteRich.Style.body, .foregroundColor: style.ink.withAlphaComponent(0.8)])
         words.draw(at: NSPoint(x: textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0), y: textContainerOrigin.y))
     }
 
@@ -1852,6 +1852,7 @@ struct NoteEditorView: NSViewRepresentable {
         container.lineFragmentPadding = 0
         layout.addTextContainer(container)
         let text = NoteTextView(frame: .zero, textContainer: container)
+        text.setAccessibilityLabel("Note text")
         text.isRichText = true
         text.importsGraphics = false
         text.allowsUndo = true

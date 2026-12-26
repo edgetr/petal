@@ -97,13 +97,13 @@ struct VaultFormView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(request.title).font(.system(size: TextSize.body, weight: .semibold))
                 Spacer(minLength: 8)
-                RoundButton(symbol: "xmark") { cancel() }
+                RoundButton(symbol: "xmark") { cancel() }.accessibilityLabel("Cancel")
             }
             if !request.detail.isEmpty {
                 Text(request.detail).font(.system(size: TextSize.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if [.apiKey, .address].contains(form.kind) {
-                labelled("Name") { TextField(form.kind == .address ? "Home" : "OpenAI", text: $answer.title) }
+                labelled("Name") { TextField(form.kind == .address ? "Home" : "OpenAI", text: $answer.title).accessibilityLabel("Name") }
             }
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .top, spacing: 10) {
@@ -111,7 +111,7 @@ struct VaultFormView: View {
                 }
             }
             if form.kind == .apiKey {
-                labelled("Website it’s for") { TextField("platform.openai.com", text: $answer.site) }
+                labelled("Website it’s for") { TextField("platform.openai.com", text: $answer.site).accessibilityLabel("Website it’s for") }
             }
             if form.fills && form.kind == .login {
                 Toggle("Save to your vault", isOn: $answer.save).toggleStyle(.checkbox).font(.system(size: TextSize.body))
@@ -170,18 +170,19 @@ struct VaultFormView: View {
     @ViewBuilder private func entry(_ field: VaultField) -> some View {
         if field.isSecret {
             HStack(spacing: 6) {
-                if showing.contains(field) { TextField("", text: binding(field)).onSubmit(submit) }
-                else { SecureField("", text: binding(field)).onSubmit(submit) }
+                if showing.contains(field) { TextField("", text: binding(field)).accessibilityLabel(field.label(form.kind)).onSubmit(submit) }
+                else { SecureField("", text: binding(field)).accessibilityLabel(field.label(form.kind)).onSubmit(submit) }
                 Button {
                     if showing.contains(field) { showing.remove(field) } else { showing.insert(field) }
                 } label: {
                     Image(systemName: showing.contains(field) ? "eye.slash" : "eye").frame(width: 22, height: 22)
                 }
                 .buttonStyle(.plain).foregroundStyle(.secondary)
+                .accessibilityLabel((showing.contains(field) ? "Hide " : "Show ") + field.label(form.kind).lowercased())
                 .help(showing.contains(field) ? "Hide" : "Show")
             }
         } else {
-            TextField(field == .relationship ? "girlfriend, mom, me…" : "", text: binding(field)).onSubmit(submit)
+            TextField(field == .relationship ? "girlfriend, mom, me…" : "", text: binding(field)).accessibilityLabel(field.label(form.kind)).onSubmit(submit)
         }
     }
 }
@@ -198,6 +199,10 @@ struct VaultSettings: View {
     private var model: VaultModel { VaultModel.shared }
     @State private var tab: VaultKind?
     @State private var search = ""
+    private enum Target: Hashable { case search, newItem, row(String) }
+    @FocusState private var focus: Target?
+    @AccessibilityFocusState private var reading: Target?
+    @State private var origin: Target?
     @State private var editing: VaultItem?
     @State private var isNew = false
     @State private var imported: VaultModel.Imported?
@@ -212,6 +217,13 @@ struct VaultSettings: View {
                     HStack(spacing: 6) {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                         TextField("Search", text: $search).textFieldStyle(.plain)
+                            .accessibilityLabel("Search vault")
+                            .focused($focus, equals: .search).accessibilityFocused($reading, equals: .search)
+                            .onSubmit {
+                                guard model.loaded, !model.unreadable, !search.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                                let matches = filtered
+                                if matches.count == 1 { edit(matches[0], from: .search) }
+                            }
                     }
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .glassEffect(.clear.interactive(), in: .capsule)
@@ -223,6 +235,7 @@ struct VaultSettings: View {
                         Label("New item", systemImage: "plus")
                     }
                     .menuStyle(.button).buttonStyle(.glass).fixedSize()
+                    .focused($focus, equals: .newItem).accessibilityFocused($reading, equals: .newItem)
                 }
                 tabs
             }
@@ -230,7 +243,7 @@ struct VaultSettings: View {
             SettingsGroup(footer: "Petal AI never sees a password, card number, security code or key.") {
                 let shown = filtered
                 if !model.loaded && !snapshotting {
-                    ProgressView().controlSize(.small)
+                    ProgressView().controlSize(.small).accessibilityLabel("Loading vault")
                 } else if model.unreadable {
                     HStack {
                         Text("Your vault can't be read right now. The Keychain didn't answer, or the Mac is locked.")
@@ -245,8 +258,7 @@ struct VaultSettings: View {
                 // Every row, not lazily: a lazy list on this page sets AppKit's constraint updates looping as the
                 // page comes in (the window stops updating, or AppKit throws).
                 ForEach(shown) { item in
-                    Button { isNew = false; editing = item } label: { VaultRow(item: item) }
-                        .buttonStyle(.plain)
+                    rowButton(item)
                 }
             }
             AgentsCard()
@@ -256,7 +268,7 @@ struct VaultSettings: View {
         .modifier(DropExport(on: !snapshotting, dropping: $dropping) { importFile($0) })
         // The item being edited, over the page wherever the person clicked: the page stays put, and another row can't
         // be clicked until this one is saved or cancelled, so nothing typed is dropped.
-        .sheet(item: $editing) { item in
+        .sheet(item: $editing, onDismiss: returnFocus) { item in
             VaultEditor(item: item, isNew: isNew) { editing = nil }
                 .environment(app)
                 .padding(20)
@@ -273,9 +285,8 @@ struct VaultSettings: View {
         SettingsGroup(title: "Unsorted", footer: "Petal asks before filling these until you say what each one is.") {
             ForEach(unsorted) { item in
                 HStack(spacing: 8) {
-                    Button { isNew = false; editing = item } label: { VaultRow(item: item) }
-                        .buttonStyle(.plain)
-                    SortMenu { kind in isNew = false; editing = Vault.sort(item, as: kind) }
+                    rowButton(item)
+                    SortMenu { kind in edit(Vault.sort(item, as: kind)) }
                 }
             }
         }
@@ -317,7 +328,39 @@ struct VaultSettings: View {
             : a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending }
     }
 
+    private func rowButton(_ item: VaultItem) -> some View {
+        Button { edit(item) } label: { VaultRow(item: item) }
+            .buttonStyle(.plain)
+            .focusable()
+            .focused($focus, equals: .row(item.id))
+            .accessibilityFocused($reading, equals: .row(item.id))
+            .onKeyPress(keys: [.return, .space], phases: .down) { key in
+                guard key.modifiers.isEmpty else { return .ignored }
+                edit(item)
+                return .handled
+            }
+    }
+
+    private func edit(_ item: VaultItem, from source: Target? = nil) {
+        origin = source ?? .row(item.id)
+        isNew = false
+        editing = item
+    }
+
+    /// Wait for the sheet to leave. A deletion, edit or import can remove the original row from this filter.
+    private func returnFocus() {
+        guard var target = origin else { return }
+        origin = nil
+        if case let .row(id) = target, !filtered.contains(where: { $0.id == id }),
+           !(tab == nil && model.loaded && !model.unreadable && unsorted.contains(where: { $0.id == id })) {
+            target = .search
+        }
+        focus = target
+        reading = target
+    }
+
     private func start(_ kind: VaultKind) {
+        origin = .newItem
         isNew = true
         editing = VaultItem(kind: kind, title: "")
     }
@@ -545,7 +588,7 @@ struct VaultEditor: View {
     var body: some View {
         SettingsGroup(title: isNew ? "New \(item.kind.name.lowercased())" : item.kind.name) {
             VStack(alignment: .leading, spacing: 10) {
-                row(titleLabel) { TextField(titlePrompt, text: $item.title) }
+                row(titleLabel) { TextField(titlePrompt, text: $item.title).accessibilityLabel(titleLabel) }
                 if item.kind == .unsorted {
                     row("What is it?") {
                         SortMenu(label: "Choose…") { kind in item = Vault.sort(item, as: kind) }
@@ -555,6 +598,7 @@ struct VaultEditor: View {
                 if item.kind == .login || item.kind == .apiKey {
                     row(item.kind == .login ? "Websites" : "Website it’s for") {
                         TextField(item.kind == .login ? "github.com, gist.github.com" : "platform.openai.com", text: $sites)
+                            .accessibilityLabel(item.kind == .login ? "Websites" : "Website it’s for")
                     }
                 }
                 if item.kind == .login { apps }
@@ -563,7 +607,7 @@ struct VaultEditor: View {
                     if field == .relationship {
                         row(field.label(item.kind)) {
                             HStack {
-                                TextField("girlfriend, mom, friend…", text: binding(field)).disabled(item.isMe)
+                                TextField("girlfriend, mom, friend…", text: binding(field)).accessibilityLabel(field.label(item.kind)).disabled(item.isMe)
                                 Toggle("This is me", isOn: Binding(get: { item.isMe }, set: { item[.relationship] = $0 ? "me" : "" }))
                                     .toggleStyle(.checkbox).fixedSize()
                             }
@@ -590,7 +634,7 @@ struct VaultEditor: View {
                             }
                     }
                     Spacer()
-                    Button("Cancel") { close() }.buttonStyle(.glass).disabled(saving)
+                    Button("Cancel") { close() }.buttonStyle(.glass).keyboardShortcut(.cancelAction).disabled(saving)
                     Button(saving ? "Saving…" : "Save") { save() }.buttonStyle(.glassProminent).tint(Color(nsColor: app.accent))
                         .disabled(saving || stale)
                 }
@@ -627,6 +671,7 @@ struct VaultEditor: View {
                             item.appSigners[id] = nil
                         } label: { Image(systemName: "xmark").font(.system(size: TextSize.micro, weight: .bold)) }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("Remove \(Apps.cachedName(id) ?? id)")
                     }
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .glassEffect(.clear, in: .capsule)
@@ -655,7 +700,7 @@ struct VaultEditor: View {
 
     private var contactPicker: some View {
         row("Contact") {
-            Picker("", selection: Binding(get: { item[.contact] }, set: { item[.contact] = $0 })) {
+            Picker("Contact", selection: Binding(get: { item[.contact] }, set: { item[.contact] = $0 })) {
                 Text("None").tag("")
                 ForEach(model.items.filter { $0.kind == .contact }) { contact in
                     Text(contact.isMe ? "\(contact.title) (me)" : contact.title).tag(contact.id)
@@ -681,19 +726,21 @@ struct VaultEditor: View {
             HStack(spacing: 6) {
                 if showing.contains(field) {
                     TextField("", text: binding(field), axis: field == .notes ? .vertical : .horizontal).lineLimit(field == .notes ? 1...6 : 1...1)
+                        .accessibilityLabel(field.label(item.kind))
                 } else if field == .notes && !item[field].isEmpty {
                     Text("Hidden").font(.system(size: TextSize.callout)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    SecureField("", text: binding(field))
+                    SecureField("", text: binding(field)).accessibilityLabel(field.label(item.kind))
                 }
                 Button { reveal(field) } label: {
                     Image(systemName: showing.contains(field) ? "eye.slash" : "eye").frame(width: 22, height: 22)
                 }
                 .buttonStyle(.plain).foregroundStyle(.secondary)
+                .accessibilityLabel((showing.contains(field) ? "Hide " : "Show ") + field.label(item.kind).lowercased())
                 .help(showing.contains(field) ? "Hide" : "Show")
             }
         } else {
-            TextField("", text: binding(field))
+            TextField("", text: binding(field)).accessibilityLabel(field.label(item.kind))
         }
     }
 

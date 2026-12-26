@@ -39,7 +39,68 @@ function finishDrag(cancelled) {
 
 const papers = $$(".paper");
 for (const paper of papers) {
+  // The same paper moves with the arrow keys or with a tap on a direction. Its words
+  // stay in reading order, including when scripts are off.
+  const move = document.createElement("button");
+  move.className = "move-note";
+  move.setAttribute("aria-label", "Move " + $("h3", paper).textContent);
+  move.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight ArrowUp ArrowDown");
+  const directions = document.createElement("div");
+  directions.className = "directions";
+  paper.append(move, directions);
+  function expand(open) {
+    directions.hidden = !open;
+    move.setAttribute("aria-expanded", String(open));
+    if (open) paper.style.zIndex = ++above;
+  }
+  expand(false);
+  let dragged = false;
+  paper.onclick = (event) => {
+    if (directions.contains(event.target) || (event.detail && dragged)) return;
+    expand(directions.hidden);
+  };
+  paper.onfocusout = (event) => {
+    if (!paper.contains(event.relatedTarget)) expand(false);
+  };
+  move.onfocus = () => {
+    if (move.matches(":focus-visible")) paper.style.zIndex = ++above;
+  };
+  function nudge(dx, dy) {
+    const box = paper.getBoundingClientRect();
+    const room = garden.getBoundingClientRect();
+    const start = offsets.get(paper) ?? { x: 0, y: 0 };
+    const x = start.x + Math.min(room.right - box.right, Math.max(room.left - box.left, dx));
+    const y = start.y + Math.min(room.bottom - box.bottom, Math.max(room.top - box.top, dy));
+    offsets.set(paper, { x, y });
+    paper.style.translate = `${x}px ${y}px`;
+    garden.classList.add("moved");
+    paper.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }
+  const steps = [
+    ["Left", "←", -24, 0], ["Up", "↑", 0, -24],
+    ["Down", "↓", 0, 24], ["Right", "→", 24, 0],
+  ];
+  for (const [name, symbol, dx, dy] of steps) {
+    const button = document.createElement("button");
+    button.textContent = symbol;
+    button.setAttribute("aria-label", "Move " + name.toLowerCase());
+    button.onclick = () => nudge(dx, dy);
+    directions.append(button);
+  }
+  paper.onkeydown = (event) => {
+    if (grab || event.altKey || event.ctrlKey || event.metaKey) return;
+    const step = steps.find(([name]) => event.key === "Arrow" + name);
+    if (step) {
+      event.preventDefault();
+      nudge(step[2], step[3]);
+    } else if (event.key === "Escape") {
+      expand(false);
+      move.focus();
+    }
+  };
   paper.onpointerdown = (event) => {
+    if (directions.contains(event.target)) return;
+    dragged = false;
     if (grab || event.button || !event.isPrimary) return;
     const box = paper.getBoundingClientRect(),
       room = garden.getBoundingClientRect();
@@ -72,6 +133,9 @@ for (const paper of papers) {
       if (Math.abs(dy) >= Math.abs(dx)) return finishDrag(true);
       lift();
     }
+    if (Math.abs(dx) + Math.abs(dy) < 4 && !dragged) return;
+    dragged = true;
+    expand(false);
     const start = offsets.get(paper) ?? { x: 0, y: 0 };
     const x = start.x + Math.min(grab.maxX, Math.max(grab.minX, dx));
     const y = start.y + Math.min(grab.maxY, Math.max(grab.minY, dy));
