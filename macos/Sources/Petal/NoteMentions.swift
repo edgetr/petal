@@ -14,6 +14,34 @@ final class MentionState {
     var start: Int?
     /// Each chip: the character after which it's drawn, and its words.
     var chips: [(at: Int, text: String)] = []
+    /// The room each chip's words take.
+    var rooms: [String: CGFloat] = [:]
+}
+
+/// One decoration on a stretch of a note's text (a tint, an underline, a chip's room), so what's there can be compared
+/// with what should be.
+struct MentionMark: Equatable {
+    let range: NSRange
+    let value: NSObject
+
+    /// What's in the text now, in order: `read` gives the value at a place and how far it reaches.
+    static func read(in whole: NSRange, _ read: (Int, NSRangePointer) -> Any?) -> [MentionMark] {
+        var found: [MentionMark] = []
+        var at = whole.location
+        while at < NSMaxRange(whole) {
+            var range = NSRange(location: at, length: 1)
+            if let value = read(at, &range) as? NSObject { found.append(MentionMark(range: range, value: value)) }
+            at = max(at + 1, NSMaxRange(range))
+        }
+        return found
+    }
+
+    /// The marks to take off, then the ones to put on; one already there as it should be is in neither.
+    static func change(from old: [MentionMark], to new: [MentionMark]) -> (gone: [MentionMark], new: [MentionMark]) {
+        let wanted = Dictionary(new.map { ($0.range, $0.value) }, uniquingKeysWith: { $1 })
+        let there = Dictionary(old.map { ($0.range, $0.value) }, uniquingKeysWith: { $1 })
+        return (old.filter { wanted[$0.range] != $0.value }, new.filter { there[$0.range] != $0.value })
+    }
 }
 
 /// A chip's mark in the text (with the kerning that keeps room for it): a decoration, never written to the note.
@@ -27,49 +55,69 @@ extension NoteTextView {
         return NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1)
     }
 
-    /// Mentions and understood words found again (a note's text is short): tinted, and room kept for their chips.
+    /// Mentions and understood words found again: tinted, and room kept for their chips. Runs at every key, so only
+    /// what's different is changed: text whose kerning or tint changes is laid out and drawn again, and nearly
+    /// every key leaves every mention as it was.
     func decorateMentions() {
         guard let storage = textStorage, let layoutManager else { return }
         let text = storage.string as NSString
         let whole = NSRange(location: 0, length: text.length)
-        layoutManager.removeTemporaryAttribute(.backgroundColor, forCharacterRange: whole)
-        layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: whole)
-        layoutManager.removeTemporaryAttribute(.underlineStyle, forCharacterRange: whole)
-        // The room kept for the last chips goes first.
-        storage.beginEditing()
-        storage.enumerateAttribute(mentionChipKey, in: whole) { value, range, _ in
-            guard value != nil else { return }
-            storage.removeAttribute(mentionChipKey, range: range)
-            storage.removeAttribute(.kern, range: range)
-        }
-        mentions.chips = []
-        guard text.length < 40_000, text.contains("@") || text.range(of: "when", options: .caseInsensitive).location != NSNotFound else { storage.endEditing(); return }
-        let names = mentionNames()
-        let now = Date()
-        var location = 0
-        for line in (storage.string).components(separatedBy: "\n") {
-            let length = (line as NSString).length
-            defer { location += length + 1 }
-            guard line.contains("@") else { continue }
-            for binding in NoteHelp.bindings(line, notes: names.notes, notebooks: names.notebooks, now: now, place: names.place) {
-                let range = NSRange(location: location + binding.range.location, length: binding.range.length)
-                guard NSMaxRange(range) <= text.length else { continue }
-                if binding.at {
-                    layoutManager.addTemporaryAttributes([.backgroundColor: color(0.18, NoteInk.RGB(r: 1, g: 1, b: 1)),
-                                                          .foregroundColor: color(0.70, NoteInk.RGB(r: 0, g: 0, b: 0))], forCharacterRange: range)
-                } else {
-                    layoutManager.addTemporaryAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue | NSUnderlineStyle.patternDot.rawValue],
-                                                          forCharacterRange: range)
+        var backs: [MentionMark] = [], inks: [MentionMark] = [], lines: [MentionMark] = [], rooms: [MentionMark] = []
+        let mentioned = text.length < 40_000 && (text.contains("@") || text.range(of: "when", options: .caseInsensitive).location != NSNotFound)
+        if mentioned {
+            let names = mentionNames()
+            let now = Date()
+            let back = color(0.18, NoteInk.RGB(r: 1, g: 1, b: 1)), ink = color(0.70, NoteInk.RGB(r: 0, g: 0, b: 0))
+            var location = 0
+            for line in (storage.string).components(separatedBy: "\n") {
+                let length = (line as NSString).length
+                defer { location += length + 1 }
+                guard line.contains("@") else { continue }
+                for binding in NoteHelp.bindings(line, notes: names.notes, notebooks: names.notebooks, now: now, place: names.place) {
+                    let range = NSRange(location: location + binding.range.location, length: binding.range.length)
+                    guard NSMaxRange(range) <= text.length else { continue }
+                    if binding.at {
+                        backs.append(MentionMark(range: range, value: back))
+                        inks.append(MentionMark(range: range, value: ink))
+                    } else {
+                        lines.append(MentionMark(range: range, value: (NSUnderlineStyle.single.rawValue | NSUnderlineStyle.patternDot.rawValue) as NSNumber))
+                    }
+                    guard !binding.chip.isEmpty else { continue }
+                    rooms.append(MentionMark(range: NSRange(location: NSMaxRange(range) - 1, length: 1), value: binding.chip as NSString))
                 }
-                guard !binding.chip.isEmpty else { continue }
-                let last = NSRange(location: NSMaxRange(range) - 1, length: 1)
-                let width = ceil((binding.chip as NSString).size(withAttributes: [.font: Self.chipFont]).width) + 6
-                storage.addAttributes([.kern: width, mentionChipKey: binding.chip], range: last)
-                mentions.chips.append((last.location, binding.chip))
             }
         }
-        storage.endEditing()
-        needsDisplay = true
+        for (key, wanted) in [(NSAttributedString.Key.backgroundColor, backs), (.foregroundColor, inks), (.underlineStyle, lines)] {
+            let change = MentionMark.change(from: MentionMark.read(in: whole) { layoutManager.temporaryAttribute(key, atCharacterIndex: $0, longestEffectiveRange: $1, in: whole) }, to: wanted)
+            for mark in change.gone { layoutManager.removeTemporaryAttribute(key, forCharacterRange: mark.range) }
+            for mark in change.new { layoutManager.addTemporaryAttribute(key, value: mark.value, forCharacterRange: mark.range) }
+        }
+        // The room for the chips: kerning in the text itself, so a change here lays its line out again. A line made a
+        // heading brings its own kerning, so the room is compared too, not only the chip.
+        var change = MentionMark.change(from: MentionMark.read(in: whole) { storage.attribute(mentionChipKey, at: $0, longestEffectiveRange: $1, in: whole) }, to: rooms)
+        for mark in rooms where !change.new.contains(mark) && storage.attribute(.kern, at: mark.range.location, effectiveRange: nil) as? CGFloat != room(mark) {
+            change.new.append(mark)
+        }
+        if !change.gone.isEmpty || !change.new.isEmpty {
+            storage.beginEditing()
+            for mark in change.gone {
+                storage.removeAttribute(mentionChipKey, range: mark.range)
+                storage.removeAttribute(.kern, range: mark.range)
+            }
+            for mark in change.new { storage.addAttributes([.kern: room(mark), mentionChipKey: mark.value], range: mark.range) }
+            storage.endEditing()
+        }
+        mentions.chips = rooms.map { ($0.range.location, $0.value as? String ?? "") }
+        if mentioned { needsDisplay = true }
+    }
+
+    /// How much room a chip needs after its word (each chip's words measured once).
+    private func room(_ mark: MentionMark) -> CGFloat {
+        let chip = mark.value as? String ?? ""
+        if let known = mentions.rooms[chip] { return known }
+        let width = ceil((chip as NSString).size(withAttributes: [.font: Self.chipFont]).width) + 6
+        mentions.rooms[chip] = width
+        return width
     }
 
     /// The chips, each in the room kept after its word: a little raised, in the notebook's ink.

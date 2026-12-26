@@ -700,6 +700,77 @@ struct NoteRichCheck {
         coordinator.seal(refusing)
         expect(!refusing.isEditable && savesAsked.count == 3 && savesAsked.last?.body == "first and more, sealed" && !coordinator.marker.dirty,
                "sealed: not editable any more, its text saved in the same step")
+        // Mentions as the person types: what's tinted, underlined and given a chip is what the text says at every step,
+        // the same as an editor that just read it, and a key changes the attributes of its own line only (every other one
+        // changed is laid out and drawn again, line after line, at every key).
+        func mentioning(_ words: String) -> NoteTextView {
+            let storage = NSTextStorage(), layout = NSLayoutManager(), container = NSTextContainer(size: NSSize(width: 300, height: 1_000_000))
+            storage.addLayoutManager(layout)
+            layout.addTextContainer(container)
+            let view = NoteTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 400), textContainer: container)
+            view.style = style
+            view.mentionNames = { (["Bus card"], ["Work"], "shop.example") }
+            view.replaceFromOutside(NoteRich.attributed(NoteBlock.blocks(words), folder: view.folderRef, style: style))
+            view.decorateMentions()
+            return view
+        }
+        func decorations(_ view: NoteTextView) -> [String] {
+            let text = view.textStorage!, whole = NSRange(location: 0, length: text.length)
+            var found: [String] = []
+            for at in 0..<text.length {
+                for key in [NSAttributedString.Key.backgroundColor, .foregroundColor, .underlineStyle] {
+                    if let value = view.layoutManager!.temporaryAttribute(key, atCharacterIndex: at, longestEffectiveRange: nil, in: whole) { found.append("\(at) \(key.rawValue) \(value)") }
+                }
+                if let chip = text.attribute(mentionChipKey, at: at, effectiveRange: nil) { found.append("\(at) chip \(chip) \(text.attribute(.kern, at: at, effectiveRange: nil) ?? "no room")") }
+            }
+            return found + view.mentions.chips.map { "\($0.at) drawn \($0.text)" }
+        }
+        let filler = (0..<30).map { "line \($0) with @Work and @[Bus card]" }.joined(separator: "\n")
+        let mentioned = mentioning("start\n" + filler + "\n@Petal look at this page with Opus 5.5\nend")
+        expect(mentioned.mentions.chips.count == 62, "chips after every notebook and note, and after what a helper's line understood", "\(mentioned.mentions.chips.count)")
+        nonisolated(unsafe) var changed: [NSRange] = []
+        let watch = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: mentioned.textStorage, queue: nil) { note in
+            if let storage = note.object as? NSTextStorage, !storage.editedMask.contains(.editedCharacters) { changed.append(storage.editedRange) }
+        }
+        func step(_ what: String, _ edit: () -> Void) {
+            changed = []
+            edit()
+            let text = mentioned.string as NSString, cursor = mentioned.selectedRange().location
+            let own = text.lineRange(for: NSRange(location: max(0, cursor - 1), length: cursor > 0 ? 1 : 0)), next = text.lineRange(for: NSRange(location: cursor, length: 0))
+            let elsewhere = changed.filter { NSIntersectionRange($0, own).length + (own == next ? 0 : NSIntersectionRange($0, next).length) < $0.length }
+            expect(elsewhere.isEmpty, "mentions after \(what): no other line laid out again", "\(elsewhere.prefix(4))")
+            let now = decorations(mentioned), fresh = decorations(mentioning(NoteBlock.body(NoteRich.blocks(mentioned.textStorage!))))
+            expect(now == fresh, "mentions after \(what): as an editor that just read the text shows them", "\(Set(now).symmetricDifference(fresh).sorted().prefix(6))")
+        }
+        func place(_ words: String) -> NSRange { NSRange(location: NSMaxRange((mentioned.string as NSString).range(of: words)), length: 0) }
+        func type(_ words: String, _ range: NSRange) {
+            mentioned.setSelectedRange(range)
+            mentioned.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        step("the same text read again") { mentioned.decorateMentions() }
+        step("a key above them all") { type("x", place("start")) }
+        step("a key on a line with mentions") { type("y", place("line 7 with")) }
+        step("a new line among them") { type("\n", place("line 9 with @Work and @[Bus card]")) }
+        step("a key right after a mention") { type("s", place("line 12 with @Work")) }
+        step("that key taken back") { type("", NSRange(location: place("line 12 with @Work").location, length: 1)) }
+        step("a space after a mention") { type(" ", place("line 14 with @Work")) }
+        step("a mention's @ deleted") { type("", NSRange(location: place("line 3 with ").location, length: 1)) }
+        step("a mention typed") { type(" @Work", place("end")) }
+        // Changed under it (a line made a heading brings its own kerning): the room comes back.
+        step("a chip's room taken by a heading's kerning") {
+            let chip = mentioned.mentions.chips[5].at
+            mentioned.setSelectedRange(NSRange(location: chip, length: 0))
+            mentioned.textStorage!.addAttribute(.kern, value: -0.17, range: NSRange(location: chip, length: 1))
+            mentioned.decorateMentions()
+        }
+        let tinted = decorations(mentioned)
+        mentioned.tint = NoteInk.RGB(r: 1, g: 0, b: 0)
+        mentioned.decorateMentions()
+        expect(decorations(mentioned).count == tinted.count && decorations(mentioned) != tinted, "another notebook's color: every mention in it")
+        mentioned.replaceFromOutside(NoteRich.attributed(NoteBlock.blocks("no one here"), folder: mentioned.folderRef, style: style))
+        mentioned.decorateMentions()
+        expect(decorations(mentioned).isEmpty, "no mention left: nothing tinted, no room kept")
+        NotificationCenter.default.removeObserver(watch)
         // Escape in an editor outside a paper's own panel (Petal's viewer's margin) does what the margin says; in a
         // panel it goes up to the window.
         var escaped = 0

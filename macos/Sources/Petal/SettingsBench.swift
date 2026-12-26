@@ -682,12 +682,51 @@ enum WindowBench {
         var bigVault: [Sample] = []
         for _ in 0..<runs {
             bigVault.append(measure(window) { send(.select(.vault)) })
+            // Every row is there, not only those in sight: VoiceOver and the keyboard reach a row wherever it is.
+            if let rows = BodyCount.counts["VaultRow"], rows < 300 { print("the vault made only \(rows) of its 300 rows") }
             _ = measure(window) { send(.select(.notes)) }
         }
         result.rows.append(("  Vault with 300 logins, switch back", stat(bigVault)))
         _ = measure(window, think: 0.6) { send(.select(.vault)) }
         if let w = window() { capture(w, "settings-vault-300") }
         if let w = window(), let stat = scroll(w, passes: 1) { result.scrolls.append(("Vault with 300 logins", stat)) }
+        // Searched a character at a time in its own field.
+        if let w = window(), let field = searchField(in: w) {
+            var typed: [Sample] = []
+            for query in ["site 12", "example", "no such login"] {
+                w.makeFirstResponder(field)
+                for character in query {
+                    typed.append(measure(window, think: 0.05) { (field.currentEditor() as? NSTextView)?.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0)) })
+                }
+                capture(w, "settings-vault-300-\(query)")
+                typed.append(measure(window, think: 0.05) {
+                    (field.currentEditor() as? NSTextView)?.insertText("", replacementRange: NSRange(location: 0, length: field.stringValue.utf16.count))
+                })
+            }
+            result.rows.append(("  Vault with 300 logins, searched (a key)", stat(typed)))
+            w.makeFirstResponder(nil)
+        }
+        // Rows of every height (a title that wraps, one with nothing under it), scrolled all the way and back to the
+        // middle: pictures of both, to compare with another build's.
+        VaultStore.standIn(BenchTargets.logins(300, mixed: true))
+        VaultModel.shared.load()
+        _ = measure(window, think: 0.6) { send(.select(.vault)) }
+        if let w = window(), let scroll = scrollView(in: w), let document = scroll.documentView {
+            let long = document.frame.height
+            for (name, part) in [("end", 1.0), ("middle", 0.5)] {
+                for _ in 0..<400 {
+                    let range = max(0, document.frame.height - scroll.contentView.bounds.height), from = scroll.contentView.bounds.origin.y
+                    let to = part == 1 ? min(range, from + 80) : max(6000, from - 80)
+                    scroll.contentView.scroll(to: NSPoint(x: 0, y: to))
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                    frame(w)
+                    if to == from { break }
+                }
+                settle(w, seconds: 0.3)
+                capture(w, "settings-vault-mixed-\(name)")
+            }
+            if verbose { print("settings: the mixed vault's page is \(document.frame.height) pt long (\(long) before it was scrolled)") }
+        }
         VaultStore.standIn(Snapshot.sampleVault())
         VaultModel.shared.load()
 
@@ -700,6 +739,16 @@ enum WindowBench {
         _ = measure(window) { send(.select(.notes)) }
         closeAsAPerson(app.settings.window)
         return result
+    }
+
+    /// The vault page's own search field (the ask bar's is another).
+    private static func searchField(in window: NSWindow) -> NSTextField? {
+        func find(_ view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.isEditable, field.placeholderString == "Search" || field.placeholderAttributedString?.string == "Search" { return field }
+            for child in view.subviews { if let found = find(child) { return found } }
+            return nil
+        }
+        return window.contentView.flatMap(find)
     }
 
     // MARK: Any other window

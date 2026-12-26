@@ -465,6 +465,10 @@ figure {
 .screen img {
   filter: drop-shadow(0 12px 14px #55142621);
   animation: rise 0.4s ease both;
+  transition: opacity 0.2s 0.15s;
+}
+.screen[aria-busy] img {
+  opacity: 0.45;
 }
 @keyframes rise {
   from {
