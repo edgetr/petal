@@ -123,9 +123,12 @@ function examplesIn(section, name) {
     if (images[index].naturalWidth || !kept) reveal(index);
     else screen.setAttribute("aria-busy", "true");
   };
-  // Lazy, so the garden at the top loads first. Once a picture of this section is in, or can't be, the others follow,
-  // so choosing one shows it at once.
-  const others = () => images.forEach((image) => (image.loading = "eager"));
+  // Lazy, so the garden at the top loads first. Once the page has loaded (the garden with it) and a picture of this
+  // section is in, or can't be, the others follow, so choosing one shows it at once.
+  const others = () => {
+    if (document.readyState !== "complete") return addEventListener("load", others, { once: true });
+    images.forEach((image) => (image.loading = "eager"));
+  };
   // Only the latest choice is shown, however late the others come in. One that can't load shows its words instead.
   images.forEach((image, index) => {
     image.onload = image.onerror = () => {
