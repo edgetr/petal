@@ -998,6 +998,10 @@ final class InputPanel: NSPanel {
 
     /// Comes up a little from `point` (in the panel), quickly, fading in.
     private func popIn(from point: CGPoint) {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            hosting.layer?.removeAnimation(forKey: "popIn")
+            return
+        }
         hosting.wantsLayer = true
         guard let layer = hosting.layer else { return }
         let pivot = CGPoint(x: point.x - layer.anchorPoint.x * layer.bounds.width, y: point.y - layer.anchorPoint.y * layer.bounds.height)
@@ -1175,6 +1179,7 @@ final class ClaudePanel {
 }
 
 struct ClaudePanelView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PetalApp.self) private var app
     let panel: ClaudePanel
     @FocusState private var focused: Bool
@@ -1200,6 +1205,8 @@ struct ClaudePanelView: View {
         Group { if agent.messages.isEmpty && agent.queued.isEmpty { empty } else { ConversationView(agent: agent) } }
                     .frame(maxWidth: .infinity, alignment: .top)
                     .opacity(panel.optionsOpen || panel.chatsOpen ? 0 : 1)
+                    .allowsHitTesting(!panel.optionsOpen && !panel.chatsOpen)
+                    .accessibilityHidden(panel.optionsOpen || panel.chatsOpen)
                 if panel.optionsOpen { options.transition(.opacity.combined(with: .offset(y: -6))) }
                 else if panel.chatsOpen { ChatsList(panel: panel).transition(.opacity.combined(with: .offset(y: -6))) }
             }
@@ -1247,8 +1254,8 @@ struct ClaudePanelView: View {
         .onExitCommand {
             if panel.optionsOpen { panel.optionsOpen = false } else if panel.chatsOpen { panel.chatsOpen = false } else { panel.close() }
         }
-        .animation(.easeOut(duration: 0.16), value: panel.optionsOpen)
-        .animation(.easeOut(duration: 0.16), value: panel.chatsOpen)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: panel.optionsOpen)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: panel.chatsOpen)
     }
 
     private var header: some View {
@@ -1307,6 +1314,7 @@ struct ClaudePanelView: View {
             }
             .help("Your chats").accessibilityLabel("Your chats")
             RoundButton(symbol: "xmark", size: 22) { panel.close() }
+                .accessibilityLabel("Close chat")
         }
         .frame(height: 28)
     }
@@ -1348,7 +1356,7 @@ struct ClaudePanelView: View {
                     Text("Never asks before a step. Paying and your vault still ask.")
                         .font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
                     Spacer()
-                    Toggle("", isOn: Binding(get: { full }, set: { app.config.set("claudeAccess", $0 ? "full" : "auto") }))
+                    Toggle("Allow everything", isOn: Binding(get: { full }, set: { app.config.set("claudeAccess", $0 ? "full" : "auto") }))
                         .toggleStyle(.switch).labelsHidden().controlSize(.small)
                 }
             }
@@ -1442,6 +1450,7 @@ struct ClaudePanelView: View {
 /// The messages, in a scroll view that grows with them up to half the screen. Its own view, so typing in the field
 /// below never makes the conversation again; lazy, so a long chat makes only the messages in sight.
 struct ConversationView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let agent: Agent
 
     var body: some View {
@@ -1477,7 +1486,7 @@ struct ConversationView: View {
             .frame(maxHeight: (Screens.main?.frame.height ?? 900) * 0.5)
             .fixedSize(horizontal: false, vertical: true)
             .onChange(of: agent.messages.count) { _, _ in
-                withAnimation {
+                withAnimation(reduceMotion ? nil : .default) {
                     if agent.running { proxy.scrollTo("typing", anchor: .bottom) } else if let last = agent.messages.last?.id { proxy.scrollTo(last, anchor: .bottom) }
                 }
             }
@@ -1519,6 +1528,7 @@ struct ChatInput: View {
                     .background(Color(nsColor: app.accent), in: .circle)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(stops ? (queued ? "Don't start it" : "Stop") : "Send")
             .help(stops ? (queued ? "Don't start it" : "Stop") : "")
         }
         .padding(.leading, 16)
@@ -1537,26 +1547,36 @@ struct ChatInput: View {
 /// control sizes each to its label, in bold when chosen, so choosing reshuffled them), with the choice's highlight
 /// sliding to it. Centered in its row, so rows of choices line up.
 struct Segments: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let options: [(String, String)]
     @Binding var selection: String
     static let width: CGFloat = 66
     @Namespace private var space
 
+    func choose(_ id: String) {
+        // A provider change starts a new chat. Pressing the current one must leave this chat alone.
+        guard selection != id else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.85)) { selection = id }
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             ForEach(options, id: \.0) { id, label in
                 let chosen = id == selection
-                Text(label).font(.system(size: TextSize.callout, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
-                    .foregroundStyle(chosen ? .white : .primary.opacity(0.85))
-                    .frame(width: Self.width, height: 24)
-                    .background {
-                        if chosen {
-                            RoundedRectangle(cornerRadius: Radius.chip).fill(Color(nsColor: PetalApp.shared.accent))
-                                .matchedGeometryEffect(id: "chosen", in: space)
+                Button { choose(id) } label: {
+                    Text(label).font(.system(size: TextSize.callout, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+                        .foregroundStyle(chosen ? .white : .primary.opacity(0.85))
+                        .frame(width: Self.width, height: 24)
+                        .background {
+                            if chosen {
+                                RoundedRectangle(cornerRadius: Radius.chip).fill(Color(nsColor: PetalApp.shared.accent))
+                                    .matchedGeometryEffect(id: "chosen", in: space)
+                            }
                         }
-                    }
-                    .contentShape(.rect)
-                    .onTapGesture { withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) { selection = id } }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }
         .padding(2)

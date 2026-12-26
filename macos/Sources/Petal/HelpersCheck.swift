@@ -1126,7 +1126,13 @@ private final class HelpersChecker {
         let id = note("Display \(name)")
         plan("chat", lines ?? turn("\(name) is done.", sleep: 60, session: "display-\(name)"), match: "work on the \(name) thing")
         ask(id, "@Petal work on the \(name) thing")
-        guard wait(15, until: { self.helpers.runs[id]?.sticky?.agent.running == true }),
+        // The agent reports running before the stand-in reads its plan. Stopping it in that gap
+        // leaves an unused plan behind and tests process startup instead of display cleanup.
+        guard wait(15, until: {
+            self.helpers.runs[id]?.sticky?.agent.running == true && self.calls("chat").contains {
+                $0.prompt.contains("work on the \(name) thing") && $0.marked("started")
+            }
+        }),
               let caller = helpers.runs[id]?.sticky?.id.uuidString else { return nil }
         var got: RunDisplays.Display?
         app.displays.need(caller) { result in if case .success(let display) = result { got = display } }
@@ -1474,6 +1480,11 @@ private final class HelpersChecker {
             }
             let first = say("Find a seat to Rome", turn("The 9:40 has one.", session: "one"))
             expect(first?.prompt == "Find a seat to Rome" && first?.arguments.contains("--resume") == false && first?.arguments.contains(secretMemory) == true, "a new chat is told what's remembered")
+            // Selecting the current provider again must not run the setter that clears this conversation.
+            let selected = app.chatProvider?.rawValue ?? "claude"
+            let original = agent.chatID
+            Segments(options: [(selected, selected)], selection: Binding(get: { selected }, set: { _ in agent.reset() })).choose(selected)
+            expect(agent.chatID == original, "pressing the selected provider keeps the current chat")
             let second = say("And back?", turn("The 18:05.", session: "one"))
             expect(second?.prompt == "And back?" && second?.arguments.contains("--resume\none") == true, "nothing changed: the same session, the message alone (\(second?.prompt ?? ""))")
             try? "Always answer in Turkish.".write(to: instructions, atomically: true, encoding: .utf8)

@@ -275,7 +275,7 @@ struct ProviderRow: View {
                 Text(provider.plan).font(.system(size: TextSize.small)).foregroundStyle(.secondary).lineLimit(1)
             }
             if on { ProviderStatus(provider: provider, state: state, keyed: keyed) }
-            Toggle("", isOn: $on).toggleStyle(.switch).labelsHidden().controlSize(.small)
+            Toggle(provider.name, isOn: $on).toggleStyle(.switch).labelsHidden().controlSize(.small)
         }
         .frame(height: WelcomeLook.rowHeight)
     }

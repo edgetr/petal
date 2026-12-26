@@ -302,7 +302,7 @@ h1 em {
   cursor: grab;
   user-select: none;
   -webkit-user-select: none;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   transition:
     rotate 0.25s,
     scale 0.25s,
@@ -333,8 +333,6 @@ h1 em {
 }
 .paper.held {
   cursor: grabbing;
-  rotate: 0deg;
-  scale: 1.05;
   box-shadow:
     0 34px 44px -12px #452c1559,
     0 3px 8px #34220d29;
@@ -857,6 +855,12 @@ figure {
   .orange {
     left: 50%;
     margin-left: max(-82px, -22.5vw);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .paper.held {
+    rotate: 0deg;
+    scale: 1.05;
   }
 }
 @media (prefers-reduced-motion: reduce) {

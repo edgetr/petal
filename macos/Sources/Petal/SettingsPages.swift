@@ -634,6 +634,12 @@ struct ReportSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Report a problem").font(.system(size: TextSize.subtitle, weight: .semibold))
             TextField("What happened?", text: $what, axis: .vertical).lineLimit(2...4)
+                .disabled(working)
+                .onChange(of: what) { _, _ in
+                    // Posting uses the current text. Show that draft to the person first.
+                    preview = ""
+                    status = ""
+                }
             if !preview.isEmpty {
                 ScrollView {
                     Text(preview).font(.system(size: TextSize.small, design: .monospaced)).textSelection(.enabled)
@@ -651,10 +657,10 @@ struct ReportSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 if preview.isEmpty {
-                    Button("Preview report") { run(["--preview"]) { preview = $0 } }
+                    Button("Preview report") { run(.preview) }
                         .buttonStyle(.glassProminent).disabled(what.trimmingCharacters(in: .whitespaces).isEmpty || working)
                 } else {
-                    Button("Post on GitHub") { run(["--yes"]) { status = $0.split(separator: "\n").last.map(String.init) ?? "" } }
+                    Button("Post on GitHub") { run(.post) }
                         .buttonStyle(.glassProminent).disabled(working || !status.isEmpty)
                 }
             }
@@ -663,13 +669,28 @@ struct ReportSheet: View {
         .frame(width: 560)
     }
 
-    private func run(_ flags: [String], done: @escaping (String) -> Void) {
+    private enum Action: String { case preview = "--preview", post = "--yes" }
+
+    private func run(_ action: Action) {
+        let draft = what
+        status = ""
         working = true
         Task {
-            let result = await AISetup.run(Bundle.main.executablePath ?? "", ["report", what] + flags,
+            let result = await AISetup.run(Bundle.main.executablePath ?? "", ["report", draft, action.rawValue],
                                            environment: ProcessInfo.processInfo.environment, timeout: 120)
             working = false
-            done(result.output.trimmingCharacters(in: .whitespacesAndNewlines))
+            guard draft == what else { return }
+            let output = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch action {
+            case .preview:
+                guard result.status == 0, !output.isEmpty else {
+                    status = "Petal couldn’t prepare the report. Click Preview report to try again."
+                    return
+                }
+                preview = output
+            case .post:
+                status = output.split(separator: "\n").last.map(String.init) ?? ""
+            }
         }
     }
 }
