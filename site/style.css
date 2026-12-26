@@ -154,6 +154,7 @@ header,
 }
 .brand img {
   width: 41px;
+  aspect-ratio: 1;
 }
 [data-theme="dark"] .brand img {
   filter: invert(1) hue-rotate(160deg);
@@ -272,6 +273,7 @@ h1 em {
   display: block;
   color: var(--quiet);
   font-size: 14px;
+  letter-spacing: normal;
   margin: 14px auto 0;
 }
 .papers {
@@ -279,7 +281,7 @@ h1 em {
   justify-content: center;
   position: relative;
   width: fit-content;
-  margin: clamp(56px, 5.4vw, 92px) auto clamp(60px, 6vw, 104px);
+  margin: clamp(56px, 4vw, 80px) auto clamp(60px, 6vw, 104px);
 }
 /* A note as Petal draws it: a line and a letterhead in its notebook's color, and the folded corner that turns it. */
 .paper {
@@ -341,6 +343,7 @@ h1 em {
   display: flex;
   gap: 8px;
   font-size: 12.5px;
+  letter-spacing: normal;
   color: var(--name);
 }
 .paper b {
@@ -380,6 +383,15 @@ h1 em {
 }
 .moved .hint {
   opacity: 0;
+}
+/* Without scripts the samples are still readable, but they can't be moved or switched. */
+:root:not([data-theme]) :is(.hint, .choices, .queries, #theme) {
+  display: none;
+}
+:root:not([data-theme]) .paper {
+  cursor: auto;
+  user-select: text;
+  -webkit-user-select: text;
 }
 .hint svg {
   width: 43px;
@@ -616,7 +628,8 @@ figure {
 }
 @media (max-width: 790px) {
   header nav {
-    display: none;
+    position: static;
+    transform: none;
   }
   h1 {
     font-size: 11.6vw;
@@ -665,7 +678,7 @@ figure {
     aspect-ratio: 1.3;
   }
   .paper {
-    --size: 27vw;
+    --size: max(164px, 27vw);
     margin-inline: 1vw;
   }
   .end {
@@ -693,7 +706,19 @@ figure {
     --pad: 6vw;
   }
   header {
-    height: 74px;
+    height: auto;
+    padding-top: 16px;
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  header nav {
+    order: 1;
+    width: 100%;
+    justify-content: center;
+    gap: 8px;
+  }
+  header nav a {
+    padding: 12px;
   }
   .brand {
     font-size: 28px;
@@ -721,7 +746,7 @@ figure {
     mask-image: none;
   }
   .intro {
-    padding: 32px 0 0;
+    padding: 16px 0 0;
   }
   h1 {
     font-size: clamp(52px, 16.4vw, 91px);
@@ -741,14 +766,14 @@ figure {
     font-size: 15px;
   }
   .meta {
-    font-size: 12px;
+    font-size: 13px;
     margin-top: 12px;
   }
   .papers {
     display: block;
     width: 88vw;
     height: 336px;
-    margin: 74px auto 34px;
+    margin: 56px auto 32px;
   }
   .paper {
     --size: 164px;
@@ -809,6 +834,29 @@ figure {
   }
   .outro {
     padding: 64px 14px 84px;
+  }
+}
+@media (max-width: 380px) {
+  .papers {
+    width: 92vw;
+  }
+  .paper {
+    width: min(164px, 45vw);
+    padding: 12px;
+  }
+  .paper small {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .paper h3 {
+    font-size: 16px;
+  }
+  .paper p {
+    font-size: 14px;
+  }
+  .orange {
+    left: 50%;
+    margin-left: max(-82px, -22.5vw);
   }
 }
 @media (prefers-reduced-motion: reduce) {
