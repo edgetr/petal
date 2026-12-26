@@ -1183,6 +1183,7 @@ struct NotesCanvasView: View {
                 HStack(spacing: 10) {
                     Button { model.sidebar.toggle() } label: { Image(systemName: "sidebar.left").font(.system(size: TextSize.body)) }
                         .buttonStyle(.plain).foregroundStyle(look.dim).padding(.leading, model.sidebar ? 16 : 84)
+                        .accessibilityLabel(model.sidebar ? "Hide sidebar" : "Show sidebar")
                     Text(book.name).font(.system(size: TextSize.body, weight: .semibold)).foregroundStyle(look.text)
                     // Edits kept and tried again (NoteStore.editCanvas): never lost quietly.
                     if app.paper.store.canvasUnsaved.contains(book.name) {
@@ -1246,16 +1247,24 @@ struct CanvasBoard: View {
                 .frame(width: extent.width * zoom, height: extent.height * zoom, alignment: .topLeading)
             }
             .background(look.canvas)
-            HStack(spacing: 12) {
-                Button { model.edit(book.name, .zoom(NoteCanvas.zoomOut(layout.zoom))) } label: { Text("−") }.buttonStyle(.plain)
-                Text("\(Int((layout.zoom * 100).rounded()))%").monospacedDigit()
-                Button { model.edit(book.name, .zoom(NoteCanvas.zoomIn(layout.zoom))) } label: { Text("+") }.buttonStyle(.plain)
+            HStack(spacing: 0) {
+                zoomButton("−", "Zoom out", to: NoteCanvas.zoomOut(layout.zoom))
+                Text("\(Int((layout.zoom * 100).rounded()))%").monospacedDigit().frame(minWidth: 40)
+                zoomButton("+", "Zoom in", to: NoteCanvas.zoomIn(layout.zoom))
             }
-            .font(.system(size: TextSize.callout)).foregroundStyle(Color(white: 0.53))
-            .padding(.horizontal, 10).padding(.vertical, 4)
+            .buttonStyle(.plain)
+            .font(.system(size: TextSize.callout)).foregroundStyle(look.text)
             .background(look.dark ? Color(white: 0.2) : .white, in: .rect(cornerRadius: Radius.control))
             .padding(.trailing, 20).padding(.bottom, 18)
         }
+    }
+
+    private func zoomButton(_ symbol: String, _ label: String, to zoom: Double) -> some View {
+        Button { model.edit(book.name, .zoom(zoom)) } label: {
+            Text(symbol).frame(width: 28, height: 28).contentShape(.rect)
+        }
+        .disabled(zoom == layout.zoom)
+        .accessibilityLabel(label).help(label)
     }
 
     private func extent(_ spots: [String: NoteCanvas.Spot]) -> CGSize {
@@ -1398,7 +1407,7 @@ struct CanvasArea: View {
     let notes: [String]
     let spots: [String: NoteCanvas.Spot]
     @State private var moving: (dx: Double, dy: Double) = (0, 0)
-    @State private var start: [String: NoteCanvas.Spot] = [:]
+    @State private var start: [String: NoteCanvas.Spot]?
     @State private var sizing: (dw: Double, dh: Double) = (0, 0)
 
     var body: some View {
@@ -1412,23 +1421,27 @@ struct CanvasArea: View {
                 .allowsHitTesting(false)
             Text(area.label).font(.system(size: TextSize.body, weight: .semibold)).foregroundStyle(Color(white: 0.33))
                 .padding(.horizontal, 6).background(look.canvas)
-                .offset(x: 14, y: -9)
+                // The label is also the drag handle. Keep it reachable at the top of the board.
+                .offset(x: 14, y: max(-9, -area.y - moving.dy))
                 .gesture(DragGesture(coordinateSpace: .global)
                     .onChanged { value in
-                        if start.isEmpty { start = spots.filter { notes.contains($0.key) } }
-                        moving = (value.translation.width / model.canvasZoom, value.translation.height / model.canvasZoom)
-                        for (id, spot) in start { model.dragging[id] = .init(x: max(0, spot.x + moving.dx), y: max(0, spot.y + moving.dy)) }
+                        if start == nil { start = spots.filter { notes.contains($0.key) } }
+                        guard let start else { return }
+                        moving = area.dragOffset(dx: value.translation.width / model.canvasZoom,
+                                                 dy: value.translation.height / model.canvasZoom, notes: start)
+                        for (id, spot) in start { model.dragging[id] = .init(x: spot.x + moving.dx, y: spot.y + moving.dy) }
                     }
                     .onEnded { _ in
+                        guard let start else { return }
                         var moved = area
-                        moved.x = max(0, area.x + moving.dx)
-                        moved.y = max(0, area.y + moving.dy)
+                        moved.x += moving.dx
+                        moved.y += moving.dy
                         // The area and its notes as one move: an id-less note gets its id first; one that can't, and the
                         // whole move is refused (everything snaps back).
                         var moves: [String: NoteCanvas.Spot] = [:]
                         for id in start.keys { if let spot = model.dragging[id] { moves[id] = spot } }
                         model.moveGroup(book.name, area: moved, notes: moves)
-                        start = [:]
+                        self.start = nil
                         moving = (0, 0)
                     })
                 .contextMenu {
@@ -1471,7 +1484,10 @@ struct CanvasWords: View {
             .fixedSize()
             .offset(x: words.x + moving.dx, y: words.y + moving.dy)
             .gesture(DragGesture(coordinateSpace: .global)
-                .onChanged { value in moving = (value.translation.width / model.canvasZoom, value.translation.height / model.canvasZoom) }
+                .onChanged { value in
+                    moving = (max(-words.x, value.translation.width / model.canvasZoom),
+                              max(-words.y, value.translation.height / model.canvasZoom))
+                }
                 .onEnded { _ in
                     var moved = words
                     moved.x = max(0, words.x + moving.dx)

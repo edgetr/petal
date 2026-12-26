@@ -852,6 +852,16 @@ struct NoteCanvas: Codable, Equatable, Sendable {
         var w: Double
         var h: Double
         var at: Double? = nil
+
+        /// Stop the entire group at the first edge. A note can start outside the frame when its center is inside.
+        func dragOffset(dx: Double, dy: Double, notes: [String: Spot]) -> (dx: Double, dy: Double) {
+            var left = x, top = y
+            for spot in notes.values {
+                left = min(left, spot.x)
+                top = min(top, spot.y)
+            }
+            return (max(-left, dx), max(-top, dy))
+        }
     }
 
     struct Arrow: Codable, Equatable, Identifiable, Sendable {

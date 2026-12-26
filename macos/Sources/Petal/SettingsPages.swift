@@ -634,6 +634,12 @@ struct ReportSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Report a problem").font(.system(size: TextSize.subtitle, weight: .semibold))
             TextField("What happened?", text: $what, axis: .vertical).lineLimit(2...4)
+                .disabled(working)
+                .onChange(of: what) { _, _ in
+                    // Posting uses the current text. Show that draft to the person first.
+                    preview = ""
+                    status = ""
+                }
             if !preview.isEmpty {
                 ScrollView {
                     Text(preview).font(.system(size: TextSize.small, design: .monospaced)).textSelection(.enabled)
@@ -664,11 +670,13 @@ struct ReportSheet: View {
     }
 
     private func run(_ flags: [String], done: @escaping (String) -> Void) {
+        let draft = what
         working = true
         Task {
-            let result = await AISetup.run(Bundle.main.executablePath ?? "", ["report", what] + flags,
+            let result = await AISetup.run(Bundle.main.executablePath ?? "", ["report", draft] + flags,
                                            environment: ProcessInfo.processInfo.environment, timeout: 120)
             working = false
+            guard draft == what else { return }
             done(result.output.trimmingCharacters(in: .whitespacesAndNewlines))
         }
     }

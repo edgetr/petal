@@ -183,6 +183,7 @@ struct ViewerBarButton: View {
 
 /// The pages on the left: each as a thumbnail (drawn off the main thread), the one shown outlined in the accent.
 struct ViewerRail: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: ViewerModel
     @Environment(\.snapshotting) private var snapshotting
 
@@ -206,15 +207,20 @@ struct ViewerRail: View {
             ScrollView(.vertical) {
                 LazyVStack(spacing: 14) {
                     ForEach(0..<max(model.pageCount, 0), id: \.self) { index in
-                        ViewerThumb(image: model.thumbs[index], on: index == model.current, ratio: ratio(index))
-                            .id(index)
-                            .onTapGesture { model.go(to: index) }
+                        Button { model.go(to: index) } label: {
+                            ViewerThumb(image: model.thumbs[index], on: index == model.current, ratio: ratio(index))
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(model.unit == .slide ? "Slide \(index + 1)" : "Page \(index + 1)")
+                        .accessibilityAddTraits(index == model.current ? .isSelected : [])
+                        .id(index)
                     }
                 }
                 .padding(.top, 20).padding(.horizontal, 20).padding(.bottom, 20)
             }
             .scrollIndicators(.never)
-            .onChange(of: model.current) { _, now in withAnimation(.easeOut(duration: 0.2)) { scroller.scrollTo(now) } }
+            .onChange(of: model.current) { _, now in withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { scroller.scrollTo(now) } }
         }
     }
 

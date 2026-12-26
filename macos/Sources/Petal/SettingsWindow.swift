@@ -256,6 +256,7 @@ struct AskBar: View {
                 .onExitCommand { if !state.ask.isEmpty { state.ask = "" } }
             if !state.ask.isEmpty {
                 RoundButton(symbol: "xmark") { state.ask = "" }
+                    .accessibilityLabel("Clear search").help("Clear search")
             }
         }
         .padding(.leading, 12)
@@ -330,6 +331,7 @@ struct PartTile: View {
 
 /// What the window shows beside the sidebar: the page, or what the ask bar found.
 struct SettingsContent: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let state: SettingsState
 
     var body: some View {
@@ -342,7 +344,7 @@ struct SettingsContent: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(.smooth(duration: 0.25), value: state.selection)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: state.selection)
     }
 }
 

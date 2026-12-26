@@ -360,6 +360,12 @@ struct NoteLibraryCheck {
         expect(at(retried.notes["n1"], 9, 9) && retried.areas.isEmpty && at(retried.notes["n2"], 2, 2) && retried.zoom == newerThere.zoom,
                "a waiting edit goes through the merge: older than what's there, it doesn't win (nor bring back what was removed later)")
 
+        let bed = NoteCanvas.Area(id: "bed", label: "Beds", x: 60, y: 50, w: 520, h: 330)
+        let group: [String: NoteCanvas.Spot] = ["a": .init(x: 95, y: 90), "b": .init(x: 400, y: 110)]
+        expect(bed.dragOffset(dx: -500, dy: -170, notes: group) == (-60, -50), "a group stops together at the canvas origin")
+        expect(bed.dragOffset(dx: -500, dy: 30, notes: ["a": .init(x: 8, y: 90)]) == (-8, 30),
+               "a paper overhanging the area stops the group on just that axis")
+        expect(bed.dragOffset(dx: 20, dy: -170, notes: [:]) == (20, -50), "an empty area stays within reach")
         expect(NoteCanvas.zoomIn(1) == 1.25 && NoteCanvas.zoomOut(1) == 0.8 && NoteCanvas.zoomIn(2) == 2 && NoteCanvas.zoomOut(0.5) == 0.5, "zoom steps")
 
         // MARK: Room, the keyboard and delivery
