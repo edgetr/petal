@@ -275,7 +275,14 @@ enum Vault {
     /// The version an editor opened on (`saved`: the item as the vault had it then; nil for a new one), as
     /// `editConflict` compares it with what's stored when Save is pressed.
     static func openedRevision(_ saved: VaultItem?) -> Int? {
-        saved.map { revision(normalized($0)) }
+        // A display name can change in memory without affecting a planned fill. An editor replaces the whole
+        // record, so it also has to match the saved name and app signers.
+        guard let saved else { return nil }
+        var hasher = Hasher()
+        hasher.combine(revision(normalized(saved)))
+        hasher.combine(saved.title)
+        hasher.combine(saved.appSigners)
+        return hasher.finalize()
     }
 
     /// An editor opened on version `opened` of an item may not save over it: the vault has another version now
@@ -285,7 +292,7 @@ enum Vault {
     static func editConflict(opened: Int?, stored: VaultItem?) -> Bool {
         guard let opened else { return false }
         guard let stored else { return true }
-        return opened != revision(normalized(stored))
+        return opened != openedRevision(stored)
     }
 
     /// `item` is still the version `revision` was taken of; a plan with none (what the person typed) matches any.
@@ -1736,6 +1743,19 @@ enum Vault {
         let folded = fold(text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard field == .country else { return folded }
         return countryNames.first { $0.contains(folded) }?.first ?? folded
+    }
+
+    /// A refused item does not roll back the others. The next import merges against what actually landed.
+    static func writeCount(_ items: [VaultItem], write: (VaultItem) -> Bool) -> Int {
+        var saved = 0
+        for item in items where write(item) { saved += 1 }
+        return saved
+    }
+
+    static func importFailure(saved: Int, total: Int) -> String? {
+        guard saved < total else { return nil }
+        let result = saved == 0 ? "The Keychain couldn’t save these changes." : "The Keychain saved \(saved) of \(total) changes."
+        return result + " Keep the file. Check your vault before importing again."
     }
 
     struct Merge {

@@ -30,6 +30,9 @@ enum NoteJournal {
         /// Where its text already landed when part of it was put back and the rest waits (the note, a copy beside
         /// it, a file of its own, or one in "Unsaved notes"): the rest continues there, never somewhere else.
         var landedAt: String? = nil
+        /// The same snapshot always asks for the same rescue folder, even after a lost cleanup.
+        /// Older journals use their file's modification date.
+        var captured: Date? = Date()
     }
 
     /// A paste or drop not read yet: a file (`path`) or bytes from the pasteboard (`data`, TIFF turned into PNG
@@ -260,17 +263,20 @@ enum NoteJournal {
     /// wrote and said so; one that couldn't is kept for the next launch. The folder goes once it's empty.
     nonisolated static func recover(_ holding: URL, root: URL) {
         let fm = FileManager.default
-        let names = ((try? fm.contentsOfDirectory(atPath: holding.path)) ?? []).filter { $0.hasSuffix(".json") }.sorted()
-        guard !names.isEmpty else { try? fm.removeItem(at: holding); return }
+        // A canvas or cover folder can still be here if moving it aside failed. Never remove it with the notes.
+        guard let listed = try? fm.contentsOfDirectory(atPath: holding.path) else { return }
+        let names = listed.filter { $0.hasSuffix(".json") }.sorted()
+        guard !names.isEmpty else { dropIfEmpty(holding); return }
         let notes = NoteStore.read(root).notes
         for name in names {
             let url = holding.appending(path: name)
             // Never deleted for not reading: one that can't be read now stays for the next launch; one read that
             // isn't an entry (damaged) is set aside, its bytes whole, in "Unsaved notes".
-            guard let kept = read(url) else {
+            guard var kept = read(url) else {
                 if let data = try? Data(contentsOf: url) { setAside(data, name: name, from: url) }
                 continue
             }
+            if kept.captured == nil { kept.captured = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate }
             let (entry, waiting) = readImports(kept)
             guard let at = land(entry, notes: notes, root: root) else { continue }
             if waiting.isEmpty { try? fm.removeItem(at: url); continue }
@@ -281,7 +287,7 @@ enum NoteJournal {
             let rest = continuation(entry, at: NoteShelf.continuation(landedAt: at.path, notePaths: notePaths), waiting: waiting)
             if let data = try? JSONEncoder().encode(rest) { try? data.write(to: url, options: .atomic) }
         }
-        if (((try? fm.contentsOfDirectory(atPath: holding.path)) ?? []).filter { $0.hasSuffix(".json") }).isEmpty { try? fm.removeItem(at: holding) }
+        dropIfEmpty(holding)
     }
 
     /// A journal entry that doesn't read as one, kept as it is in "Unsaved notes/Damaged journal entries" (never over
@@ -359,7 +365,10 @@ enum NoteJournal {
     /// (`recoverEntry`). The file its text is in now, or nil when it couldn't be written.
     nonisolated static func land(_ entry: Entry, notes: [PaperNote], root: URL) -> URL? {
         if NoteShelf.continueAt(entry.landedAt, exists: entry.landedAt.map { FileManager.default.fileExists(atPath: $0) } ?? false), let at = entry.landedAt {
-            return continueAt(entry, URL(fileURLWithPath: at), root: root)
+            let file = URL(fileURLWithPath: at)
+            if NoteStore.safe(file, root: root) || NoteStore.safe(file, root: Config.supportFolder.appending(path: "Unsaved notes")) {
+                return continueAt(entry, file, root: root)
+            }
         }
         return recoverEntry(entry, notes: notes, root: root)
     }
@@ -371,10 +380,11 @@ enum NoteJournal {
     nonisolated static func continueAt(_ entry: Entry, _ file: URL, root: URL) -> URL? {
         let fm = FileManager.default
         let pictures = entry.pictures.map { NotePictureBytes(name: $0.name, data: $0.data, caption: "") }
-        if NoteShelf.within(file.path, root.path) != nil {
+        if NoteStore.safe(file, root: root) {
             guard NoteStore.restorePictures(pictures, text: entry.text, noteFile: file, noteID: entry.noteID, root: root) else { return nil }
             return landing(NoteStore.save(entry.text, to: file, base: entry.base, root: root, noteID: entry.noteID), at: file)
         }
+        guard NoteStore.safe(file, root: Config.supportFolder.appending(path: "Unsaved notes")) else { return nil }
         // In "Unsaved notes" (outside the notes' folder): the same, inside that rescue's own folder. Another picture
         // in the way (never taken for this one), or a link that leads out: the rest goes to a rescue of its own.
         let rescueFolder = file.deletingLastPathComponent().deletingLastPathComponent()
@@ -404,8 +414,14 @@ enum NoteJournal {
     /// One entry put back somewhere safe: the file it's in now once it's written and said so (the note, a copy
     /// beside it, a file of its own, or one in "Unsaved notes"); nil when nothing could take it.
     nonisolated static func recoverEntry(_ entry: Entry, notes: [PaperNote], root: URL) -> URL? {
-        let found = notes.filter { $0.noteID == entry.noteID && $0.version == nil }.map(\.url.path)
+        let hint = URL(fileURLWithPath: entry.path)
         let pictures = entry.pictures.map { NotePictureBytes(name: $0.name, data: $0.data, caption: "") }
+        // Launch sees every folder's leftovers. A copy of the notebook in another root can have the very
+        // same ids and base text. Keep the draft on this Mac instead of applying it to that copy.
+        guard NoteStore.safe(hint, root: root) else {
+            return NoteStore.rescued(entry.text, noteID: entry.noteID, pictures: pictures, from: hint.deletingLastPathComponent(), snapshot: entry.captured)
+        }
+        let found = notes.filter { $0.noteID == entry.noteID && $0.version == nil }.map(\.url.path)
         // Its pictures' bytes exactly where its saved links point from that note (NoteStore.restorePictures).
         func picturesBeside(_ note: URL) -> Bool {
             NoteStore.restorePictures(pictures, text: entry.text, noteFile: note, noteID: entry.noteID, root: root)
@@ -423,12 +439,19 @@ enum NoteJournal {
             case .copy: if case .keptBoth(let copy) = NoteStore.keepBeside(entry.text, original: note, root: root) { return copy }
             }
         case .separate:
+            // A conflict copy may have landed just before the app stopped, leaving its snapshot behind.
+            // Only acknowledge the exact bytes in this notebook. Never pick a paper to overwrite by its name.
+            let notebook = NoteStore.instance(of: hint.deletingLastPathComponent())
+            for path in found {
+                let copy = URL(fileURLWithPath: path)
+                guard !notebook.isEmpty, NoteStore.instance(of: copy.deletingLastPathComponent()) == notebook,
+                      NoteStore.safe(copy, root: root), let disk = NoteStore.coordinatedRead(copy),
+                      disk.utf8.elementsEqual(entry.text.utf8), picturesBeside(copy) else { continue }
+                return copy
+            }
             // A file of its own in the notebook it was in: never into a note that isn't it.
-            let hint = URL(fileURLWithPath: entry.path)
             let folder = hint.deletingLastPathComponent()
-            let note = NoteFile.parse(entry.text, fallbackID: entry.noteID, fallbackDate: Date())
             // Named from its redacted title (never the old file's name, which may not be Petal's).
-            _ = note
             // A cover's recovery keeps the cover's name (NoteShelf.copyStem), so it's still a cover.
             let stem = NoteShelf.copyStem(original: hint.lastPathComponent, title: NoteStore.safeStem(for: entry.text, fallback: NoteStore.plainStem))
             if NoteStore.safe(folder, root: root), picturesBeside(hint),
@@ -438,7 +461,7 @@ enum NoteJournal {
         }
         // Into "Unsaved notes", every picture it references with it (from where the note's links lead).
         let beside = found.count == 1 ? URL(fileURLWithPath: found[0]).deletingLastPathComponent() : URL(fileURLWithPath: entry.path).deletingLastPathComponent()
-        return NoteStore.rescued(entry.text, noteID: entry.noteID, pictures: pictures, from: beside)
+        return NoteStore.rescued(entry.text, noteID: entry.noteID, pictures: pictures, from: beside, snapshot: entry.captured)
     }
 }
 
@@ -659,7 +682,7 @@ extension NoteJournal {
     /// A moved-aside folder goes only once it was listed and holds nothing (every file in it read and rewritten).
     nonisolated static func dropIfEmpty(_ folder: URL) {
         guard let left = try? FileManager.default.contentsOfDirectory(atPath: folder.path), left.isEmpty else { return }
-        try? FileManager.default.removeItem(at: folder)
+        _ = rmdir(folder.path)
     }
 
     /// A canvas entry whose notebook is gone, into "Unsaved notes": the whole canvas (the snapshot it journaled: the

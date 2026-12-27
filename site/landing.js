@@ -173,19 +173,37 @@ function examplesIn(section, name) {
   const screen = $(".screen", $(section)),
     buttons = $$("[data-show]", $(section)),
     images = $$("img", screen);
+  const fallback = document.createElement("div");
+  const message = document.createElement("p");
+  const retry = document.createElement("button");
+  message.setAttribute("role", "status");
+  retry.textContent = "Try again";
+  retry.onclick = () => {
+    // The retry button goes away on success. Keep the keyboard on the same example.
+    buttons[chosen].focus();
+    buttons[chosen].click();
+  };
+  fallback.append(message, retry);
+  screen.append(fallback);
   let chosen;
-  const reveal = (index) => {
-    images.forEach((image, i) => (image.hidden = i !== index));
+  const reveal = (index, failed = false) => {
+    images.forEach((image, i) => (image.hidden = failed || i !== index));
     screen.removeAttribute("aria-busy");
+    retry.disabled = false;
+    fallback.hidden = !failed;
+    message.textContent = failed ? `${images[index].alt}. The image didn’t load.` : "";
   };
   // The button answers at once. A picture that's in stays, dimmed, until the chosen one is: never an empty frame
   // between two of them. While none is in there's nothing to keep.
   const choose = (index) => {
     chosen = index;
     buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
-    const kept = images.some((image) => !image.hidden && image.naturalWidth);
+    const kept = !fallback.hidden || images.some((image) => !image.hidden && image.naturalWidth);
     if (images[index].naturalWidth || !kept) reveal(index);
-    else screen.setAttribute("aria-busy", "true");
+    else {
+      retry.disabled = true;
+      screen.setAttribute("aria-busy", "true");
+    }
   };
   // Lazy, so the garden at the top loads first. Once the page has loaded (the garden with it) and a picture of this
   // section is in, or can't be, the others follow, so choosing one shows it at once.
@@ -195,8 +213,8 @@ function examplesIn(section, name) {
   };
   // Only the latest choice is shown, however late the others come in. One that can't load shows its words instead.
   images.forEach((image, index) => {
-    image.onload = image.onerror = () => {
-      if (index === chosen) reveal(index);
+    image.onload = image.onerror = (event) => {
+      if (index === chosen) reveal(index, event.type === "error");
       others();
     };
   });
@@ -208,7 +226,10 @@ function examplesIn(section, name) {
   );
   reveal(first);
   choose(first);
-  if (images[first].naturalWidth) others();
+  if (images[first].complete) {
+    if (!images[first].naturalWidth) reveal(first, true);
+    others();
+  }
   buttons.forEach((button, index) => {
     button.onclick = () => {
       const image = images[index];

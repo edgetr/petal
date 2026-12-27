@@ -1,5 +1,8 @@
 import Foundation
 
+// The stand-in store below never needs the app's redaction cache.
+enum VaultIndex { static func changed() {} }
+
 // Checks the vault's pure side (Vault.swift): sites and registrable names, when Petal fills by itself (logins, API
 // keys, the one Buy card for payment info, contact info and addresses), picking from a menu, the importers (Apple
 // Passwords, Chrome, Proton Pass CSV and JSON, Petal's own) and exporters, password making, old items, that what
@@ -25,6 +28,7 @@ struct VaultCheck {
         sites()
         exports()
         imports()
+        interruptedEdits()
         passwords()
         migration()
         shown()
@@ -1929,6 +1933,49 @@ struct VaultCheck {
         expect(csvSites("GitHub") == ["github.com", "api.github.com"], "the CSV's autofillUrls JSON read with url (got \(csvSites("GitHub") ?? []))")
         expect(csvSites("Listed") == ["a.example", "b.example"], "comma-separated addresses in it read")
         expect(csvSites("Regex") == nil && rows.unreadable == ["Regex (couldn't read its sites)"], "a regular expression alone is said so (got \(rows.unreadable))")
+    }
+
+    static func interruptedEdits() {
+        let first = VaultItem(kind: .login, title: "First", sites: ["first.example"])
+        let second = VaultItem(kind: .login, title: "Second", sites: ["second.example"])
+        var saved: [VaultItem] = []
+        var attempts: [String] = []
+        for pass in 1...3 {
+            let plan = Vault.merge(existing: saved, incoming: [first, second], petal: true)
+            let count = Vault.writeCount(plan.save) { item in
+                attempts.append(item.id)
+                if item.id == second.id && pass < 3 { return false }
+                saved.append(item)
+                return true
+            }
+            let failure = Vault.importFailure(saved: count, total: plan.save.count)
+            if pass == 1 { expect(failure?.contains("1 of 2") == true && saved == [first], "a partial import reports the commit") }
+            if pass == 2 { expect(failure != nil && saved == [first], "a second refusal keeps the first item") }
+            if pass == 3 { expect(failure == nil && saved == [first, second], "the remaining change lands once") }
+        }
+        expect(attempts == [first.id, second.id, second.id, second.id], "reimport never resubmits the saved item")
+
+        VaultStore.standIn(saved)
+        let opened = Vault.openedRevision(first)!
+        var signed = first
+        signed.apps = ["example.app"]
+        let unsigned = Vault.openedRevision(signed)
+        signed.appSigners = ["example.app": "Example"]
+        expect(unsigned != Vault.openedRevision(signed), "a signer change invalidates an open edit")
+        VaultStore.standUnreadable = true
+        if case .failed = VaultStore.remove(first.id, ifStill: opened) {} else { expect(false, "unreadable vault refuses deletion") }
+        VaultStore.standUnreadable = false
+        expect(VaultStore.itemsForCheck() == saved, "neither item was deleted")
+        var newer = first
+        newer.title = "Renamed"
+        VaultStore.save([newer])
+        if case .changed(let current) = VaultStore.remove(first.id, ifStill: opened) {
+            expect(current == newer, "delete offers the newer version")
+        } else { expect(false, "a stale confirmation cannot delete a newer item") }
+        expect(VaultStore.itemsForCheck() == [newer, second], "the newer item survives")
+        if case .committed = VaultStore.remove(first.id, ifStill: Vault.openedRevision(newer)!) {} else { expect(false, "delete after reload") }
+        expect(VaultStore.itemsForCheck() == [second], "only the confirmed item was deleted")
+        if case .changed(nil) = VaultStore.remove(first.id, ifStill: opened) {} else { expect(false, "nothing to delete twice") }
     }
 
     /// An editor opened before an import (or any other save) doesn't save its older copy over the item.

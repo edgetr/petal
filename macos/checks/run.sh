@@ -141,7 +141,7 @@ perl -ne '
     END { exit($bad ? 1 : 0) }
 ' Sources/Petal/*.swift
 echo "run browser: the tools and routines list only the person's own apps"
-swiftc -parse-as-library -O -o "$out/vault" Sources/Petal/Vault.swift Sources/Petal/UIMap.swift checks/VaultCheck.swift
+swiftc -parse-as-library -O -o "$out/vault" Sources/Petal/Vault.swift Sources/Petal/VaultStore.swift Sources/Petal/UIMap.swift checks/VaultCheck.swift
 "$out/vault"
 swiftc -parse-as-library -O -o "$out/agents" Sources/Petal/AgentAccess.swift Sources/Petal/AgentCallers.swift checks/AgentAccessCheck.swift
 "$out/agents"

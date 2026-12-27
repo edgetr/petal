@@ -496,7 +496,16 @@ figure {
   animation: rise 0.4s ease both;
   transition: opacity 0.2s 0.15s;
 }
-.screen[aria-busy] img {
+.screen p {
+  max-width: 32ch;
+}
+.screen button {
+  min-height: 44px;
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.screen[aria-busy] > * {
   opacity: 0.45;
 }
 @keyframes rise {
