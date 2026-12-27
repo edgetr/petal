@@ -168,7 +168,7 @@ enum MCP {
             // Giving up (or this process ending) ends what the request had going, and answers its card Don't.
             let reply = petal(["assist", name, json, caller], timeout: 150)
             guard let data = reply.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data) else {
-                throw Failure(reply.isEmpty ? "Petal isn't running" : reply)
+                throw Failure(reply.isEmpty || reply == "Petal isn't running" ? "Petal isn't running. Open Petal from Applications and try again." : reply)
             }
             if let error = (object as? [String: Any])?["error"] as? String { throw Failure(error) }
             return object

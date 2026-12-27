@@ -52,8 +52,20 @@ Use, in this order:
    clicks for real once the user lets it click in that app (it asks once for the reply or task), only while they
    aren't using the mouse or keyboard, and puts their pointer back. After `press`, `choose`, `menu`, `key` or `type`
    (`submit: true`), `petal_act` returns the window as it is now with fresh ids. To open
-   an address in a new tab in the user's own browser, use `petal_apps` `action: open_tab`. Only the user turns
-   `computerUse` on, and `aiSignIn` (below).
+   an address in a new tab in the user's own browser, use `petal_apps` `action: open_tab`. Warn the person
+   first that their browser may come forward, even with `background: true`. If they need to keep focus,
+   wait or use `petal_browser` for work that can run in a separate browser.
+   In an open Chromium window with Automation already allowed, keep the returned `tabId` and pass it to
+   `petal_ui`, `petal_look` and `petal_act`. Use page controls and direct field writes only. Press a button instead of
+   submitting with Return. If the tab changes, stop and ask
+   the person to show it. An untracked open (including `background: true`) gives no such guarantee.
+   `list_tabs` lists your tracked tabs. `close_tab` with `tabId` asks the person every time. Leave unsaved work open.
+   For a slow page use `petal_ui` with `waitFor` or `waitGone` and a phrase. `timeout` is in seconds (10 by
+   default, up to 30). The wait checks the page even when `find` narrows the reply. Use
+   `find: ["Next", "Cancel", "Done"]` for one set of ids. A checkbox press can return the new state and fresh
+   button ids in `dialogActions`. Set `read: true` for the full view. Browser typing uses the background path
+   when needed. If it needs the window in front, ask the person to bring it forward.
+   Only the user turns `computerUse` on, and `aiSignIn` (below).
    A hidden display for each run (`runDisplays`, on unless the user turned it off): `petal_apps` with
    `action: open` puts the window it makes on a display of your own that the user doesn't see and their pointer can't
    reach (the default for a helper in a note and for a session outside Petal; `on: "screen"` opens on the user's

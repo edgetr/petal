@@ -104,7 +104,10 @@ struct SettingsCheck {
             }
             for (property, value) in properties {
                 let shape = value as? [String: Any]
-                expect(shape?["type"] is String, "tool \(name)'s \(property) has no type")
+                let choices = shape?["anyOf"] as? [[String: Any]] ?? []
+                let phrases = name == "petal_ui" && property == "find" && choices.compactMap { $0["type"] as? String } == ["string", "array"]
+                    && (choices.last?["items"] as? [String: Any])?["type"] as? String == "string"
+                expect(shape?["type"] is String || phrases, "tool \(name)'s \(property) has no type")
             }
             if let required = schema["required"] {
                 let wanted = required as? [String]

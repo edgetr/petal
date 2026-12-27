@@ -58,9 +58,8 @@ final class BrowserPipe: @unchecked Sendable {
     /// Starts `executable` with the pipe on its descriptors 3 and 4 and nothing else of Petal's open in it, in a
     /// process group of its own (so it and everything it starts end together), with a bare environment. Never through
     /// Launch Services: it's Petal's child, not an app the person opened.
-    /// `spawned`: called with the child's pid the moment it exists, before anything else is done with it;
-    /// `exited`: called once the process is gone, however it went.
-    static func start(executable: String, arguments: [String], spawned: ((pid_t) -> Void)? = nil, exited: (@Sendable (pid_t) -> Void)? = nil) -> BrowserPipe? {
+    /// Only the crash check starts a browser without a bundle to simulate an orphan.
+    static func start(executable: String, arguments: [String], bundle: String? = nil) -> BrowserPipe? {
         var down: [Int32] = [-1, -1], up: [Int32] = [-1, -1]
         guard pipe(&down) == 0 else { return nil }
         guard pipe(&up) == 0 else { close(down[0]); close(down[1]); return nil }
@@ -102,18 +101,18 @@ final class BrowserPipe: @unchecked Sendable {
             for pointer in argv where pointer != nil { free(pointer) }
             for pointer in envp where pointer != nil { free(pointer) }
         }
-        var pid: pid_t = 0
-        let status = posix_spawn(&pid, executable, &actions, &attributes, &argv, &envp)
-        if status == 0, pid > 0 { spawned?(pid) }
+        let child = RunApps.spawn(bundle: bundle) { pid in
+            posix_spawn(&pid, executable, &actions, &attributes, &argv, &envp)
+        }
         close(childRead)
         close(childWrite)
-        guard status == 0, pid > 0 else {
+        guard let pid = child else {
             close(parentWrite)
             close(parentRead)
             return nil
         }
         let made = BrowserPipe(pid: pid, writeFD: parentWrite, readFD: parentRead)
-        made.exitedHandler = exited
+        if bundle != nil { made.exitedHandler = { RunApps.forget($0) } }
         let reader = Thread { made.read() }
         reader.name = "petal.browser.read"
         reader.stackSize = 1 << 20
@@ -480,9 +479,7 @@ final class RunBrowser: @unchecked Sendable {
             return .failure(Problem("Petal couldn't make a folder for the browser's profile."))
         }
         let arguments = RunBrowserRules.arguments(profile: profile, frame: spec.headless ? nil : frame) + spec.extra
-        let bundle = spec.bundle
-        let started = BrowserPipe.start(executable: spec.executable, arguments: arguments,
-                                        spawned: { RunApps.register($0, bundle: bundle) }, exited: { RunApps.forget($0) })
+        let started = BrowserPipe.start(executable: spec.executable, arguments: arguments, bundle: spec.bundle)
         guard let pipe = started else {
             RunBrowsers.removeProfile(profile)
             return .failure(Problem("\(spec.name) couldn't be started for a run."))

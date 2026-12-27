@@ -7,6 +7,25 @@ import Foundation
 /// contents a step in. Made from nodes already through the vault's redaction, and the whole text goes through it once
 /// more. Pure, so `macos/checks/run.sh` checks it.
 struct UIOutline {
+    struct Wait {
+        let phrase: String
+        let gone: Bool
+        let seconds: Double
+
+        init?(_ args: [String: Any]) {
+            guard (args["waitFor"] == nil) != (args["waitGone"] == nil),
+                  let text = (args["waitFor"] ?? args["waitGone"]) as? String, !UIMap.tidy(text).isEmpty else { return nil }
+            phrase = UIMap.tidy(text)
+            gone = args["waitGone"] != nil
+            seconds = min(30, max(0, (args["timeout"] as? NSNumber)?.doubleValue ?? 10))
+        }
+
+        func matches(_ outline: UIOutline, partial: Bool) -> Bool {
+            let present = outline.marked.lowercased().contains(phrase.lowercased())
+            return gone ? !partial && outline.left.isEmpty && !present : present
+        }
+    }
+
     /// One control told, by its id's place in `controls` ("e1" is the first).
     struct Control: Equatable {
         /// Its node's order.
@@ -15,6 +34,7 @@ struct UIOutline {
         var name: String
         /// No other control of the window is called the same and of the same kind.
         var alone = true
+        var dialogButton = false
     }
 
     /// The text, with `mark` where each control's id goes (`numbered`).
@@ -34,6 +54,18 @@ struct UIOutline {
     }
     var text: String { numbered(from: 1) }
 
+    /// Use the final redacted lines and the very same ids as the full view.
+    func dialogActions(from first: Int) -> String {
+        guard controls.contains(where: \.dialogButton) else { return "" }
+        let lines = marked.components(separatedBy: Self.mark).dropFirst()
+        guard lines.count == controls.count else { return "" }
+        return zip(controls, lines).enumerated().compactMap { index, pair in
+            guard pair.0.dialogButton, let line = pair.1.split(separator: "\n", omittingEmptySubsequences: false).first,
+                  !line.isEmpty else { return nil }
+            return "[e\(first + index)] \(line)"
+        }.joined(separator: "\n")
+    }
+
     /// The most of the window's own words told, and the most its controls' lines may come to, in characters.
     static let textCap = 12_000
     static let controlsCap = 30_000
@@ -43,6 +75,10 @@ struct UIOutline {
 
     /// Roles whose words are what's in them, when they have no name of their own.
     static let holders: Set<String> = ["AXRow", "AXCell", "AXGroup", "AXLink", "AXButton", "AXTab", "AXMenuItem", "AXImage", "AXUnknown", "AXGenericElement"]
+    /// Native and browser dialogs, including Chromium’s HTML dialog role.
+    static let dialogs: Set<String> = ["AXDialog", "AXSystemDialog", "AXAlertDialog", "AXApplicationDialog", "AXApplicationAlertDialog"]
+    var disabledDialogAction = false
+
     /// What holds other things and is worth saying, as its line says it.
     static let marks: [String: String] = ["AXSheet": "sheet", "AXPopover": "popover", "AXMenu": "open menu", "AXToolbar": "toolbar", "AXWebArea": "page",
                                           "AXDrawer": "drawer"]
@@ -83,10 +119,10 @@ struct UIOutline {
     /// some of its rows, how many it has in all, by the list's order. `redact`: the vault's. `words` false: the window's
     /// words couldn't be checked for secrets shown in pieces, so only the controls are told, one with no name of its own
     /// by nothing but what kind of thing the words beside it say it is (`UIMap.sort`).
-    static func make(_ nodes: [UINode], window: CGRect, title: String = "", find: String = "", rows: [Int: Int] = [:],
+    static func make(_ nodes: [UINode], window: CGRect, title: String = "", find: String = "", alternatives: [String] = [], rows: [Int: Int] = [:],
                      cap: Int = UIMap.cap, words: Bool = true, redact: (String) -> String = { $0 }) -> UIOutline {
         let tree = Tree(nodes)
-        var maker = Maker(tree: tree, window: window, title: UIMap.tidy(title), find: UIMap.tidy(find).lowercased(), rows: rows, wordy: words)
+        var maker = Maker(tree: tree, window: window, title: UIMap.tidy(title), find: UIMap.tidy(find).lowercased(), alternatives: alternatives.map { UIMap.tidy($0).lowercased() }.filter { !$0.isEmpty }, rows: rows, wordy: words)
         return maker.make(cap: cap, redact: redact)
     }
 
@@ -180,6 +216,9 @@ struct UIOutline {
         let window: CGRect
         let title: String
         let find: String
+        let alternatives: [String]
+        var context: [Int: String] = [:]
+        var nearby: [Int: String] = [:]
         let rows: [Int: Int]
         let wordy: Bool
         var names: [Int: String] = [:]
@@ -227,16 +266,29 @@ struct UIOutline {
                 if UIMap.looksSecret(node), !UIOutline.listed.contains(node.role) { node.value = "" }
                 return node
             }
-            let picked = UIMap.select(named, window: window, find: word, cap: cap)
+            // Reserve both control and character budgets for buttons inside dialogs, even while disabled.
+            let buttons = Set(usable.filter { at in
+                guard nodes[at].role == "AXButton" else { return false }
+                var parent = tree.up(at)
+                while let i = parent {
+                    if nodes[i].role == "AXSheet" || UIOutline.dialogs.contains(nodes[i].subrole) { return true }
+                    parent = tree.up(i)
+                }
+                return false
+            })
+            let picked = UIMap.select(named, window: window, find: word, alternatives: alternatives, priority: buttons, cap: cap)
             let shown = Set(picked.shown.map(\.order))
             for top in tree.tops { walk(top, depth: 0, under: [], inside: nil, shown: shown) }
 
             var out = UIOutline()
+            out.disabledDialogAction = buttons.contains { !nodes[$0].enabled }
             var kept = [Bool](repeating: false, count: lines.count)
             var told = 0, controlled = 0, textLeft = 0, controlsLeft = picked.left
             // Two budgets, what's visible first in each, so a long page's end never crowds out what's on the screen.
-            for visible in [true, false] {
-                for at in lines.indices where lines[at].visible == visible && lines[at].found {
+            for pass in 0...2 {
+                for at in lines.indices where lines[at].found {
+                    let priority = lines[at].control.map(buttons.contains) == true
+                    guard (priority ? 0 : lines[at].visible ? 1 : 2) == pass else { continue }
                     if lines[at].control != nil {
                         if controlled >= UIOutline.controlsCap { controlsLeft += 1; continue }
                         controlled += lines[at].text.count
@@ -258,7 +310,7 @@ struct UIOutline {
                 var text = plain(line.text)
                 out.told.formUnion(line.of)
                 if let control = line.control {
-                    out.controls.append(Control(order: control, name: redact(names[control] ?? "")))
+                    out.controls.append(Control(order: control, name: redact(names[control] ?? ""), dialogButton: buttons.contains(control)))
                     text = UIOutline.mark + text
                 }
                 said.append(String(repeating: "  ", count: line.depth) + text)
@@ -272,7 +324,7 @@ struct UIOutline {
             var left: [String] = []
             if controlsLeft > 0 { left.append("\(controlsLeft) more controls") }
             if textLeft > 0 { left.append("\(textLeft) more lines of text") }
-            if !left.isEmpty { out.left = "Left out: " + left.joined(separator: " and ") + ". find (a word) gives only what has it." }
+            if !left.isEmpty { out.left = "Left out: " + left.joined(separator: " and ") + ". Use find with a word or list of words." }
             // The whole at once, for a secret over two lines; a line at a time should that ever take an id's place with it.
             let whole = redact(said.joined(separator: "\n"))
             let marks = whole.components(separatedBy: UIOutline.mark).count - 1
@@ -290,14 +342,14 @@ struct UIOutline {
         func mark(_ at: Int) -> String {
             let node = nodes[at]
             let name = UIMap.name(node)
-            let kind = UIOutline.marks[node.role] ?? (["AXDialog", "AXSystemDialog"].contains(node.subrole) ? "dialog" : "")
+            let kind = UIOutline.marks[node.role] ?? (UIOutline.dialogs.contains(node.subrole) ? "dialog" : "")
             if kind.isEmpty { return name }
             return kind + (name.isEmpty ? "" : " “\(name)”")
         }
 
         func isMark(_ at: Int) -> Bool {
             let node = nodes[at]
-            if UIOutline.marks[node.role] != nil || (["AXDialog", "AXSystemDialog"].contains(node.subrole) && node.role != "AXWindow") { return true }
+            if UIOutline.marks[node.role] != nil || (UIOutline.dialogs.contains(node.subrole) && node.role != "AXWindow") { return true }
             // A named box (a group with a title, a landmark), when it holds something.
             return ["AXGroup", "AXTabGroup", "AXRadioGroup", "AXList", "AXTable", "AXOutline"].contains(node.role) && !node.pressable
                 && !UIMap.name(node).isEmpty && !tree.children[at].isEmpty
@@ -313,6 +365,38 @@ struct UIOutline {
                     name = tree.contents(at).joined(separator: " · ")
                 }
                 names[at] = UIMap.truncate(name, node.role == "AXRow" ? UIOutline.pieceCap : UIOutline.nameCap)
+            }
+            // Keep context separate from the control name and its uniqueness and safety checks.
+            if wordy {
+                var heading: (order: Int, text: String)?
+                let repeats = Dictionary(grouping: usable, by: { names[$0]?.lowercased() ?? "" })
+                for at in nodes.indices {
+                    let node = nodes[at]
+                    if node.role == "AXWebArea" || UIOutline.dialogs.contains(node.subrole) { heading = nil }
+                    if node.role == "AXHeading" {
+                        let own = UIMap.name(node)
+                        let source = own.isEmpty ? tree.inside(at).first { !tree.words($0).isEmpty } : at
+                        heading = source.map { ($0, UIMap.truncate($0 == at ? own : tree.words($0), 80)) }
+                    }
+                    guard let name = names[at], !name.isEmpty, node.web, !UIMap.isText(node) else { continue }
+                    let toggle = node.role == "AXCheckBox" || node.role == "AXRadioButton"
+                    if let heading, heading.text != name, (repeats[name.lowercased()]?.count ?? 0) > 1 {
+                        context[at] = heading.text
+                        sources[at, default: []].append(heading.order)
+                    }
+                    // A sibling immediately beside a named checkbox can disagree with its AX label.
+                    let next = at + 1
+                    if toggle, nodes.indices.contains(next), tree.up(next) == tree.up(at), nodes[next].role == "AXStaticText",
+                       node.frame.width > 0, nodes[next].frame.width > 0,
+                       abs(nodes[next].frame.midY - node.frame.midY) <= 8,
+                       (-6...28).contains(nodes[next].frame.minX - node.frame.maxX) {
+                        let words = tree.words(next)
+                        if !words.isEmpty, words != name {
+                            nearby[at] = UIMap.truncate(words, 80)
+                            sources[at, default: []].append(next)
+                        }
+                    }
+                }
             }
             // The words beside those with none: only words that are nobody else's (not in another row or button).
             let bare = usable.filter { names[$0]?.isEmpty != false && nodes[$0].frame.width > 0 && !windowButton(nodes[$0]) }
@@ -442,7 +526,11 @@ struct UIOutline {
             return gap >= -4 && gap <= 24
         }
 
-        func matches(_ text: String) -> Bool { find.isEmpty || text.lowercased().contains(find) }
+        func matches(_ text: String) -> Bool {
+            if find.isEmpty && alternatives.isEmpty { return true }
+            let words = text.lowercased()
+            return (!find.isEmpty && words.contains(find)) || alternatives.contains { words.contains($0) }
+        }
         func visible(_ at: Int) -> Bool { UIMap.isVisible(nodes[at], window: window) }
 
         mutating func add(_ text: String, _ at: Int, depth: Int, under: [Int]) {
@@ -484,6 +572,11 @@ struct UIOutline {
             }
             var notes: [String] = []
             if name.isEmpty, !windowButton(node), !UIMap.isSecure(node) { notes.append("no name, " + place(node.frame)) }
+            if let label = nearby[at] { notes.append("beside “" + label + "”") }
+            if let heading = context[at] { notes.append("after heading “" + heading + "”") }
+            if node.web, node.role == "AXButton", !name.isEmpty, sources[at] != nil, UIMap.name(node).isEmpty {
+                notes.append("nearby text, " + place(node.frame))
+            }
             if node.selected { notes.append("selected") }
             if node.focused { notes.append("has the cursor") }
             if !node.enabled { notes.append("greyed out") }

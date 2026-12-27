@@ -64,6 +64,7 @@ final class ComputerUse {
         /// A note stuck to one tab: where, with the tab as seen showing when it was read. Every act checks that tab
         /// is still the one its window shows, never acting on another.
         var tabPlace: NotePlace? = nil
+        var pin: OpenedTab? = nil
         /// Its chat's `places` count when it was read: a note stuck somewhere else since can't use it.
         var place = 0
         /// Read for a sticky note's own window (or tab), not `front: true` or another app: its acts go in the background.
@@ -209,17 +210,22 @@ final class ComputerUse {
                       _ fail: @escaping (String) -> Void) {
         let named = (args["app"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         // A sticky note's own window, as petal_look does, unless an app or what's in front is asked for.
+        let pin = assist.openedTab(args, caller: caller)
+        if args["tabId"] != nil {
+            guard pin != nil else { return fail(OpenedTab.missing) }
+            if args["front"] as? Bool == true || args["display"] as? Bool == true { return fail("Use tabId without front or display.") }
+        }
         let wantsFront = args["front"] as? Bool == true
         let wantsDisplay = args["display"] as? Bool == true
         // The run's own window on its hidden display: asked for (display: true: the one it opened last, or of the app
         // named), or the app named has one there. Never with front: true, which is what the person has in front.
-        let own = wantsFront ? nil : app.displays.window(for: caller, app: named, newest: wantsDisplay)
+        let own = wantsFront || pin != nil ? nil : app.displays.window(for: caller, app: named, newest: wantsDisplay)
         if wantsDisplay, own == nil {
             return fail(app.displays.display(for: caller) == nil
                 ? "You have no display of your own now. petal_apps open (on: \"display\") puts a window on one."
                 : "None of your windows\(named.isEmpty ? "" : " of \(named)") is on your display. petal_apps open puts one there.")
         }
-        let place = own == nil && named.isEmpty && !wantsFront ? app.claude.placed(caller) : nil
+        let place = pin?.place ?? (own == nil && named.isEmpty && !wantsFront ? app.claude.placed(caller) : nil)
         let target: NSRunningApplication?
         if let own {
             target = NSRunningApplication(processIdentifier: own.pid)
@@ -251,21 +257,32 @@ final class ComputerUse {
         case .focused: wanted = nil
         }
         if let own { wanted = own.window }
-        let find = args["find"] as? String ?? ""
+        let terms = (args["find"] as? [String] ?? [args["find"] as? String ?? ""]).map(UIMap.tidy).filter { !$0.isEmpty }
+        guard terms.count <= 20 else { return fail("Use up to 20 phrases in find.") }
+        let find = terms.first ?? ""
+        let wait = UIOutline.Wait(args)
+        if args["waitFor"] != nil || args["waitGone"] != nil, wait == nil { return fail("Give one nonempty waitFor or waitGone phrase.") }
+        let until = ProcessInfo.processInfo.systemUptime + (wait?.seconds ?? 0)
+        let token = wait == nil ? nil : self.token(caller, task: sessions[caller]?.task ?? "", gone: gone)
+        if wait != nil, token == nil { return fail(Self.stoppedText) }
         // A note stuck to one tab reads its window only while that tab is the one showing, checked before and after.
         let tabPlace = place.flatMap { $0.kind == .tab && $0.tab != nil ? $0 : nil }
         let stuck = places[caller, default: 0]
-        Self.readQueue.async {
+        let requested = wanted
+        let initialMap = maps[caller]?.id
+        @Sendable func poll(_ wanted: CGWindowID?) {
             // Its caller went while this waited its turn: nothing is read for nobody.
             if gone?() == true { return }
+            if token?.stopped == true { return DispatchQueue.main.async { fail(Self.stoppedText) } }
             if let tabPlace, case let state = ClaudePanel.tabState(tabPlace), state.showing == nil {
+                if pin != nil { return DispatchQueue.main.async { fail(OpenedTab.switched) } }
                 return DispatchQueue.main.async {
                     MainActor.assumeIsolated { if state == .another { self.waitsFor(caller, .tab) } }
                     fail(ClaudePanel.tabWords(state, browser: tabPlace.appName))
                 }
             }
             // Read again if the vault (or a secret Petal typed) changed meanwhile: nothing goes out unchecked against it.
-            let settled = Reader.view(pid: pid, window: wanted, find: find)
+            let settled = Reader.view(pid: pid, window: wanted, find: find, alternatives: Array(terms.dropFirst()), wait: wait)
             let after = tabPlace.map { ClaudePanel.tabState($0) }
             let seen = after?.showing
             DispatchQueue.main.async {
@@ -292,19 +309,31 @@ final class ComputerUse {
                     var stuckTab: NotePlace?
                     if let tabPlace {
                         guard let seen, seen.window == reading.windowID else {
+                            if pin != nil { return fail(OpenedTab.switched) }
                             if after == .another { self.waitsFor(caller, .tab) }
                             return fail(ClaudePanel.tabWords(after ?? .unsure(.unknown), browser: tabPlace.appName))
                         }
-                        self.app.claude.tabSeen(note: caller, was: tabPlace, tab: seen.tab, window: seen.window)
+                        if let pin {
+                            guard pin.current else { return fail(OpenedTab.missing) }
+                        } else { self.app.claude.tabSeen(note: caller, was: tabPlace, tab: seen.tab, window: seen.window) }
                         var now = tabPlace
                         if let tab = now.tab { now.tab = NoteRules.follow(tab, to: seen.tab, keepWords: true) }
                         now.window = seen.window
                         stuckTab = now
                     }
+                    if token?.stopped == true { return fail(Self.stoppedText) }
+                    if wait != nil, self.maps[caller]?.id != initialMap { return fail("Another read replaced this wait.") }
+                    if let wait, !reading.matched {
+                        guard let id = reading.windowID, ProcessInfo.processInfo.systemUptime < until else {
+                            return fail("Timed out waiting for text to " + (wait.gone ? "disappear" : "appear") + ". Call petal_ui for the current view.")
+                        }
+                        Self.readQueue.asyncAfter(deadline: .now() + 0.25) { poll(id) }
+                        return
+                    }
                     let (entries, first) = self.numbered(reading, for: caller)
                     let made = Map(pid: pid, bundle: bundle, appName: name, window: window, windowID: reading.windowID,
                                    windowFrame: reading.windowFrame, lists: reading.lists, fingerprint: reading.fingerprint,
-                                   entries: entries, first: first, count: entries.count, made: Date(), tabPlace: stuckTab, place: stuck,
+                                   entries: entries, first: first, count: entries.count, made: Date(), tabPlace: stuckTab, pin: pin, place: stuck,
                                    ownPlace: place != nil || hidden, hidden: hidden)
                     // A search that found no control hands out no ids, so those of the look before it stay good.
                     let kept = !find.isEmpty && entries.isEmpty && self.maps[caller].map { $0.pid == pid && $0.windowID == made.windowID } == true
@@ -313,6 +342,7 @@ final class ComputerUse {
                     // Its tab shows again: the note no longer waits for that.
                     if place != nil, self.agent(caller)?.needs == Background.Reason.tab.status { self.waitsFor(caller, nil) }
                     var result: [String: Any] = ["app": name, "window": reading.title, "view": reading.outline.numbered(from: first)]
+                    if let pin { result["tabId"] = pin.handle }
                     if hidden { result["display"] = "This window is on your own display: the person doesn't see it, and petal_act works in it without a pointer and without bringing anything forward." }
                     if !reading.outline.left.isEmpty { result["more"] = reading.outline.left }
                     if reading.timedOut { result["partial"] = "The window is big: this is what Petal read in time." }
@@ -335,6 +365,7 @@ final class ComputerUse {
                 }
             }
         }
+        Self.readQueue.async { poll(requested) }
     }
 
     /// What `reading` found, by the ids it's told under: they go on from the last look's of this caller, so an act sent
@@ -381,6 +412,11 @@ final class ComputerUse {
                 ? "Call petal_ui first: ids come from it, and last until the next petal_ui or 5 minutes."
                 : "Call petal_ui first (with app for another app): Petal only uses a window it has looked at.")
         }
+        if args["tabId"] != nil {
+            guard let pin = assist.openedTab(args, caller: caller), map.pin?.handle == pin.handle else {
+                return fail("Read that tab with petal_ui and its tabId first.")
+            }
+        }
         var entry: Entry?
         if byElement.contains(action) {
             guard !id.isEmpty else { return fail("Give the id of a control from petal_ui (like e12).") }
@@ -389,6 +425,9 @@ final class ComputerUse {
         } else if !id.isEmpty {
             guard let found = map.entries[id] else { return fail(Self.unknown(id, in: map)) }
             entry = found
+        }
+        if map.pin != nil, entry?.node.web != true || ["key", "menu", "choose"].contains(action) || entry?.node.role == "AXPopUpButton" {
+            return fail("With tabId use a page control. Browser shortcuts, menus and toolbar controls can affect other tabs.")
         }
         let named = (args["app"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         if !named.isEmpty, named.caseInsensitiveCompare(map.appName) != .orderedSame, named.caseInsensitiveCompare(map.bundle) != .orderedSame {
@@ -406,6 +445,9 @@ final class ComputerUse {
         options.text = args["text"] as? String ?? ""
         options.replace = args["replace"] as? Bool ?? true
         options.submit = args["submit"] as? Bool ?? false
+        if map.pin != nil, options.submit {
+            return fail("Return can go to another tab. Type without submit, then press the page’s button by id.")
+        }
         options.direction = (args["direction"] as? String ?? "").lowercased()
         options.read = args["read"] as? Bool
         let thing = entry.map { UIMap.truncate($0.said.isEmpty ? UIMap.name($0.node) : $0.said, 60) } ?? ""
@@ -831,6 +873,7 @@ final class ComputerUse {
     private func stale(_ job: Job) -> String? {
         if job.cancel.stopped || sessions[job.caller]?.stopped == true { return whyStopped(job) }
         if let refusal = refusal(for: job.bundle, name: job.appName) { return refusal }
+        if job.map.pin?.current == false { return OpenedTab.missing }
         if job.map.place != places[job.caller, default: 0] { return Self.moved }
         if app.displays.foreign(window: job.map.windowID, to: job.caller) { return Self.anothers(job.appName) }
         guard let map = maps[job.caller], map.id == job.map.id, Date().timeIntervalSince(map.made) <= UIMap.lifetime else {
@@ -866,7 +909,9 @@ final class ComputerUse {
         lastCaller = job.caller
         sessions[job.caller]?.last = Date()
         if let error = stale(job) { job.fail(error); return finished() }
-        let map = maps[job.caller] ?? job.map
+        var map = maps[job.caller] ?? job.map
+        // Browser fields use the existing guarded background path. Never activate a browser to send keys.
+        if Browsers.kind(map.bundle) != nil && ["type", "focus", "key"].contains(job.action) { map.ownPlace = true }
         // What it's doing, as its chat's activity: shielded here, where it's made, with no wait and no hop (so
         // captions can't arrive out of order), and only for the turn this job belongs to (`stale` just said it isn't over).
         if let agent = agent(job.caller), sessions[job.caller].map({ $0.turn == "\(agent.turn)" }) ?? false {
@@ -936,7 +981,9 @@ final class ComputerUse {
             var outcome = Acting.Outcome()
             if let tabPlace = map.tabPlace, case let state = ClaudePanel.tabState(tabPlace), state.showing == nil {
                 // Another tab showing: the note waits for its tab. Petal can't tell which: said so, never "switch tabs".
-                if state == .another { outcome.needs = .tab } else { outcome.error = ClaudePanel.tabWords(state, browser: tabPlace.appName) }
+                if map.pin != nil { outcome.error = OpenedTab.switched }
+                else if state == .another { outcome.needs = .tab }
+                else { outcome.error = ClaudePanel.tabWords(state, browser: tabPlace.appName) }
             } else if !cancel.stopped {
                 let checked = Acting.prepare(job.action, entry: job.entry, map: map, options: job.options)
                 if let error = checked.error {
@@ -1037,7 +1084,7 @@ final class ComputerUse {
             // A tab note's tab must still be the one its window shows.
             if let tabPlace = map.tabPlace, case let state = ClaudePanel.tabState(tabPlace), state.showing == nil {
                 return DispatchQueue.main.async {
-                    MainActor.assumeIsolated { self.cursor.rest(); job.fail(ClaudePanel.tabWords(state, browser: tabPlace.appName)); self.finished() }
+                    MainActor.assumeIsolated { self.cursor.rest(); job.fail(map.pin == nil ? ClaudePanel.tabWords(state, browser: tabPlace.appName) : OpenedTab.switched); self.finished() }
                 }
             }
             let prepared = Acting.prepare(job.action, entry: job.entry, map: map, options: job.options)
@@ -1058,7 +1105,7 @@ final class ComputerUse {
                                 // Right before the change: a tab note's tab still showing, then the window (its title
                                 // is the tab's), what's selected in it, what has the keyboard and the control, again.
                                 if let tabPlace = map.tabPlace, case let state = ClaudePanel.tabState(tabPlace), state.showing == nil {
-                                    outcome.error = ClaudePanel.tabWords(state, browser: tabPlace.appName)
+                                    outcome.error = map.pin == nil ? ClaudePanel.tabWords(state, browser: tabPlace.appName) : OpenedTab.switched
                                 } else {
                                     let checked = Acting.prepare(job.action, entry: job.entry, map: map, options: job.options, known: prepared)
                                     // A note's act, decided while its window was in front: still so, and the person
@@ -1110,6 +1157,10 @@ final class ComputerUse {
     private func done(_ job: Job, _ outcome: Acting.Outcome) {
         if !job.quiet { cursor.rest() }
         // Accessibility couldn't press this button on a visible window: a real click does, once the person lets it.
+        if outcome.needsRealClick, job.map.pin != nil {
+            finished()
+            return job.fail("A real click could land in another tab. Press this control yourself.")
+        }
         if outcome.needsRealClick, !job.cancel.stopped, !Headless.on, let entry = job.entry, !job.map.hidden, !job.quiet {
             finished()
             askRealClick(job, entry: entry, copies: outcome.copyWatch)
@@ -1264,9 +1315,27 @@ final class ComputerUse {
             if settle > 0 { usleep(settle) }
             if cancel.stopped { return DispatchQueue.main.async { MainActor.assumeIsolated { without(initial) } } }
             if let tabPlace = map.tabPlace, ClaudePanel.tabState(tabPlace).showing == nil {
-                return DispatchQueue.main.async { MainActor.assumeIsolated { without(initial) } }
+                return DispatchQueue.main.async { MainActor.assumeIsolated { without(initial.merging(["next": OpenedTab.switched]) { _, new in new }) } }
             }
-            let settled = Reader.view(pid: map.pid, window: map.windowID)
+            var settled = Reader.view(pid: map.pid, window: map.windowID)
+            // Give changing web dialogs a short, bounded quiet period.
+            if settle > 0, Browsers.kind(map.bundle) != nil, let first = settled, !first.vaultUnreadable {
+                let deadline = ProcessInfo.processInfo.systemUptime + 2
+                var stable = 0
+                while !cancel.stopped, ProcessInfo.processInfo.systemUptime < deadline {
+                    usleep(220_000)
+                    if cancel.stopped { break }
+                    if let pin = map.pin, !pin.showing(in: map.windowID) {
+                        return DispatchQueue.main.async { MainActor.assumeIsolated { without(initial.merging(["next": OpenedTab.switched]) { _, new in new }) } }
+                    }
+                    let next = Reader.view(pid: map.pid, window: map.windowID)
+                    stable = next?.outline.marked == settled?.outline.marked ? stable + 1 : 0
+                    settled = next
+                    guard let next, !next.vaultUnreadable, !next.gone else { break }
+                    if stable >= 2, !next.outline.disabledDialogAction { break }
+                }
+            }
+            let finalReading = settled
             let after = map.tabPlace.map { ClaudePanel.tabState($0) }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -1274,10 +1343,15 @@ final class ComputerUse {
                     guard !cancel.stopped,
                           self.refusal(for: map.bundle, name: map.appName) == nil,
                           self.places[caller, default: 0] == stuck,
-                          let reading = settled, !reading.vaultUnreadable, !reading.gone, let window = reading.window,
+                          self.maps[caller]?.id == map.id,
+                          let reading = finalReading, !reading.vaultUnreadable, !reading.gone, let window = reading.window,
                           !self.app.displays.foreign(reading.windowFrame, to: caller),
                           !self.app.displays.foreign(window: reading.windowID, to: caller) else {
                         reply["next"] = "The window may have changed: call petal_ui again before using more ids."
+                        return without(reply)
+                    }
+                    if let pin = map.pin, !pin.current || after?.showing?.window != reading.windowID {
+                        reply["next"] = OpenedTab.switched
                         return without(reply)
                     }
                     var stuckTab = map.tabPlace
@@ -1286,7 +1360,7 @@ final class ComputerUse {
                             reply["next"] = "The window may have changed: call petal_ui again before using more ids."
                             return without(reply)
                         }
-                        self.app.claude.tabSeen(note: caller, was: tabPlace, tab: seen.tab, window: seen.window)
+                        if map.pin == nil { self.app.claude.tabSeen(note: caller, was: tabPlace, tab: seen.tab, window: seen.window) }
                         var now = tabPlace
                         if let tab = now.tab { now.tab = NoteRules.follow(tab, to: seen.tab, keepWords: true) }
                         now.window = seen.window
@@ -1296,10 +1370,22 @@ final class ComputerUse {
                     let hidden = self.app.displays.holds(reading.windowFrame, for: caller)
                     let made = Map(pid: map.pid, bundle: map.bundle, appName: map.appName, window: window, windowID: reading.windowID,
                                    windowFrame: reading.windowFrame, lists: reading.lists, fingerprint: reading.fingerprint,
-                                   entries: entries, first: first, count: entries.count, made: Date(), tabPlace: stuckTab, place: stuck,
+                                   entries: entries, first: first, count: entries.count, made: Date(), tabPlace: stuckTab, pin: map.pin, place: stuck,
                                    ownPlace: map.ownPlace, hidden: hidden)
                     self.maps[caller] = made
                     self.keepSweeping()
+                    if let pin = map.pin { reply["tabId"] = pin.handle }
+                    if job.action == "press", job.options.read == nil, initial["failed"] == nil,
+                       let old = job.entry, old.node.role == "AXCheckBox",
+                       let current = entries.first(where: { CFEqual($0.value.element, old.element) }),
+                       let value = UIMap.checkboxChange(from: old.meaning, to: current.value.meaning) {
+                        reply["id"] = current.key
+                        reply["value"] = value
+                        let actions = reading.outline.dialogActions(from: first)
+                        if !actions.isEmpty { reply["dialogActions"] = actions }
+                        reply["next"] = "Only the new ids apply. Use petal_ui for the full view."
+                        return job.send(reply)
+                    }
                     reply["window"] = reading.title
                     reply["view"] = reading.outline.numbered(from: first)
                     if reading.wordless { reply["wordless"] = Self.wordless }
@@ -1501,6 +1587,7 @@ enum Reader {
         var entries: [ComputerUse.Entry?] = []
         /// Out of time: what holds an element that wasn't read, by order. Those can't be compared later.
         fileprivate var cut: Set<Int> = []
+        var matched = false
         /// Its words couldn't all be checked for a secret shown in pieces, so only its controls are told.
         var wordless = false
         /// What `view` makes those from: every element read, redacted and as read, and how many rows a list has when
@@ -1513,12 +1600,12 @@ enum Reader {
 
     /// The window read for petal_ui: its text with ids, and each id's control. Read again when the vault (or a secret
     /// Petal typed) changed meanwhile, so nothing goes out unchecked against it; nil when it kept changing.
-    static func view(pid: pid_t, window: UInt32?, find: String = "") -> Reading? {
+    static func view(pid: pid_t, window: UInt32?, find: String = "", alternatives: [String] = [], wait: UIOutline.Wait? = nil) -> Reading? {
         VaultIndex.settled { vault in
             var reading = read(pid: pid, window: window, budget: 1.5)
             guard reading.window != nil, !reading.vaultUnreadable, !reading.gone else { return reading }
             func told(words: Bool = true) -> UIOutline {
-                UIOutline.make(reading.walked, window: reading.windowFrame, title: reading.title, find: find, rows: reading.rows, words: words,
+                UIOutline.make(reading.walked, window: reading.windowFrame, title: reading.title, find: find, alternatives: alternatives, rows: reading.rows, words: words,
                                redact: vault.redacted)
             }
             reading.outline = told()
@@ -1541,6 +1628,11 @@ enum Reader {
                     reading.wordless = true
                     reading.outline = told(words: false)
                 }
+            }
+            if let wait, reading.joinedWhole {
+                let probe = UIOutline.make(reading.walked, window: reading.windowFrame, title: reading.title, find: wait.phrase,
+                                           rows: reading.rows, redact: vault.redacted)
+                reading.matched = wait.matches(probe, partial: reading.timedOut)
             }
             let tree = UIOutline.Tree(reading.whole)
             for control in reading.outline.controls {
@@ -2560,13 +2652,18 @@ enum Acting {
                 // again (or leave that window): it says how much went, and never presses Return after it.
                 var typed = false
                 // A native field takes its new value directly; a web page's needs keys, so its page hears them.
-                if !node.web, UIMap.isText(node) {
-                    switch insert(options.text, into: element, replace: options.replace, cancel: cancel, gate: gate) {
+                // A pinned tab only takes element-addressed writes. Posted keys target a process.
+                if !node.web || map.pin != nil, UIMap.isText(node) {
+                    switch insert(options.text, into: element, replace: options.replace, cancel: cancel, gate: gate, pinned: map.pin != nil) {
                     case .done:
                         typed = true
                         sent = options.text.utf16.count
                     case .unsure:
                         // Never typed a second time: it may be there already.
+                        if map.pin != nil {
+                            outcome.error = "Petal couldn’t confirm the field changed. Read the tab before typing again."
+                            return
+                        }
                         typed = true
                         say("Petal may not have typed it (the field didn't say what it holds now): call petal_ui to see \(name) before typing again.")
                     case .no: break
@@ -2574,6 +2671,10 @@ enum Acting {
                     }
                 }
                 // Keys (the text, or Return) go wherever the keyboard is: only once it's this field, never a password field.
+                if map.pin != nil, !typed {
+                    outcome.error = "This field doesn’t accept text directly. No keys were sent."
+                    return
+                }
                 var submit = options.submit
                 if !typed || submit {
                     let unsent = "It was typed, not sent: \(map.appName)'s window went behind before Return, and Petal doesn't bring it forward for a note. Press its send button with petal_act instead."
@@ -2994,7 +3095,7 @@ enum Acting {
     /// selected), then reads back what changed: `done` when the text is there, `no` when nothing changed (keys may
     /// type it), `unsure` when it can't tell, which is never typed again. `stopped`: the gate refused it (a Stop, or the
     /// person), nothing set; its reads all come before the gate, and the value is set right after it.
-    static func insert(_ text: String, into element: AXUIElement, replace: Bool, cancel: Cancel, gate: Background.Gate) -> Insertion {
+    static func insert(_ text: String, into element: AXUIElement, replace: Bool, cancel: Cancel, gate: Background.Gate, pinned: Bool = false) -> Insertion {
         let attribute = replace ? kAXValueAttribute : kAXSelectedTextAttribute
         var settable: DarwinBoolean = false
         guard AXUIElementIsAttributeSettable(element, attribute as CFString, &settable) == .success, settable.boolValue else { return .no }
@@ -3003,8 +3104,21 @@ enum Acting {
         let count = characters(element)
         let selection = selectedRange(element)
         guard let set = gate.mutate({ AXUIElementSetAttributeValue(element, attribute as CFString, text as CFString) }) else { return .stopped }
-        guard set == .success else { return .no }
-        let after: String? = Windows.value(element, kAXValueAttribute)
+        guard set == .success else { return pinned && set == .cannotComplete ? .unsure : .no }
+        var after: String? = Windows.value(element, kAXValueAttribute)
+        // Chromium may acknowledge a write before its renderer updates the Accessibility tree.
+        // Read the same element again, never repeat the write or send keys on an uncertain result.
+        if pinned {
+            for _ in 0..<10 where after == before || after == nil {
+                guard !cancel.stopped else { return .stopped }
+                usleep(40_000)
+                after = Windows.value(element, kAXValueAttribute)
+            }
+            guard let after, let before, replace || selection != nil else { return .unsure }
+            let confirmed = Background.typed(before: before, after: after, text: text, replace: replace,
+                                             at: selection?.location, replaced: selection?.length ?? 0)
+            return confirmed == .done ? .done : .unsure
+        }
         if replace {
             guard let after else { return .unsure }
             // Only the whole value as asked is done: the old text merely holding it ("Send the invoice today" for
@@ -3329,7 +3443,8 @@ enum Acting {
     /// (Background.check).
     static func changeGate(_ map: ComputerUse.Map, cancel: Cancel, note: Bool) -> Background.Gate {
         Background.Gate {
-            note ? Background.check(stopped: { cancel.stopped }, note: { situation(map) })
+            if let pin = map.pin, !pin.showing(in: map.windowID) { return .interrupted(.unsure) }
+            return note ? Background.check(stopped: { cancel.stopped }, note: { situation(map) })
                 : Background.check(stopped: { cancel.stopped }, read: { nil })
         }
     }

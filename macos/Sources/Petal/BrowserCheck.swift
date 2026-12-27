@@ -559,6 +559,16 @@ private final class BrowserChecker {
 
         var pid: pid_t = 0
         var profile = ""
+        step("an unknown tab never falls back to what is in front") {
+            let unknown = UUID().uuidString
+            let list = call("petal_apps", ["action": "list_tabs"])
+            expect((list["tabs"] as? [[String: String]])?.isEmpty == true, "a new caller sees no tabs")
+            let close = call("petal_apps", ["action": "close_tab", "tabId": unknown])
+            expect(error(close) == OpenedTab.missing && cards.isEmpty, "unknown tab refused before asking")
+            let look = call("petal_look", ["tabId": unknown])
+            expect(error(look) == OpenedTab.missing && look["window"] == nil, "unknown tab reveals no window")
+            return "no window read or closed"
+        }
         step("open: asked once, then a browser of its own") {
             let none = browser("read")
             expect(error(none).contains("no browser open"), "read before open says there's none (\(none))")
@@ -1256,6 +1266,8 @@ private final class BrowserChecker {
             opening = begin("petal_browser", ["action": "open", "address": base() + "/two"], task: "starting two")
             expect(pump(8, answer: .once) { !self.runProcesses().isEmpty } && opening.reply == nil, "a second launch is under way")
             let second = runProcesses().first ?? 0
+            expect(RunApps.isRun(second) && RunApps.running(bundle: "org.chromium.headless-shell"),
+                   "a second launch also blocks tab lookups from the moment its process appears")
             began = Date()
             app.config.set("runDisplays", false)
             expect(pump(4, answer: .no) { opening.reply != nil && !self.alive(second) && self.profileFolders().isEmpty },
