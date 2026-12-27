@@ -106,7 +106,7 @@
   },
   {
     "name": "petal_apps",
-    "description": "Open, focus, hide or quit an app by name or bundle id. open takes a web address or document path. With runDisplays, on: display gives a hidden window (default for helpers and outside agents), on: screen uses the person's screen (default for quick chat). Only new windows move. Runs wait their turn. Quit asks except for an unseen app you started there. Use petal_browser for your own browser.\nopen_tab opens a web address in the person's browser. With Automation in an open Chromium window it can return tabId for petal_ui, petal_look and petal_act. Background opens are untracked. list_tabs lists your tracked tabs. close_tab (tabId) always asks and needs that tab showing in front.",
+    "description": "Open, focus, hide or quit an app by name or bundle id. open takes a web address or document path. With runDisplays, on: display gives a hidden window (default for helpers and outside agents), on: screen uses the person's screen (default for quick chat). Only new windows move. Runs wait their turn. Quit asks except for an unseen app you started there. Use petal_browser for your own browser.\nBefore open_tab, warn that opening a web address can bring the person’s browser forward. With Automation in an open Chromium window it can return tabId for petal_ui, petal_look and petal_act. Background opens are untracked. list_tabs lists your tracked tabs. close_tab (tabId) always asks and needs that tab showing in front.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -135,7 +135,7 @@
         },
         "background": {
           "type": "boolean",
-          "description": "open_tab: open the tab without bringing the browser to the front (default false)"
+          "description": "open_tab: ask macOS to keep the browser behind (default false). The browser can still take focus."
         },
         "on": {
           "type": "string",
