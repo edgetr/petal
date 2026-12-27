@@ -219,7 +219,6 @@ struct ViewerRail: View {
                 }
                 .padding(.top, 20).padding(.horizontal, 20).padding(.bottom, 20)
             }
-            .scrollIndicators(.never)
             .onChange(of: model.current) { _, now in withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { scroller.scrollTo(now) } }
         }
     }

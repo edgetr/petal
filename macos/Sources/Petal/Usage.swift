@@ -58,7 +58,7 @@ final class Usage {
     func spentText(_ provider: Provider) -> String? {
         guard PetalApp.shared.usesAPIKey(provider) else { return nil }
         let spent = spentMonth == Self.month() ? spentBy[provider] ?? 0 : 0
-        return (spent > 0 && spent < 0.01 ? "Under $0.01" : String(format: "$%.2f", spent)) + " this month"
+        return UsageText.spend(spent)
     }
 
     /// The chat's AI's.
@@ -95,8 +95,12 @@ final class Usage {
     var help: String { PetalApp.shared.chatProvider.flatMap { helpBy[$0] } ?? "" }
     @ObservationIgnored private var timer: Timer?
 
-    /// The fullest limit: what the ring shows.
-    var worst: UsageLimit? { limits.max { $0.percent < $1.percent } }
+    /// Keep the last readings in Settings on a failed check, but don't warn in chat from stale numbers.
+    var worst: UsageLimit? {
+        guard help.isEmpty else { return nil }
+        let now = Date()
+        return limits.filter { ($0.resetsAt ?? .distantFuture) > now }.max { $0.percent < $1.percent }
+    }
 
     func start(enabled: @escaping () -> Bool) {
         timer?.invalidate()
@@ -199,7 +203,7 @@ final class Usage {
             // Asked too often: wait as long as it says (5 minutes if it doesn't), and keep showing the last numbers.
             let after = ((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After")).flatMap(Double.init) ?? 300
             claudeWait = Date().addingTimeInterval(max(60, after))
-            if limitsBy[.claude]?.isEmpty != false { helpBy[.claude] = "Anthropic's usage check is busy; trying again in a few minutes." }
+            helpBy[.claude] = "Anthropic’s usage check is busy. Petal will try again later."
             return
         }
         guard status == 200, let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {

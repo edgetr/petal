@@ -1264,7 +1264,7 @@ struct ClaudePanelView: View {
             Text("Petal AI").font(.system(size: TextSize.heading, weight: .semibold))
             // What's left of the plan, only once it's nearly gone: the ring and Settings show it the rest of the time.
             if let worst = app.usage.worst, worst.percent >= 0.9 {
-                Text("\(Int(((1 - worst.percent) * 100).rounded()))% left" + (worst.resetsAt.map { ", resets in " + PetalApp.until($0) } ?? ""))
+                Text(UsageText.share(1 - worst.percent) + " left" + (worst.resetsAt.map { ", resets in " + PetalApp.until($0) } ?? ""))
                     .font(.system(size: TextSize.callout))
                     .foregroundStyle(Color(red: 1, green: 0.42, blue: 0.54))
             }
@@ -1312,7 +1312,8 @@ struct ClaudePanelView: View {
             RoundButton(symbol: panel.chatsOpen ? "bubble.left.and.text.bubble.right.fill" : "clock.arrow.circlepath", size: 22) {
                 panel.chatsOpen.toggle()
             }
-            .help("Your chats").accessibilityLabel("Your chats")
+            .help(panel.chatsOpen ? "Back to chat" : "Your chats")
+            .accessibilityLabel(panel.chatsOpen ? "Back to chat" : "Your chats")
             RoundButton(symbol: "xmark", size: 22) { panel.close() }
                 .accessibilityLabel("Close chat")
         }
@@ -1399,8 +1400,12 @@ struct ClaudePanelView: View {
                         if !quote.source.isEmpty { Text(quote.source).font(.system(size: TextSize.small)).foregroundStyle(.secondary) }
                         Button { panel.quotes.removeAll { $0 == quote } } label: {
                             Image(systemName: "xmark").font(.system(size: TextSize.micro, weight: .bold)).foregroundStyle(.secondary)
+                                .frame(width: 18, height: 18).contentShape(.rect)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Remove quote")
+                        .accessibilityValue(String(quote.text.prefix(48)))
+                        .help("Remove quote")
                     }
                     .padding(.horizontal, 10).frame(height: 28)
                     .glassEffect(.clear, in: .capsule)
@@ -1412,15 +1417,17 @@ struct ClaudePanelView: View {
                         Text(url.lastPathComponent).font(.system(size: TextSize.callout)).lineLimit(1).truncationMode(.middle)
                         Button { panel.attachments.removeAll { $0 == url } } label: {
                             Image(systemName: "xmark").font(.system(size: TextSize.micro, weight: .bold)).foregroundStyle(.secondary)
+                                .frame(width: 18, height: 18).contentShape(.rect)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Remove \(url.lastPathComponent)")
+                        .help("Remove attachment")
                     }
                     .padding(.horizontal, 10).frame(height: 28)
                     .glassEffect(.clear, in: .capsule)
                 }
             }
         }
-        .scrollIndicators(.never)
     }
 
     private func submit() {
@@ -1468,7 +1475,10 @@ struct ConversationView: View {
                             Text(text).font(.system(size: TextSize.body)).foregroundStyle(.secondary).lineLimit(2)
                                 .padding(.horizontal, 12).padding(.vertical, 6)
                                 .background(.white.opacity(0.06), in: .rect(cornerRadius: Radius.tile))
-                            RoundButton(symbol: "xmark", size: 18) { agent.unqueue(index) }.help("Don't send it")
+                            RoundButton(symbol: "xmark", size: 18) { agent.unqueue(index) }
+                                .accessibilityLabel("Remove queued message")
+                                .accessibilityValue(String(text.prefix(48)))
+                                .help("Don't send it")
                         }
                     }
                     // Left from before (Petal quit while it worked): sent with the next message, or now.
@@ -1482,7 +1492,6 @@ struct ConversationView: View {
                 }
                 .padding(.vertical, 2)
             }
-            .scrollIndicators(.never)
             .frame(maxHeight: (Screens.main?.frame.height ?? 900) * 0.5)
             .fixedSize(horizontal: false, vertical: true)
             .onChange(of: agent.messages.count) { _, _ in

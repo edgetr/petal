@@ -279,6 +279,7 @@ h1 em {
 .papers {
   display: flex;
   justify-content: center;
+  align-items: start;
   position: relative;
   width: fit-content;
   margin: clamp(56px, 4vw, 80px) auto clamp(60px, 6vw, 104px);
@@ -288,7 +289,8 @@ h1 em {
   --size: clamp(170px, 15.4vw, 226px);
   position: relative;
   width: var(--size);
-  height: var(--size);
+  min-height: var(--size);
+  overflow-wrap: anywhere;
   padding: calc(var(--size) * 0.095) calc(var(--size) * 0.09);
   margin-inline: calc(var(--size) * 0.045);
   text-align: left;
@@ -368,7 +370,8 @@ h1 em {
 }
 .paper small {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 2px 8px;
   font-size: 12.5px;
   letter-spacing: normal;
   color: var(--name);
@@ -818,28 +821,26 @@ figure {
     margin-top: 12px;
   }
   .papers {
-    display: block;
+    /* Let the top pair grow with the text before placing the third note. */
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
     width: 88vw;
-    height: 336px;
+    min-height: 336px;
     margin: 56px auto 32px;
   }
   .paper {
     --size: 164px;
-    position: absolute;
     margin: 0;
-  }
-  .green {
-    top: 0;
-    left: 0;
   }
   .blue {
     top: 18px;
-    left: auto;
-    right: 0;
+    justify-self: end;
   }
   .orange {
-    top: 160px;
-    left: calc(50% - 82px);
+    grid-column: 1 / -1;
+    justify-self: center;
+    top: 6px;
   }
   .hint {
     font-size: 21px;
@@ -901,10 +902,6 @@ figure {
   }
   .paper p {
     font-size: 14px;
-  }
-  .orange {
-    left: 50%;
-    margin-left: max(-82px, -22.5vw);
   }
 }
 @media (prefers-reduced-motion: no-preference) {

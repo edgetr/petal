@@ -20,6 +20,9 @@ swiftc -parse-as-library -O -o "$out/systemdock" Sources/Petal/SystemDockRules.s
 # less is (ConfigRules).
 swiftc -parse-as-library -O -o "$out/configrules" Sources/Petal/ConfigRules.swift Sources/Petal/WelcomeAI.swift checks/ConfigRulesCheck.swift
 "$out/configrules"
+# Plan limits and monthly spending in Settings and chat, with synthetic values only.
+swiftc -parse-as-library -O -o "$out/usage" Sources/Petal/UsageText.swift checks/UsageTextCheck.swift
+"$out/usage"
 # Claude Code or Codex from claudePath or codexPath: run only when it's that app as its maker signed it, never a script
 # or a program signed otherwise (MakerSigned, against throwaway copies; the real ones on this Mac when there are).
 swiftc -parse-as-library -O -o "$out/makersigned" Sources/Petal/MakerSigned.swift checks/MakerSignedCheck.swift

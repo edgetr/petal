@@ -210,20 +210,23 @@ struct UsageRow: View {
                       : "What Petal AI spent on your key. Anthropic’s site has the bill.")
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                if app.usage.limits.isEmpty {
-                    Text(app.usage.help.isEmpty ? "Checking your usage…" : app.usage.help)
+                let limits = app.usage.limits
+                let help = app.usage.help
+                if !help.isEmpty || limits.isEmpty {
+                    Text(help.isEmpty ? "Checking your usage…" : (limits.isEmpty ? help : "Last known usage. " + help))
                         .font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                ForEach(app.usage.limits, id: \.label) { limit in
+                ForEach(limits, id: \.label) { limit in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(limit.label).font(.system(size: TextSize.body))
                             Spacer()
-                            if let reset = limit.resetsAt {
+                            if let reset = limit.resetsAt, reset > Date() {
                                 Text("Resets in \(reset, style: .relative)").font(.system(size: TextSize.small)).foregroundStyle(.secondary)
                             }
-                            Text("\(Int(limit.percent * 100))%").font(.system(size: TextSize.callout).monospacedDigit())
-                                .frame(width: SettingsLook.value, alignment: .trailing)
+                            Text(UsageText.share(limit.percent)).font(.system(size: TextSize.callout).monospacedDigit())
+                                .fixedSize().frame(minWidth: SettingsLook.value, alignment: .trailing)
                         }
                         ProgressView(value: limit.percent).tint(Self.color(limit.percent))
                     }
@@ -289,6 +292,8 @@ struct PrivateApps: View {
                 Text(Apps.name(id)).font(.system(size: TextSize.body))
                 Spacer(minLength: 8)
                 RoundButton(symbol: "xmark") { app.config.set("aiNeverLook", ids.filter { $0 != id }) }
+                    .accessibilityLabel("Remove \(Apps.name(id)) from private apps")
+                    .help("Remove from private apps")
             }
         }
         SettingRow(title: title) {
@@ -364,6 +369,9 @@ struct Memories: View {
                 Text(memory.text).font(.system(size: TextSize.body)).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 RoundButton(symbol: "xmark") { app.assist.forget(id: memory.id, matching: nil) }
+                    .accessibilityLabel("Forget this memory")
+                    .accessibilityValue(memory.text)
+                    .help("Forget this memory")
             }
         }
     }
@@ -379,6 +387,8 @@ struct AllowedList: View {
                 AllowedKindName(kind: kind)
                 Spacer(minLength: 8)
                 RoundButton(symbol: "xmark") { app.config.set("aiAllowed", app.config.strings("aiAllowed").filter { $0 != kind }) }
+                    .accessibilityLabel("Ask again: \(AllowedKinds.name(kind))")
+                    .help("Ask for permission next time")
             }
         }
     }

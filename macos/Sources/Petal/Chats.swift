@@ -83,7 +83,7 @@ struct ChatsList: View {
                     .font(.system(size: TextSize.callout)).foregroundStyle(.secondary).padding(.vertical, 6)
             }
             ScrollView {
-                VStack(spacing: 2) {
+                LazyVStack(spacing: 2) {
                     ForEach(shown) { chat in
                         ChatRow(chat: chat, current: chat.id == app.claude.agent.chatID) {
                             panel.chatsOpen = false
@@ -96,7 +96,6 @@ struct ChatsList: View {
                     }
                 }
             }
-            .scrollIndicators(.never)
             .frame(maxHeight: 260)
         }
         .padding(12)
@@ -113,22 +112,31 @@ private struct ChatRow: View {
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            ProviderMark(provider: Provider(rawValue: chat.provider)).frame(width: 14, height: 14).opacity(0.8)
-            Text(chat.title).font(.system(size: TextSize.body)).lineLimit(1)
-            Spacer(minLength: 8)
-            // A note: the app it was stuck to.
-            if let place = chat.place, !place.app.isEmpty {
-                AppIconView(id: place.app, size: 14).help(place.appName)
+        HStack(spacing: 4) {
+            Button(action: open) {
+                HStack(spacing: 8) {
+                    ProviderMark(provider: Provider(rawValue: chat.provider)).frame(width: 14, height: 14).opacity(0.8)
+                    Text(chat.title).font(.system(size: TextSize.body)).lineLimit(1)
+                    Spacer(minLength: 8)
+                    if let place = chat.place, !place.app.isEmpty {
+                        AppIconView(id: place.app, size: 14).help(place.appName)
+                    }
+                }
+                .padding(.leading, 8).frame(height: 30)
+                .contentShape(.rect)
             }
-            if hovering { RoundButton(symbol: "trash", size: 20, action: delete) }
+            .buttonStyle(.plain)
+            .help(chat.updated.formatted(date: .abbreviated, time: .shortened))
+            .accessibilityLabel("Open chat: \(chat.title)")
+            .accessibilityValue([Provider(rawValue: chat.provider)?.name, chat.place?.appName].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityAddTraits(current ? .isSelected : [])
+
+            RoundButton(symbol: "trash", size: 20, action: delete)
+                .accessibilityLabel("Delete chat: \(chat.title)")
+                .help("Delete chat")
         }
-        .padding(.horizontal, 8).frame(height: 30)
+        .padding(.trailing, 8)
         .background(.white.opacity(current ? 0.12 : hovering ? 0.07 : 0), in: .rect(cornerRadius: Radius.control))
-        .contentShape(.rect)
-        .help(chat.updated.formatted(date: .abbreviated, time: .shortened))
-        .accessibilityAddTraits(current ? .isSelected : [])
         .onHover { hovering = $0 }
-        .onTapGesture(perform: open)
     }
 }

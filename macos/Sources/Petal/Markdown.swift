@@ -227,7 +227,6 @@ struct MarkdownView: View {
             ScrollView(.horizontal) {
                 Text(code).font(.system(size: TextSize.callout, design: .monospaced)).padding(10)
             }
-            .scrollIndicators(.never)
             .background(.white.opacity(0.06), in: .rect(cornerRadius: Radius.tile))
         case .quote(let text):
             HStack(spacing: 8) {
