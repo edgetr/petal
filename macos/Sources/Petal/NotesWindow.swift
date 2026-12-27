@@ -421,7 +421,7 @@ struct NotesWindowView: View {
         let showingPrivate = self.showingPrivate
         HStack(spacing: 0) {
             if model.sidebar || !canvasShowing {
-                sidebar.frame(width: 240)
+                sidebar.frame(width: 240).focusSection()
                 Rectangle().fill(look.line).frame(width: 1)
             }
             main
@@ -628,7 +628,7 @@ struct NotesWindowView: View {
                                 .frame(maxWidth: .infinity)
                         }
                     } else {
-                        NotesGrid(papers: fresh, cover: cover, across: across, now: now)
+                        NotesGrid(papers: fresh, cover: cover, across: across, now: now) { top.scrollTo(id: $0) }
                     }
                     if !faded.isEmpty {
                         FlowRows(items: faded, width: 150, gap: 14) { paper in
@@ -909,6 +909,7 @@ struct NotesGrid: View {
     /// Notes from several notebooks (a view, a search): each says its notebook.
     let across: Bool
     let now: Date
+    let reveal: (Identity) -> Void
 
     static let cell: CGFloat = 150
     static let gap: CGFloat = 14
@@ -959,20 +960,32 @@ struct NotesGrid: View {
         let made = papers.indices.compactMap { index -> Placed? in
             let slot = slots[index]
             let visible = slot.row >= sight.first && slot.row - sight.first < sight.count
-            guard all || visible || focusRow.map({ abs(slot.row - $0) <= Self.ahead }) == true else { return nil }
+            // Tab and Shift-Tab can enter from either end, even after scrolling away from it.
+            let end = index == papers.startIndex || index == papers.count - 1
+            guard all || end || visible || focusRow.map({ abs(slot.row - $0) <= Self.ahead }) == true else { return nil }
             return Placed(paper: papers[index], column: slot.column, row: slot.row, id: ids[index])
         }
         // Each paper put where its slot is, at its own size: the grid never asks a paper how big it would like to
         // be or where its edges are (GridSlots), so laying it out costs the same however much each paper holds.
         GridSlots(height: height(columns: columns)) {
             if let cover {
-                CoverPaper(paper: cover).id(Identity(cover)).layoutValue(key: GridSlots.Slot.self, value: GridSlots.Place(column: 0, row: 0, tall: true))
+                CoverPaper(paper: cover)
+                    .id(Identity(cover))
+                    .focused($focused, equals: Identity(cover))
+                    .layoutValue(key: GridSlots.Slot.self, value: GridSlots.Place(column: 0, row: 0, tall: true))
             }
             ForEach(made) { placed in
                 GridPaper(paper: placed.paper, across: across, now: now).equatable()
                     .focused($focused, equals: placed.id)
                     .layoutValue(key: GridSlots.Slot.self, value: GridSlots.Place(column: placed.column, row: placed.row, tall: false))
             }
+        }
+        .scrollTargetLayout()
+        .focusSection()
+        // Keeping an offscreen paper mounted preserves its identity. Moving the keyboard to it
+        // should also bring it into view, without pulling it back during manual scrolling.
+        .onChange(of: focused) { _, target in
+            if let target { reveal(target) }
         }
         .onMoveCommand { direction in
             guard let current else { return }

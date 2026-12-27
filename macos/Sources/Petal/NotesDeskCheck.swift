@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// `Petal --notes-desk-check`: the notes on the screen driven as the person uses them, headless, on throwaway folders
 /// (its own settings, Application Support and notes' folder; a made-up empty vault; no socket; the Trash replaced by
@@ -130,6 +131,99 @@ private final class DeskChecker {
         return CGRect(x: visible.minX, y: height - visible.maxY, width: visible.width, height: visible.height)
     }
 
+    // Give AppKit a key view without ordering a window on screen.
+    private final class GridWindow: NSWindow {
+        override var isKeyWindow: Bool { true }
+    }
+
+    private struct GridPage: View {
+        let papers: [PaperNote]
+        let focused: (NotesGrid.Identity) -> Void
+        let shown: (CGRect) -> Void
+        @State private var position = ScrollPosition(edge: .top)
+
+        var body: some View {
+            HStack {
+                TextField("Search", text: .constant("")).frame(width: 100)
+                ScrollDown {
+                    NotesGrid(papers: papers, cover: nil, across: false, now: Date()) { id in
+                        focused(id)
+                        position.scrollTo(id: id)
+                    }
+                    .onGeometryChange(for: CGRect.self) { geometry in
+                        geometry.bounds(of: .scrollView(axis: .vertical)) ?? .zero
+                    } action: { shown($0) }
+                }
+                .scrollPosition($position)
+            }
+        }
+    }
+
+    /// 5. Enter from either end, then move farther than the visible rows in each direction.
+    func followGridFocus() {
+        step("5", "the grid follows its keyboard focus") {
+            let now = Date()
+            let papers = (1...36).map { number in
+                let file = NoteFile(id: "test\(number)", created: now, modified: now, body: "Note \(number)")
+                return PaperNote(file: file, url: notes.appending(path: "Note \(number).md"), notebook: "Test")
+            }
+            let window = GridWindow(contentRect: CGRect(x: 0, y: 0, width: 640, height: 370), styleMask: [.titled], backing: .buffered, defer: false)
+            var focused: NotesGrid.Identity?
+            var visible = CGRect.zero
+            let page = GridPage(papers: papers, focused: { focused = $0 }, shown: { visible = $0 })
+            let host = NSHostingView(rootView: page.environment(app))
+            window.contentView = host
+            defer { window.contentView = nil }
+            WindowBench.settle(window, seconds: 0.1)
+            window.recalculateKeyViewLoop()
+            guard let search = host.nextValidKeyView as? NSTextField, window.makeFirstResponder(search) else {
+                expect(false, "no search field before the grid")
+                return ""
+            }
+            WindowBench.settle(window, seconds: 0.05)
+
+            @MainActor func send(_ code: UInt16, _ key: String, _ flags: NSEvent.ModifierFlags) {
+                for type in [NSEvent.EventType.keyDown, .keyUp] {
+                    let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
+                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                context: nil, characters: key, charactersIgnoringModifiers: key,
+                                                isARepeat: false, keyCode: code)!
+                    window.sendEvent(event)
+                }
+                WindowBench.settle(window, seconds: 0.1)
+            }
+
+            send(48, "\u{19}", .shift)
+            expect(focused == papers.last.map(NotesGrid.Identity.init), "Shift-Tab didn't reach the last paper")
+            // The window isn't the application's key window. Ask AppKit to leave the last key view directly.
+            window.selectNextKeyView(nil)
+            WindowBench.settle(window, seconds: 0.1)
+            expect(search.currentEditor() != nil, "the last paper didn't yield to search")
+            send(48, "\t", [])
+            expect(focused == NotesGrid.Identity(papers[0]), "Tab didn't reach the first paper")
+
+            let cell = NotesGrid.cell, pitch = cell + NotesGrid.gap
+            let columns = NoteLibrary.columns(width: visible.width, cell: cell, gap: NotesGrid.gap)
+            guard 8 * columns < papers.count else { expect(false, "grid has too few rows"); return "" }
+            var row = 0
+            for down in [true, false] {
+                for _ in 0..<8 {
+                    row += down ? 1 : -1
+                    send(down ? 125 : 126, down ? "\u{f701}" : "\u{f700}", [.function, .numericPad])
+                    let target = CGRect(x: 0, y: CGFloat(row) * pitch, width: cell, height: cell)
+                    guard wait(1, until: {
+                        _ = WindowBench.frame(window)
+                        return focused == NotesGrid.Identity(papers[row * columns]) && visible.contains(target)
+                    }) else {
+                        expect(false, "focus didn't move to a visible paper in row \(row + 1)")
+                        return ""
+                    }
+                }
+            }
+            return "both ends reachable, focused paper wholly visible eight rows down and back"
+        }
+    }
+
     // MARK: Steps
 
     func run() -> Int {
@@ -144,6 +238,7 @@ private final class DeskChecker {
         roomMade()
         openedToWrite()
         atItsSentence()
+        followGridFocus()
         return failures
     }
 
