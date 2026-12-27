@@ -421,7 +421,7 @@ struct NotesWindowView: View {
         let showingPrivate = self.showingPrivate
         HStack(spacing: 0) {
             if model.sidebar || !canvasShowing {
-                sidebar.frame(width: 240)
+                sidebar.frame(width: 240).focusSection()
                 Rectangle().fill(look.line).frame(width: 1)
             }
             main
@@ -579,7 +579,7 @@ struct NotesWindowView: View {
     }
 
     /// One page for a search, a notebook and a view alike: typing in the search or picking another notebook puts new
-    /// notes in the page that's there (its papers reused, NotesGrid), never a new page built from nothing.
+    /// notes in the page that's there (NotesGrid), never a new page built from nothing.
     @ViewBuilder private var main: some View {
         let shown = self.shown
         if canvasShowing, let book = shown.book {
@@ -628,7 +628,7 @@ struct NotesWindowView: View {
                                 .frame(maxWidth: .infinity)
                         }
                     } else {
-                        NotesGrid(papers: fresh, cover: cover, across: across, now: now)
+                        NotesGrid(papers: fresh, cover: cover, across: across, now: now) { top.scrollTo(id: $0) }
                     }
                     if !faded.isEmpty {
                         FlowRows(items: faded, width: 150, gap: 14) { paper in
@@ -895,11 +895,12 @@ struct FlowRows<Item: Identifiable, Content: View>: View {
 // MARK: - The grid
 
 /// A notebook's notes as the sketch's grid: 150-point papers, 14 apart, the cover first and two rows tall.
-/// Every paper has its place by arithmetic (NoteLibrary.gridSlots), so the grid is as tall as all its rows, but only
-/// the rows in or near what its scroll view shows are made, and their views are reused as it scrolls and as its notes
-/// change: a notebook of hundreds of notes, or a search that finds them all, opens and scrolls like one of twenty.
+/// Keep the grid as tall as all its rows, making just the papers near the viewport and keyboard focus.
+/// VoiceOver and Switch Control need to be able to find a paper before it's scrolled into view.
 struct NotesGrid: View {
-    @Environment(PetalApp.self) private var app
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
+    @FocusState private var focused: Identity?
     @Environment(\.snapshotting) private var snapshotting
     /// The grid's width as laid out (its height follows the columns that fit in it), and the rows in sight.
     @State private var sight = Sight(width: 900, first: 0, count: 6)
@@ -908,6 +909,7 @@ struct NotesGrid: View {
     /// Notes from several notebooks (a view, a search): each says its notebook.
     let across: Bool
     let now: Date
+    let reveal: (Identity) -> Void
 
     static let cell: CGFloat = 150
     static let gap: CGFloat = 14
@@ -918,11 +920,21 @@ struct NotesGrid: View {
         var first: Int, count: Int
     }
 
+    /// A conflict can have two papers for one note. A different note can also take a former paper's path.
+    struct Identity: Hashable {
+        let key: String
+        let holder: String
+
+        init(_ paper: PaperNote) {
+            key = paper.key
+            holder = paper.holder
+        }
+    }
+
     struct Placed: Identifiable {
         let paper: PaperNote
         let column: Int, row: Int
-        /// Which of the views made shows it (`reuse`).
-        let id: Int
+        let id: Identity
     }
 
     /// Rows made beyond what shows, above and below: there before they scroll in.
@@ -930,14 +942,7 @@ struct NotesGrid: View {
     /// Every row (no scroll view: a snapshot).
     static let everyRow = Int.max / 4
 
-    /// Which view shows the paper at (`row`, `column`): one per place among the rows made, so a row scrolled out of
-    /// them hands its views to the row scrolling in, and a search's hits are shown in the views that were there, as
-    /// a table reuses its cells. With every row made (a snapshot), each paper its own.
-    static func reuse(row: Int, column: Int, rows count: Int) -> Int { (count >= everyRow ? row : row % max(1, count)) * 4096 + column }
-
-    /// The rows to make for what a scroll view shows of the grid (`visible`, in the grid's own coordinates): as many
-    /// as it's tall and `ahead` more either side, the same number wherever it's scrolled to (so their views can be
-    /// reused). No scroll view (a snapshot): every row.
+    /// The rows to make for the visible part of the grid, with a row to spare on either side.
     static func sight(width: CGFloat, showing visible: CGRect?) -> Sight {
         guard let visible, visible.height > 0 else { return Sight(width: width, first: 0, count: everyRow) }
         let pitch = cell + gap
@@ -948,22 +953,58 @@ struct NotesGrid: View {
     var body: some View {
         let columns = NoteLibrary.columns(width: sight.width, cell: Self.cell, gap: Self.gap)
         let slots = NoteLibrary.gridSlots(count: papers.count, columns: columns, cover: cover != nil)
-        let rows = snapshotting ? Sight(width: sight.width, first: 0, count: Self.everyRow) : sight
+        let all = snapshotting || voiceOver || switchControl
+        let ids = papers.map(Identity.init)
+        let current = focused.flatMap { ids.firstIndex(of: $0) }
+        let focusRow = current.map { slots[$0].row }
         let made = papers.indices.compactMap { index -> Placed? in
             let slot = slots[index]
-            guard slot.row >= rows.first, slot.row - rows.first < rows.count else { return nil }
-            return Placed(paper: papers[index], column: slot.column, row: slot.row, id: Self.reuse(row: slot.row, column: slot.column, rows: rows.count))
+            let visible = slot.row >= sight.first && slot.row - sight.first < sight.count
+            // Tab and Shift-Tab can enter from either end, even after scrolling away from it.
+            let end = index == papers.startIndex || index == papers.count - 1
+            guard all || end || visible || focusRow.map({ abs(slot.row - $0) <= Self.ahead }) == true else { return nil }
+            return Placed(paper: papers[index], column: slot.column, row: slot.row, id: ids[index])
         }
         // Each paper put where its slot is, at its own size: the grid never asks a paper how big it would like to
         // be or where its edges are (GridSlots), so laying it out costs the same however much each paper holds.
         GridSlots(height: height(columns: columns)) {
             if let cover {
-                CoverPaper(paper: cover).layoutValue(key: GridSlots.Slot.self, value: GridSlots.Place(column: 0, row: 0, tall: true))
+                CoverPaper(paper: cover)
+                    .id(Identity(cover))
+                    .focused($focused, equals: Identity(cover))
+                    .layoutValue(key: GridSlots.Slot.self, value: GridSlots.Place(column: 0, row: 0, tall: true))
             }
             ForEach(made) { placed in
                 GridPaper(paper: placed.paper, across: across, now: now).equatable()
+                    .focused($focused, equals: placed.id)
                     .layoutValue(key: GridSlots.Slot.self, value: GridSlots.Place(column: placed.column, row: placed.row, tall: false))
             }
+        }
+        .scrollTargetLayout()
+        .focusSection()
+        // Keeping an offscreen paper mounted preserves its identity. Moving the keyboard to it
+        // should also bring it into view, without pulling it back during manual scrolling.
+        .onChange(of: focused) { _, target in
+            if let target { reveal(target) }
+        }
+        .onMoveCommand { direction in
+            guard let current else { return }
+            let slot = slots[current]
+            let next: Int?
+            switch direction {
+            case .left: next = current - 1
+            case .right: next = current + 1
+            case .up, .down:
+                let row = slot.row + (direction == .up ? -1 : 1)
+                next = slots.firstIndex { $0.row == row && $0.column == slot.column }
+            default: next = nil
+            }
+            if let next, ids.indices.contains(next) { focused = ids[next] }
+        }
+        .onChange(of: ids) { old, new in
+            guard let focused, let index = old.firstIndex(of: focused), !new.contains(focused) else { return }
+            // A removed paper has no action left. Stay beside it if the next paper is still here.
+            self.focused = NoteLibrary.neighbor(afterRemoving: index, from: old, remaining: new)
         }
         .onGeometryChange(for: Sight.self) { geometry in
             Self.sight(width: geometry.size.width, showing: geometry.bounds(of: .scrollView(axis: .vertical)))
@@ -1005,6 +1046,30 @@ struct GridSlots: Layout {
             subview.place(at: CGPoint(x: bounds.minX + CGFloat(place.column) * pitch, y: bounds.minY + CGFloat(place.row) * pitch), anchor: .topLeading,
                           proposal: ProposedViewSize(size))
         }
+    }
+}
+
+/// A paper can contain an independent control (a task's Open all), so don't nest buttons.
+/// Combining the children keeps that control as an additional accessibility action.
+private struct OpenPaper: ViewModifier {
+    let open: () -> Void
+    @State private var present = false
+
+    func body(content: Content) -> some View {
+        content
+            .onTapGesture(perform: open)
+            .focusable()
+            .onKeyPress(keys: [.return, .space], phases: .down) { key in
+                guard key.modifiers.isEmpty else { return .ignored }
+                open()
+                return .handled
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            // A client may retain a removed element through a filter or a notebook change.
+            .onAppear { present = true }
+            .onDisappear { present = false }
+            .accessibilityAction(.default) { if present { open() } }
     }
 }
 
@@ -1064,7 +1129,7 @@ struct GridPaper: View, Equatable {
         .background { PaperLook.color(NoteInk.paper(tint)).clipShape(.rect(cornerRadius: Radius.tile)).modifier(PaperShadow(glass: false)) }
         .environment(\.colorScheme, .light)
         .contentShape(.rect(cornerRadius: Radius.tile))
-        .onTapGesture { opening(); Self.open(paper, app: app) }
+        .modifier(OpenPaper { opening(); Self.open(paper, app: app) })
         .contextMenu {
             Button("Open") { opening(); Self.open(paper, app: app) }
             // A page's note: back to that page.
@@ -1084,6 +1149,7 @@ struct GridPaper: View, Equatable {
 
     /// Opens it on its own, its corner by the pointer.
     static func open(_ paper: PaperNote, app: PetalApp) {
+        guard app.paper.store.paper(paper.key)?.holder == paper.holder else { return }
         let mouse = NSEvent.mouseLocation
         app.paper.openStandalone(paper.key, at: CGPoint(x: mouse.x - 60, y: mouse.y + 60), fromLibrary: app.notesWindow.window?.isKeyWindow == true)
     }
@@ -1183,7 +1249,7 @@ struct CoverPaper: View {
         .environment(\.colorScheme, .light)
         .contentShape(.rect(cornerRadius: Radius.tile))
         .help("Petal AI reads this before it works in this notebook")
-        .onTapGesture { GridPaper.open(paper, app: app) }
+        .modifier(OpenPaper { GridPaper.open(paper, app: app) })
     }
 }
 
@@ -1198,7 +1264,7 @@ struct FadedLine: View {
             .padding(.horizontal, 9).frame(width: 150, height: 22, alignment: .leading)
             .background(look.faded, in: .rect(cornerRadius: Radius.control))
             .contentShape(.rect)
-            .onTapGesture { GridPaper.open(paper, app: app) }
+            .modifier(OpenPaper { GridPaper.open(paper, app: app) })
             .onDrag { NoteDrag.provider(paper) }
     }
 }
@@ -1410,6 +1476,17 @@ struct CanvasPaper: View {
 
     var body: some View {
         GridPaper(paper: paper, now: Date(), draggable: false, words: TextSize.body)
+            .onMoveCommand { direction in
+                var moved = spot
+                switch direction {
+                case .left: moved.x = max(0, moved.x - 10)
+                case .right: moved.x += 10
+                case .up: moved.y = max(0, moved.y - 10)
+                case .down: moved.y += 10
+                default: return
+                }
+                model.move(paper, to: moved)
+            }
             .rotationEffect(.degrees(Self.turn(paper.noteID)))
             .offset(x: spot.x, y: spot.y)
             .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)

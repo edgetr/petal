@@ -2592,8 +2592,19 @@ enum NoteInk {
 
     /// The paper of a notebook colored `c`: 15% of it in warm white.
     static func paper(_ c: RGB) -> RGB { mix(c, 0.15, paper) }
-    /// The letterhead's words.
-    static func letterhead(_ c: RGB) -> RGB { mix(c, 0.65, ink) }
+    static func luminance(_ c: RGB) -> Double {
+        0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+    }
+
+    /// Keep the notebook's color, darkening light inks just enough for small type against that paper.
+    static func letterhead(_ c: RGB) -> RGB {
+        let words = mix(c, 0.65, ink)
+        let limit = (luminance(paper(c)) + 0.05) / 4.6 - 0.05
+        let light = luminance(words)
+        guard light > limit else { return words }
+        func channel(_ value: Double) -> Double { gamma(linear(value) * limit / light) }
+        return RGB(r: channel(words.r), g: channel(words.g), b: channel(words.b))
+    }
     /// A tab showing its first line.
     static func tabPaper(_ c: RGB) -> RGB { mix(c, 0.18, paper) }
     /// Petal's ink on the paper.

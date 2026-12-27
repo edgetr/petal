@@ -331,6 +331,35 @@ h1 em {
   rotate: 4.5deg;
   top: -6px;
 }
+.move-note {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  cursor: inherit;
+  touch-action: inherit;
+}
+.move-note:focus-visible,
+.move-note[aria-expanded="true"] {
+  outline: 3px solid #241b1c;
+  outline-offset: -5px;
+}
+.directions {
+  position: absolute;
+  inset: auto 6px 6px;
+  display: flex;
+  background: var(--sheet);
+  border-radius: 8px;
+  box-shadow: 0 1px 6px #241b1c40;
+}
+.directions button {
+  flex: 1;
+  height: 36px;
+  font-size: 20px;
+}
+.directions button:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -3px;
+}
 .paper.held {
   cursor: grabbing;
   box-shadow:

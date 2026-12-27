@@ -33,7 +33,7 @@ enum PaperLook {
     static let openSpacing: CGFloat = 19.1 - TextSize.body * 1.193
 
     static let words = Color(.sRGB, red: 0x22 / 255.0, green: 0x22 / 255.0, blue: 0x22 / 255.0)
-    static let footer = Color(.sRGB, red: 0x6b / 255.0, green: 0x6b / 255.0, blue: 0x70 / 255.0)
+    static let footer = Color(.sRGB, red: 0x55 / 255.0, green: 0x55 / 255.0, blue: 0x5a / 255.0)
 }
 
 /// What one paper shows: folded, open, or its back.
@@ -115,24 +115,29 @@ struct PaperView: View {
         }
     }
 
-    /// The folded corner (flip to the back) and the faint @.
+    /// The folded corner (flip to the back) and the @ that starts a request.
     private var corner: some View {
-        HStack(alignment: .bottom, spacing: 0) {
+        let hideAsk = (face == .folded && paper.file.watch != nil) || conflict
+        return HStack(alignment: .bottom, spacing: 0) {
             // A folded watcher's line takes the room (the sketch's watchers carry no @).
             // A button: a new "@Petal " line to write a request on (the paper opens for it first).
             Button { desk?.askPetal(paper.key) } label: {
-                Text("@").font(.system(size: TextSize.body, weight: .semibold)).foregroundStyle(glass ? Color.primary.opacity(0.22) : Color.black.opacity(0.22))
+                Text("@").font(.system(size: TextSize.body, weight: .semibold)).foregroundStyle(glass ? Color.primary : PaperLook.footer)
                     .padding(.trailing, 8).padding(.bottom, 9).contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .disabled(desk == nil || flipped != nil || conflict)
-            // A conflict's paper is read only: nothing can be written on it, so no @ either.
-            .opacity((face == .folded && paper.file.watch != nil) || conflict ? 0 : 1)
-            .allowsHitTesting(!(face == .folded && paper.file.watch != nil) && !conflict)
+            .disabled(hideAsk || flipped != nil || (desk == nil && !snapshotting))
+            .opacity(hideAsk ? 0 : 1)
+            .allowsHitTesting(!hideAsk)
+            .accessibilityHidden(hideAsk)
+            .accessibilityLabel("Ask Petal AI")
             .help("Ask Petal AI: write what you want, then press Return")
-            Button { if let flipped { flipped() } else { desk?.flip(paper.key) } } label: { FoldCorner().fill(Color.black.opacity(0.13)).frame(width: 24, height: 24).contentShape(.rect) }
-                .buttonStyle(.plain)
-                .help(face == .back ? "Turn it back over" : "Turn it over")
+            Button { if let flipped { flipped() } else { desk?.flip(paper.key) } } label: {
+                FoldCorner().fill(Color.primary.opacity(0.55)).frame(width: 24, height: 24).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(face == .back ? "Turn it back over" : "Turn it over")
+            .help(face == .back ? "Turn it back over" : "Turn it over")
         }
     }
 
@@ -178,7 +183,7 @@ struct PaperView: View {
                     .padding(.bottom, 4)
             }
             HStack(spacing: 6) {
-                if !unsaved, paper.file.helper?.state == .working { ProgressView().controlSize(.mini) }
+                if !unsaved, paper.file.helper?.state == .working { ProgressView().controlSize(.mini).accessibilityLabel("Working") }
                 Text(unsaved ? "Not saved yet: trying again" : footer).font(.system(size: TextSize.small))
                     .foregroundStyle(unsaved ? Color(red: 0.7, green: 0.15, blue: 0.12) : glass ? .secondary : PaperLook.footer).lineLimit(1)
                     .minimumScaleFactor(0.85)
@@ -191,6 +196,7 @@ struct PaperView: View {
             }
             .padding(.trailing, paper.file.watch != nil ? 0 : 44)
             .opacity(paper.file.fromPetal && !unsaved ? 0 : 1)
+            .accessibilityHidden(paper.file.fromPetal && !unsaved)
         }
     }
 
@@ -297,7 +303,7 @@ struct PaperView: View {
             .allowsHitTesting(grab == nil)
             Text("In \(notebook)").font(.system(size: TextSize.callout)).foregroundStyle(words).allowsHitTesting(grab == nil)
             Text("Made \(NoteDesk.when(paper.file.created)), changed \(NoteDesk.when(paper.file.modified))")
-                .font(.system(size: TextSize.small)).foregroundStyle(glass ? .secondary : Color(white: 0.53)).allowsHitTesting(grab == nil)
+                .font(.system(size: TextSize.small)).foregroundStyle(glass ? .secondary : Color(white: 0.38)).allowsHitTesting(grab == nil)
             if let desk {
                 Button("Show in Finder") { desk.reveal(paper.key) }.buttonStyle(.plain)
                     .font(.system(size: TextSize.small, weight: .medium)).foregroundStyle(PaperLook.color(NoteInk.letterhead(tint)))
@@ -337,7 +343,7 @@ struct Letterhead: View {
                     if menus { chevron }
                 }
             }
-            .buttonStyle(.plain).opacity(0.7)
+            .buttonStyle(.plain)
             .help("Change its notebook")
         }
         .font(.system(size: TextSize.small))
@@ -393,7 +399,7 @@ struct NoteBodyView: View {
         let blocks = NoteBlock.blocks(paper.file.body)
         // Drawn as the editor draws an empty note (its placeholder), for a snapshot of one.
         if snapshotting, paper.file.body.isEmpty {
-            Text(NoteTextView.placeholder).font(.system(size: TextSize.body)).foregroundStyle(words.opacity(0.35))
+            Text(NoteTextView.placeholder).font(.system(size: TextSize.body)).foregroundStyle(words.opacity(0.8))
                 .frame(maxWidth: .infinity, minHeight: PaperLook.minOpen - 70, alignment: .topLeading)
         }
         // A card or a picture keeps 8 points above and below it, and two in a row share them (8 between, as the
@@ -447,7 +453,7 @@ struct LinkCardView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(LinkPreviews.shared.title(url) ?? NoteText.shortAddress(url)).font(.system(size: TextSize.callout, weight: .medium)).lineLimit(1)
                     .foregroundStyle(Color(white: 0.13))
-                Text(NoteText.host(url)).font(.system(size: TextSize.callout)).foregroundStyle(Color(white: 0.53)).lineLimit(1)
+                Text(NoteText.host(url)).font(.system(size: TextSize.callout)).foregroundStyle(Color(white: 0.38)).lineLimit(1)
             }
             Spacer(minLength: 0)
         }

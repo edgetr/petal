@@ -3,9 +3,9 @@
   'use strict'
   const root = document.documentElement
   const button = document.querySelector('[data-toggle-theme]')
+  button.removeAttribute('aria-pressed')
   const show = () => {
     const dark = root.dataset.theme === 'dark'
-    button.setAttribute('aria-pressed', String(dark))
     button.setAttribute('aria-label', dark ? 'Switch to light appearance' : 'Switch to dark appearance')
   }
   button.addEventListener('click', () => {

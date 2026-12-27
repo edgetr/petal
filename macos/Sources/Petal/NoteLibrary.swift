@@ -261,6 +261,13 @@ enum NoteLibrary {
         return slots
     }
 
+    /// Keep focus on a surviving neighbor after deletion. A different notebook or an empty search
+    /// shouldn't inherit focus just because it has a paper at the same position.
+    static func neighbor<ID: Hashable>(afterRemoving index: Int, from old: [ID], remaining: [ID]) -> ID? {
+        let kept = Set(remaining)
+        return old.dropFirst(index + 1).first(where: kept.contains) ?? old.prefix(index).last(where: kept.contains)
+    }
+
     /// How many rows the grid takes.
     static func gridRows(count: Int, columns: Int, cover: Bool) -> Int {
         let rows = (gridSlots(count: count, columns: columns, cover: cover).map(\.row).max() ?? -1) + 1

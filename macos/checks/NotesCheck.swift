@@ -1322,6 +1322,11 @@ struct NotesCheck {
 
         // MARK: Paper colors (the sketch's color-mix)
 
+        for hex in ["#ffffff", "#000000", "#007aff", "#ffc600", "#62ba46", "#ff8310", "#d9367f"] {
+            let tint = NoteInk.hex(hex)!
+            let contrast = (NoteInk.luminance(NoteInk.paper(tint)) + 0.05) / (NoteInk.luminance(NoteInk.letterhead(tint)) + 0.05)
+            expect(contrast >= 4.5, "letterhead readable on " + hex)
+        }
         let blue = NoteInk.hex("#007aff")!
         expect(NoteInk.hex(NoteInk.mix(blue, 1, NoteInk.paper)) == "#007aff" && NoteInk.hex(NoteInk.mix(blue, 0, NoteInk.paper)) == "#fffef9", "mixing ends")
         let paper = NoteInk.paper(blue)

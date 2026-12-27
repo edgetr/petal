@@ -133,6 +133,11 @@ struct NoteLibraryCheck {
         expect(slots.map(\.column) == [1, 2, 3, 4, 1, 2] && slots.map(\.row) == [0, 0, 0, 0, 1, 1], "the grid leaves the cover's two cells", "\(slots)")
         expect(NoteLibrary.gridSlots(count: 3, columns: 5, cover: false).map(\.column) == [0, 1, 2], "no cover: from the first cell")
         expect(NoteLibrary.gridRows(count: 1, columns: 5, cover: true) == 2 && NoteLibrary.gridRows(count: 9, columns: 5, cover: true) == 3, "rows")
+        let before = ["a", "b", "c", "d"]
+        expect(NoteLibrary.neighbor(afterRemoving: 1, from: before, remaining: ["d", "a"]) == "d", "focus the next surviving paper")
+        expect(NoteLibrary.neighbor(afterRemoving: 3, from: before, remaining: ["a", "c"]) == "c", "focus the previous paper at the end")
+        expect(NoteLibrary.neighbor(afterRemoving: 1, from: before, remaining: ["e"]) == nil, "no focus on unrelated results")
+        expect(NoteLibrary.neighbor(afterRemoving: 0, from: before, remaining: []) == nil, "no papers left")
         let narrow = NoteLibrary.gridSlots(count: 3, columns: 1, cover: true)
         expect(narrow.map(\.column) == [1, 1, 0] && narrow.map(\.row) == [0, 1, 2], "too narrow: beside the cover, then under it", "\(narrow)")
         expect(NoteLibrary.columns(width: 800, cell: 150, gap: 14) == 4, "columns that fit")
