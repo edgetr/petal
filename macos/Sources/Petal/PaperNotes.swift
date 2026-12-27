@@ -414,19 +414,32 @@ final class NoteStore {
         return Config.supportFolder.appending(path: "Notes")
     }
 
+    nonisolated static var iCloudDrive: URL {
+        URL(filePath: NSHomeDirectory(), directoryHint: .isDirectory)
+            .appending(path: "Library/Mobile Documents/com~apple~CloudDocs", directoryHint: .isDirectory)
+    }
+
     /// Where notes live: `PETAL_NOTES`; else the `notesFolder` setting; else iCloud Drive's "Petal Notes" when iCloud
     /// Drive is there; else Application Support's Notes. Never Documents or the Desktop.
     nonisolated static func rootFolder(setting: String) -> URL {
         if let dir = ProcessInfo.processInfo.environment["PETAL_NOTES"], !dir.isEmpty { return URL(fileURLWithPath: dir) }
         let chosen = (setting as NSString).expandingTildeInPath
         if !chosen.isEmpty, chosen.hasPrefix("/") { return URL(fileURLWithPath: chosen) }
-        let drive = URL(fileURLWithPath: NSHomeDirectory()).appending(path: "Library/Mobile Documents/com~apple~CloudDocs")
+        let drive = iCloudDrive
         var folder: ObjCBool = false
         if FileManager.default.fileExists(atPath: drive.path, isDirectory: &folder), folder.boolValue { return drive.appending(path: "Petal Notes") }
         return Config.supportFolder.appending(path: "Notes")
     }
 
-    var inICloud: Bool { root.path.contains("/Mobile Documents/") }
+    /// The folder Show in Finder reveals, including any custom path inside iCloud Drive.
+    var folderLabel: String {
+        let drive = Self.iCloudDrive.path
+        if root.path == drive { return "iCloud Drive" }
+        if let path = NoteShelf.within(root.path, drive) {
+            return "iCloud Drive › " + path.replacingOccurrences(of: "/", with: " › ")
+        }
+        return (root.path as NSString).abbreviatingWithTildeInPath
+    }
 
     private func touch(_ key: String) {
         clock += 1
@@ -1853,11 +1866,24 @@ final class NoteStore {
     /// note), so its links hold: bytes still in memory (`pictures`), else copied from where the note's links lead
     /// (`noteFolder`: the folder its file is in, inside the notes' folder). Complete only once all of them are there
     /// (NoteShelf.rescueComplete); else nothing is written and the journal keeps it.
-    nonisolated static func rescued(_ text: String, noteID: String, pictures: [NotePictureBytes], from noteFolder: URL? = nil) -> URL? {
+    nonisolated static func rescued(_ text: String, noteID: String, pictures: [NotePictureBytes], from noteFolder: URL? = nil,
+                                    snapshot: Date? = nil) -> URL? {
         let fm = FileManager.default
-        // A folder of its own (NoteShelf.rescueFolder): another note's pictures are never met there. The note sits a
-        // level down, as in a notebook, so "../Pictures/..." means the same there.
-        let folder = Config.supportFolder.appending(path: "Unsaved notes").appending(path: NoteShelf.rescueFolder(noteID: noteID, at: Date()))
+        let unsaved = Config.supportFolder.appending(path: "Unsaved notes")
+        // The snapshot's time and original folder identify a candidate, never proof of a completed write.
+        let key = snapshot == nil ? noteID : noteID + "\0" + (noteFolder?.path ?? "")
+        let folder = unsaved.appending(path: NoteShelf.rescueFolder(noteID: key, at: snapshot ?? Date()))
+        let stem = safeStem(for: text, fallback: plainStem)
+        if snapshot != nil, fm.fileExists(atPath: folder.path) {
+            let file = folder.appending(path: "Note/\(stem).md")
+            if safe(file, root: unsaved), (try? Data(contentsOf: file)) == Data(text.utf8),
+               rescuePicturesMatch(pictures, noteID: noteID, text: text, folder: folder, from: noteFolder) {
+                return file
+            }
+            // Someone may have changed a picture, or the rescue may be incomplete. Leave it alone.
+            return rescued(text, noteID: noteID, pictures: pictures, from: noteFolder)
+        }
+        // The note sits a level down, as in a notebook, so "../Pictures/..." means the same there.
         let noteDir = folder.appending(path: "Note")
         try? fm.createDirectory(at: noteDir, withIntermediateDirectories: true)
         // Every picture the text references, there too: bytes still in memory, else copied from where its link
@@ -1891,12 +1917,28 @@ final class NoteStore {
             }
         }
         guard NoteShelf.rescueComplete(referenced: referenced, present: present) else { return nil }
-        let stem = safeStem(for: text, fallback: plainStem)
         for n in 0..<100 {
             let file = noteDir.appending(path: (n == 0 ? stem : "\(stem) \(n + 1)") + ".md")
             if (try? Data(text.utf8).write(to: file, options: .withoutOverwriting)) != nil { return file }
         }
         return nil
+    }
+
+    /// A rescue can be acknowledged only with every byte, including pictures still outside the text.
+    nonisolated private static func rescuePicturesMatch(_ pictures: [NotePictureBytes], noteID: String, text: String,
+                                                        folder: URL, from source: URL?) -> Bool {
+        let own = folder.appending(path: NoteShelf.pictureFolder(id: noteID))
+        for picture in pictures {
+            let file = own.appending(path: picture.name)
+            guard safe(file, root: folder), (try? Data(contentsOf: file)) == picture.data else { return false }
+        }
+        for path in NoteShelf.referencedPictures(text) {
+            guard let saved = pictureFile(path, noteFolder: folder.appending(path: "Note"), root: folder) else { return false }
+            let carried = pictures.first { $0.name == (path as NSString).lastPathComponent }?.data
+            guard let wanted = carried ?? source.flatMap({ pictureFile(path, noteFolder: $0) }).flatMap(picture(at:)),
+                  (try? Data(contentsOf: saved)) == wanted else { return false }
+        }
+        return true
     }
 
     // MARK: Watching

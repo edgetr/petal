@@ -141,7 +141,7 @@ perl -ne '
     END { exit($bad ? 1 : 0) }
 ' Sources/Petal/*.swift
 echo "run browser: the tools and routines list only the person's own apps"
-swiftc -parse-as-library -O -o "$out/vault" Sources/Petal/Vault.swift Sources/Petal/UIMap.swift checks/VaultCheck.swift
+swiftc -parse-as-library -O -o "$out/vault" Sources/Petal/Vault.swift Sources/Petal/VaultStore.swift Sources/Petal/UIMap.swift checks/VaultCheck.swift
 "$out/vault"
 swiftc -parse-as-library -O -o "$out/agents" Sources/Petal/AgentAccess.swift Sources/Petal/AgentCallers.swift checks/AgentAccessCheck.swift
 "$out/agents"
@@ -239,6 +239,7 @@ echo "socket: only the functions weighed"
 n=$(grep -nE '[^ ]\.- [`*A-Za-z]|[^#]\.##+ ' ../AGENTS.md ../docs/agents/*.md Resources/skill/SKILL.md || true)
 if [ -n "$n" ]; then echo "docs: a list item or heading ran onto the line before it:"; echo "$n"; exit 1; fi
 echo "docs: every list item and heading on its own line"
+python3 checks/SiteIdentityCheck.py
 # Quitting answers later (notes are saved first), and AppKit waits for the answer inside `terminate`. Called from a
 # block of the main dispatch queue (a signal's handler, an asyncAfter), that wait stops the queue, the answer never
 # arrives and Petal never quits. So the one call to terminate is PetalApp.quit's, from the run loop, and the answer

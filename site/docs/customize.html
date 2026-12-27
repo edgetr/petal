@@ -52,7 +52,7 @@
 <p>For instructions you want Petal AI to keep in mind every time, write them in Settings › Petal AI › “What Petal AI should always know”.</p>
 <h2 id="changing-petal-s-own-code">Changing Petal's own code</h2>
 <p>When no setting does what you want, you can ask Petal AI to change Petal's own code. Petal builds a copy signed for this Mac and restarts into it. This requires Apple's command line tools.</p>
-<p>When a new Petal release arrives, Petal carries your changes onto the new version, handing any conflicts to your Claude Code or Codex. If that fails, your current Petal keeps running, nothing is lost and an alert says “Petal &lt;version&gt; couldn't take your changes” with “OK” and “Report…”.</p>
+<p>When a new Petal release arrives, Petal carries your changes onto the new version, handing any conflicts to your Claude Code or Codex. If that fails, your current Petal keeps running with your changes. Choose “Close” to dismiss the alert or “Review on GitHub…” to read the draft before deciding whether to post it.</p>
 <aside class="aside"><p><b>In Terminal.</b> Manage personal code changes yourself with <code>petal personal init</code>, make your edits, then run <code>petal personal save "&lt;what changed&gt;"</code>. Other subcommands are <code>status</code>, <code>list</code>, <code>undo</code>, <code>reset</code>, <code>retry</code> and <code>restore</code>.</p></aside>
 <h2 id="config-files">Config files</h2>
 <aside class="aside"><p><b>For engineers.</b> Petal keeps its config in <code>~/.config/petal/</code> and reloads files within a second when you save them:</p>

@@ -92,7 +92,7 @@ struct NotesFolderRow: View {
 
     var body: some View {
         let store = app.paper.store
-        SettingRow(title: title, tip: store.inICloud ? "iCloud Drive › Petal Notes" : (store.root.path as NSString).abbreviatingWithTildeInPath) {
+        SettingRow(title: title, tip: store.folderLabel) {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([store.root]) }.buttonStyle(.glass)
         }
     }

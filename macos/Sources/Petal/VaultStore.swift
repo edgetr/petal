@@ -115,9 +115,9 @@ enum VaultStore {
 
     static func item(_ id: String) throws -> VaultItem? { try items().first { $0.id == id } }
 
-    /// What became of an editor's save.
-    enum SaveOutcome {
-        case saved
+    /// What became of an editor’s save or deletion.
+    enum EditOutcome {
+        case committed
         /// The Keychain refused it, or couldn't be read to check it.
         case failed
         /// The item changed since the editor opened (`Vault.editConflict`): nothing was saved; the item as it is now
@@ -128,14 +128,14 @@ enum VaultStore {
     /// Saves `item` only while the vault still has the version its editor opened on (`revision`, from
     /// `Vault.openedRevision`; nil for a new item), checked and saved in one go on `queue`, so nothing saved in between
     /// (an import) is written over with the editor's older copy.
-    static func save(_ item: VaultItem, ifStill revision: Int?) -> SaveOutcome {
+    static func save(_ item: VaultItem, ifStill revision: Int?) -> EditOutcome {
         serially {
             if revision != nil {
                 let stored: VaultItem?
                 do { stored = try self.item(item.id) } catch { return .failed }
                 if Vault.editConflict(opened: revision, stored: stored) { return .changed(stored) }
             }
-            return save([item]) ? .saved : .failed
+            return save([item]) ? .committed : .failed
         }
     }
 
@@ -153,8 +153,14 @@ enum VaultStore {
     /// Saves (adds, or replaces the item with its id); false when the Keychain refused it.
     @discardableResult
     static func save(_ items: [VaultItem]) -> Bool {
+        saveBatch(items) == items.count
+    }
+
+    /// Each item is a separate write. Count only the changes the Keychain accepted.
+    static func saveBatch(_ items: [VaultItem]) -> Int {
+        guard !items.isEmpty else { return 0 }
         let items = items.map(Vault.normalized)
-        let ok: Bool = serially {
+        let saved: Int = serially {
             lock.lock()
             if stand != nil {
                 for item in items {
@@ -162,38 +168,44 @@ enum VaultStore {
                 }
                 generation += 1
                 lock.unlock()
-                return true
+                return items.count
             }
             lock.unlock()
-            var ok = true
-            for item in items where !write(item) { ok = false }
+            let count = Vault.writeCount(items, write: write)
             lock.lock()
             generation += 1
             cache = nil
             lock.unlock()
-            return ok
+            return count
         }
         VaultIndex.changed()
-        return ok
+        return saved
     }
 
-    static func remove(_ id: String) {
+    /// Check the same revision as Save, on the same queue. Never remove a replacement after a stale confirmation.
+    static func remove(_ id: String, ifStill revision: Int) -> EditOutcome {
         serially {
+            let stored: VaultItem?
+            do { stored = try item(id) } catch { return .failed }
+            if Vault.editConflict(opened: revision, stored: stored) { return .changed(stored) }
             lock.lock()
             if stand != nil {
                 stand!.removeAll { $0.id == id }
                 generation += 1
                 lock.unlock()
-                return
+                VaultIndex.changed()
+                return .committed
             }
             lock.unlock()
-            delete(prefix + id)
+            let status = delete(prefix + id)
             lock.lock()
             generation += 1
             cache = nil
             lock.unlock()
+            VaultIndex.changed()
+            if status == errSecItemNotFound { return .changed(nil) }
+            return status == errSecSuccess ? .committed : .failed
         }
-        VaultIndex.changed()
     }
 
     // MARK: The Keychain
@@ -246,7 +258,8 @@ enum VaultStore {
         }
     }
 
-    private static func delete(_ account: String) {
+    @discardableResult
+    private static func delete(_ account: String) -> OSStatus {
         SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                        kSecAttrAccount as String: account] as CFDictionary)
     }
@@ -297,14 +310,14 @@ final class VaultModel {
     }
 
     /// The editor's save: only over the version it opened on (`revision`), else `.changed` and nothing saved.
-    func save(_ item: VaultItem, ifStill revision: Int?, done: @escaping (VaultStore.SaveOutcome) -> Void) {
+    func save(_ item: VaultItem, ifStill revision: Int?, done: @escaping (VaultStore.EditOutcome) -> Void) {
         var item = item
         item.updated = Date()
         VaultStore.queue.async {
             let outcome = VaultStore.save(item, ifStill: revision)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    if case .saved = outcome {
+                    if case .committed = outcome {
                         if let index = self.items.firstIndex(where: { $0.id == item.id }) { self.items[index] = item } else { self.items.insert(item, at: 0) }
                     }
                     done(outcome)
@@ -314,11 +327,16 @@ final class VaultModel {
         }
     }
 
-    func remove(_ id: String) {
-        items.removeAll { $0.id == id }
+    func remove(_ id: String, ifStill revision: Int, done: @escaping (VaultStore.EditOutcome) -> Void) {
         VaultStore.queue.async {
-            VaultStore.remove(id)
-            DispatchQueue.main.async { MainActor.assumeIsolated { self.load() } }
+            let outcome = VaultStore.remove(id, ifStill: revision)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if case .committed = outcome { self.items.removeAll { $0.id == id } }
+                    done(outcome)
+                    self.load()
+                }
+            }
         }
     }
 
@@ -366,31 +384,35 @@ final class VaultModel {
                 // Merged against the whole vault only: against part of it, what's saved would be added again.
                 if let existing = try? VaultStore.items() {
                     let merge = Vault.merge(existing: existing, incoming: parsed.items, petal: parsed.petal)
-                    if VaultStore.save(merge.save) {
-                    result.added = merge.added
-                    result.same = merge.same
-                    result.updated = merge.updated
-                    result.conflicts = merge.conflicts
-                    // The saved items as they are now, after the import's own save, on this same queue.
-                    let now = (try? VaultStore.items()) ?? []
-                    for conflict in merge.conflicts {
-                        if let stored = now.first(where: { $0.id == conflict.id }), let revision = Vault.openedRevision(stored) {
-                            result.compared[conflict.id] = revision
-                        }
-                    }
-                    result.older = merge.older
-                    result.widened = merge.widened
-                    result.places = merge.places
-                    result.skipped = parsed.skipped
-                    result.unreadable = parsed.unreadable
+                    let saved = VaultStore.saveBatch(merge.save)
+                    if let failure = Vault.importFailure(saved: saved, total: merge.save.count) {
+                        result.failed = failure
                     } else {
-                        result.failed = "The Keychain didn't take them. Nothing was added."
+                        result.added = merge.added
+                        result.same = merge.same
+                        result.updated = merge.updated
+                        result.conflicts = merge.conflicts
+                        // Read again on this queue so a conflict compares with what was actually saved.
+                        let now = (try? VaultStore.items()) ?? []
+                        for conflict in merge.conflicts {
+                            if let stored = now.first(where: { $0.id == conflict.id }), let revision = Vault.openedRevision(stored) {
+                                result.compared[conflict.id] = revision
+                            }
+                        }
+                        if merge.conflicts.contains(where: { result.compared[$0.id] == nil }) {
+                            result.failed = "Petal couldn’t check every change. Keep the file and check your vault before importing again."
+                        }
+                        result.older = merge.older
+                        result.widened = merge.widened
+                        result.places = merge.places
+                        result.skipped = parsed.skipped
+                        result.unreadable = parsed.unreadable
                     }
                 } else {
                     result.failed = VaultStore.unreadableText + " Nothing was imported."
                 }
             } else {
-                result.failed = data == nil ? "Petal couldn't read that file." : "That isn't an export Petal knows (Apple Passwords, Chrome, Proton Pass or Petal)."
+                result.failed = data == nil ? "Petal couldn’t read the file. Check that it’s downloaded, then choose it again." : "That isn't an export Petal knows (Apple Passwords, Chrome, Proton Pass or Petal)."
             }
             DispatchQueue.main.async { MainActor.assumeIsolated { self.load(); done(result) } }
         }
@@ -398,20 +420,19 @@ final class VaultModel {
 
     /// The person chose the import's passwords, codes and keys over the ones saved (Vault.Merge's conflicts). Each
     /// only while its saved item is still the version the import compared it with (`compared`), checked and saved in
-    /// one go on the vault's queue: one edited or deleted since stays as it is now. `done`: saved, and how many were
-    /// skipped so.
-    func useImported(_ items: [VaultItem], compared: [String: Int], done: @escaping (_ ok: Bool, _ skipped: Int) -> Void) {
+    /// one go on the vault's queue. Report any failure and how many changed or disappeared in the meantime.
+    func useImported(_ items: [VaultItem], compared: [String: Int], done: @escaping (_ failure: String?, _ skipped: Int) -> Void) {
         VaultStore.queue.async {
-            let ok: Bool, skipped: Int
+            let failure: String?, skipped: Int
             if let stored = try? VaultStore.items() {
                 let still = Vault.stillConflicting(items, compared: compared, stored: stored)
                 let stamped = still.use.map { item -> VaultItem in var item = item; item.updated = Date(); return item }
-                ok = stamped.isEmpty || VaultStore.save(stamped)
+                failure = stamped.isEmpty ? nil : Vault.importFailure(saved: VaultStore.saveBatch(stamped), total: stamped.count)
                 skipped = still.skipped
             } else {
-                (ok, skipped) = (false, 0)
+                (failure, skipped) = (VaultStore.unreadableText + " Keep the file and try importing again.", 0)
             }
-            DispatchQueue.main.async { MainActor.assumeIsolated { self.load(); done(ok, skipped) } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.load(); done(failure, skipped) } }
         }
     }
 
@@ -448,9 +469,9 @@ final class VaultModel {
                 return DispatchQueue.main.async { done(VaultStore.unreadableText + " Nothing was exported.") }
             }
             let data = format == .petal ? Vault.exportJSON(items) : Data(Vault.exportCSV(items).utf8)
-            let ok = (try? data.write(to: url, options: [.atomic])) != nil
+            let ok = !data.isEmpty && (try? data.write(to: url, options: [.atomic])) != nil
             if ok { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
-            DispatchQueue.main.async { done(ok ? nil : "Petal couldn't write that file.") }
+            DispatchQueue.main.async { done(ok ? nil : "Petal couldn’t save the export. Choose a writable folder with enough space.") }
         }
     }
 

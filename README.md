@@ -15,8 +15,9 @@ Gatekeeper warning.
 
 - **Petal Notes.** Your own writing on paper, stuck to places: a sentence, a browser tab, a window,
   an app, a file, a person you're chatting with, a Desktop, or the screen itself. Press ⌃⌥N for one on
-  whatever is in front. Each note is a Markdown file and each notebook a folder, in your iCloud
-  Drive. The Petal Notes window holds them all, as a grid or a canvas.
+  whatever is in front. Each note is a Markdown file and each notebook a folder. By default Petal uses
+  iCloud Drive when available and saves locally on your Mac otherwise. The Petal Notes window holds
+  them all, as a grid or a canvas.
 - **Helpers in notes.** Write `@Petal` and what you want on a line, then press Return. It works in
   the background and the answer comes back as ink on the note. A note takes its instructions in
   plain words: "bring this back Friday", "check this every morning".

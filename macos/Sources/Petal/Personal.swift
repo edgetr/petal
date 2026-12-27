@@ -266,8 +266,8 @@ enum Personal {
         alert.messageText = "Petal \(version) couldn't take your changes"
         alert.informativeText = "You still have your own Petal, with your changes, and nothing is lost.\n\n"
             + (message.split(separator: "\n").first.map(String.init) ?? message)
-        alert.addButton(withTitle: "OK")
-        alert.addButton(withTitle: "Report…")
+        alert.addButton(withTitle: "Close")
+        alert.addButton(withTitle: "Review on GitHub…")
         NSApp.activate()
         guard alert.runModal() == .alertSecondButtonReturn else { return }
         // A filled-in GitHub issue page: the person reads it, and submits it if they want to.

@@ -101,6 +101,15 @@ struct NoteStoreCheck {
         defer { try? fm.removeItem(at: top) }
         try? fm.createDirectory(at: root.appending(path: "Work"), withIntermediateDirectories: true)
 
+        // Settings names the folder Show in Finder selects. These are paths only, with no iCloud access.
+        let drive = NoteStore.iCloudDrive
+        func label(_ url: URL) -> String { NoteStore(root: url).folderLabel }
+        expect(label(drive) == "iCloud Drive", "the drive itself")
+        expect(label(drive.appending(path: "Petal Notes", directoryHint: .isDirectory)) == "iCloud Drive › Petal Notes", "default notes folder")
+        expect(label(drive.appending(path: "Work/Research", directoryHint: .isDirectory)) == "iCloud Drive › Work › Research", "a custom folder in iCloud Drive")
+        let local = top.appending(path: "Mobile Documents/Archive", directoryHint: .isDirectory)
+        expect(label(local) == (local.path as NSString).abbreviatingWithTildeInPath, "a local folder with the same name")
+
         // Saving: over the file as the edit began, else both kept.
         let file = root.appending(path: "Work/Talk.md")
         expect(NoteStore.create("A", at: file, root: root), "a new file is made")
@@ -175,6 +184,7 @@ struct NoteStoreCheck {
         expect(!NoteStore.followBookmarks(&note), "and nothing changes once it's followed")
         sessions(root: root)
         journal(root: root)
+        interruptedRecovery(root: root)
         toolCancelled(root: root)
         toolsInARow(root: root)
         coverStays(root: root)
@@ -400,6 +410,75 @@ struct NoteStoreCheck {
         expect(!NoteStore.keep(checked, root: root) && text(current)?.contains("edited") == true, "the current file changed since: nothing written")
         try? Data(mine.utf8).write(to: current)
         expect(NoteStore.keep(checked, root: root) && text(current) == theirs, "exactly as shown: the kept version written")
+    }
+
+    /// Recovery may have committed its copy without retiring the journal. A later launch can also be in
+    /// another notes folder (even one made by copying this one).
+    @MainActor static func interruptedRecovery(root: URL) {
+        let fm = FileManager.default
+        let book = root.appending(path: "Replay")
+        let original = book.appending(path: "Draft.md")
+        let holding = root.deletingLastPathComponent().appending(path: "Interrupted")
+        let pending = holding.appending(path: "Canvas/pending.json")
+        try? fm.createDirectory(at: book, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: pending.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data("still waiting".utf8).write(to: pending)
+        let remote = NoteFile(id: "REPLAY", body: "Other edit").serialized()
+        let local = NoteFile(id: "REPLAY", body: "Local edit").serialized()
+        _ = NoteStore.create(remote, at: original, root: root)
+        var entry = NoteJournal.Entry(noteID: "REPLAY", path: original.path, base: "previous", text: local)
+        for attempt in 1...3 {
+            NoteJournal.snapshot(entry, in: holding)
+            NoteJournal.recover(holding, root: root)
+            let files = (try? fm.contentsOfDirectory(at: book, includingPropertiesForKeys: nil)) ?? []
+            expect(files.count == 2 && text(original) == remote && files.filter { text($0) == local }.count == 1
+                   && NoteJournal.read(NoteJournal.file(entry.noteID, in: holding)) == nil,
+                   "interrupted conflict recovery keeps one copy, attempt \(attempt)")
+        }
+        NoteJournal.recover(holding, root: root)
+        expect(text(pending) == "still waiting", "an unmoved canvas journal survives note recovery and the next empty pass")
+
+        entry.text = NoteFile(id: "REPLAY", body: "New typing").serialized()
+        let next = NoteJournal.recoverEntry(entry, notes: NoteStore.read(root).notes, root: root)
+        expect(next.flatMap(text) == entry.text && text(original) == remote, "different typing still gets a file of its own")
+
+        let twin = root.deletingLastPathComponent().appending(path: "Another root/Replay/Draft.md")
+        try? fm.createDirectory(at: twin.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data(remote.utf8).write(to: twin)
+        entry.base = remote
+        let other = root.deletingLastPathComponent().appending(path: "Another root")
+        let link = NoteShelf.pictureLink(id: entry.noteID, name: "pending.png")
+        let bytes = Data([1, 2, 3])
+        entry.text = NoteFile(id: "REPLAY", body: "![Draft](\(link))").serialized()
+        entry.pictures = [.init(name: "pending.png", data: bytes)]
+        let unsaved = Config.supportFolder.appending(path: "Unsaved notes")
+        func copies() -> [URL] {
+            let files = fm.enumerator(at: unsaved, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
+            return files.filter { $0.pathExtension == "md" && text($0) == entry.text }
+        }
+        for _ in 1...3 {
+            NoteJournal.snapshot(entry, in: holding)
+            NoteJournal.recover(holding, root: other)
+            expect(text(twin) == remote && text(original) == remote && copies().count == 1
+                   && NoteJournal.read(NoteJournal.file(entry.noteID, in: holding)) == nil,
+                   "an interrupted recovery keeps one rescue and never changes either root")
+        }
+        guard let saved = copies().first, let picture = NoteStore.pictureFile(link, noteFolder: saved.deletingLastPathComponent()) else {
+            return expect(false, "a rescue with its picture")
+        }
+        expect((try? Data(contentsOf: picture)) == bytes, "the picture is with the rescued draft")
+        entry.landedAt = original.path
+        let continued = NoteJournal.land(entry, notes: NoteStore.read(other).notes, root: other)
+        let savedID = NoteStore.instance(of: saved)
+        expect(text(original) == remote && text(twin) == remote && !savedID.isEmpty
+               && continued.map(NoteStore.instance(of:)) == savedID && copies().count == 1,
+               "a paste started in another root never continues there as if it were a rescue")
+        let changed = Data([4, 5, 6])
+        try? changed.write(to: picture)
+        let fresh = NoteJournal.land(entry, notes: NoteStore.read(other).notes, root: other)
+        let carried = fresh.flatMap { NoteStore.pictureFile(link, noteFolder: $0.deletingLastPathComponent()) }
+        expect(copies().count == 2 && (try? Data(contentsOf: picture)) == changed && carried.flatMap { try? Data(contentsOf: $0) } == bytes,
+               "same text with different picture bytes preserves both rescues")
     }
 
     /// The journal: accepted writing put back at launch after the notes' queue never got to it.

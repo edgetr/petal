@@ -205,9 +205,12 @@ struct VaultSettings: View {
     @State private var origin: Target?
     @State private var editing: VaultItem?
     @State private var isNew = false
+    @State private var sortingAs: VaultKind?
     @State private var imported: VaultModel.Imported?
     @State private var exported: String?
     @State private var dropping = false
+    @State private var transferring = false
+    @State private var transferProblem: String?
 
     var body: some View {
         let _ = BodyCount.hit("VaultSettings")
@@ -265,11 +268,18 @@ struct VaultSettings: View {
             transfer
         }
         .onAppear { if !snapshotting { model.load(); AgentGrants.shared.load() } }
-        .modifier(DropExport(on: !snapshotting, dropping: $dropping) { importFile($0) })
+        .modifier(DropExport(on: !snapshotting, dropping: $dropping, busy: $transferring) { url in
+            transferring = false
+            guard let url else {
+                transferProblem = "Petal couldn’t open the dropped file. Choose it with Import instead."
+                return
+            }
+            importFile(url)
+        })
         // The item being edited, over the page wherever the person clicked: the page stays put, and another row can't
         // be clicked until this one is saved or cancelled, so nothing typed is dropped.
         .sheet(item: $editing, onDismiss: returnFocus) { item in
-            VaultEditor(item: item, isNew: isNew) { editing = nil }
+            VaultEditor(item: item, isNew: isNew, sortingAs: sortingAs) { editing = nil }
                 .environment(app)
                 .padding(20)
                 .frame(width: 600)
@@ -286,7 +296,7 @@ struct VaultSettings: View {
             ForEach(unsorted) { item in
                 HStack(spacing: 8) {
                     rowButton(item)
-                    SortMenu { kind in edit(Vault.sort(item, as: kind)) }
+                    SortMenu { kind in edit(item, as: kind) }
                 }
             }
         }
@@ -296,7 +306,7 @@ struct VaultSettings: View {
     @ViewBuilder private var tabs: some View {
         let held = Set(model.items.map(\.kind))
         let kinds = VaultKind.made.filter { held.contains($0) || $0 == tab }
-        if kinds.count > 1 {
+        if model.loaded, !model.unreadable, kinds.count > 1 {
             HStack(spacing: 6) {
                 tabButton(nil, "All")
                 ForEach(kinds) { kind in tabButton(kind, kind.plural) }
@@ -317,6 +327,7 @@ struct VaultSettings: View {
     }
 
     private var filtered: [VaultItem] {
+        guard model.loaded, !model.unreadable else { return [] }
         let words = search.trimmingCharacters(in: .whitespaces).lowercased()
         return model.items.filter { item in
             // Unsorted ones have their own card above.
@@ -341,9 +352,12 @@ struct VaultSettings: View {
             }
     }
 
-    private func edit(_ item: VaultItem, from source: Target? = nil) {
+    private func edit(_ item: VaultItem, as kind: VaultKind? = nil, from source: Target? = nil) {
+        guard editing == nil, model.loaded, !model.unreadable,
+              (item.kind == .unsorted ? tab == nil && unsorted.contains(item) : filtered.contains(item)) else { return }
         origin = source ?? .row(item.id)
         isNew = false
+        sortingAs = kind
         editing = item
     }
 
@@ -361,6 +375,7 @@ struct VaultSettings: View {
 
     private func start(_ kind: VaultKind) {
         origin = .newItem
+        sortingAs = nil
         isNew = true
         editing = VaultItem(kind: kind, title: "")
     }
@@ -374,6 +389,7 @@ struct VaultSettings: View {
                 Button("Choose…") { chooseImport() }.buttonStyle(.glass)
             }
             if let imported { importedRow(imported) }
+            if let transferProblem { transferMessage(transferProblem) }
             SettingRow(title: "Export", help: "The file holds your secrets as plain text.") {
                 Menu("Choose…") {
                     Button("Everything, as a Petal file") { export(.petal) }
@@ -381,14 +397,23 @@ struct VaultSettings: View {
                 }
                 .menuStyle(.button).buttonStyle(.glass).fixedSize()
             }
-            if let exported { Text(exported).font(.system(size: TextSize.callout)).fixedSize(horizontal: false, vertical: true) }
+            if let exported { transferMessage(exported) }
+            if transferring { ProgressView().controlSize(.small).accessibilityLabel("Working with vault file") }
         }
+        .disabled(transferring)
+    }
+
+    private func transferMessage(_ message: String) -> some View {
+        Text(message).font(.system(size: TextSize.callout)).fixedSize(horizontal: false, vertical: true)
+            .onChange(of: message, initial: true) { _, value in
+                if !Headless.on { AccessibilityNotification.Announcement(value).post() }
+            }
     }
 
     @ViewBuilder private func importedRow(_ result: VaultModel.Imported) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if let failed = result.failed {
-                Text(failed).font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
+                transferMessage(failed)
             } else {
                 Text(Self.summary(result)).font(.system(size: TextSize.callout)).fixedSize(horizontal: false, vertical: true)
                 if !result.conflicts.isEmpty {
@@ -398,8 +423,13 @@ struct VaultSettings: View {
                         Spacer()
                         if !result.usedImported {
                             Button("Use the imported ones") {
-                                model.useImported(result.conflicts, compared: result.compared) { ok, skipped in
-                                    if ok { imported?.usedImported = true; imported?.usedSkipped = skipped }
+                                guard !transferring, imported == result else { return }
+                                transferring = true
+                                transferProblem = nil
+                                model.useImported(result.conflicts, compared: result.compared) { failure, skipped in
+                                    transferring = false
+                                    if let failure { imported?.failed = failure }
+                                    else { imported?.usedImported = true; imported?.usedSkipped = skipped }
                                 }
                             }
                             .buttonStyle(.glass).controlSize(.small)
@@ -414,7 +444,14 @@ struct VaultSettings: View {
                     Text("The file still holds every password as plain text.").font(.system(size: TextSize.small)).foregroundStyle(.secondary)
                     Spacer()
                     Button("Move it to the Trash") {
-                        model.trash(result.file) { ok in if ok { imported?.trashed = true } }
+                        guard !transferring, imported == result else { return }
+                        transferring = true
+                        transferProblem = nil
+                        model.trash(result.file) { ok in
+                            transferring = false
+                            if ok { imported?.trashed = true }
+                            else { transferProblem = "Petal couldn’t move the file to the Trash. Check its location in Finder." }
+                        }
                     }
                     .buttonStyle(.glass).controlSize(.small)
                 }
@@ -458,6 +495,7 @@ struct VaultSettings: View {
     }
 
     private func chooseImport() {
+        guard !transferring else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.commaSeparatedText, .json, .zip, .plainText]
         panel.allowsMultipleSelection = false
@@ -467,21 +505,31 @@ struct VaultSettings: View {
     }
 
     private func importFile(_ url: URL) {
+        guard !transferring else { return }
+        transferring = true
+        transferProblem = nil
         imported = nil
-        model.importFile(url) { imported = $0 }
+        model.importFile(url) { imported = $0; transferring = false }
     }
 
     private func export(_ format: VaultModel.ExportFormat) {
+        guard !transferring else { return }
+        transferring = true
         exported = nil
         model.unlock("export your vault", fresh: true) { ok in
-            guard ok else { return }
+            guard ok else {
+                transferring = false
+                exported = "Nothing was exported. Confirm with Touch ID or your Mac password to export."
+                return
+            }
             let panel = NSSavePanel()
             panel.nameFieldStringValue = format == .petal ? "Petal Vault.petalvault.json" : "Petal Logins.csv"
             panel.allowedContentTypes = [format == .petal ? .json : .commaSeparatedText]
             panel.message = "This file will hold your secrets as plain text."
-            guard panel.runModal() == .OK, let url = panel.url else { return }
+            guard panel.runModal() == .OK, let url = panel.url else { transferring = false; return }
             model.export(format, to: url) { failed in
-                exported = failed ?? "Saved to \(url.lastPathComponent). Move it to the Trash once you're done."
+                transferring = false
+                exported = failed ?? "Export saved. Move the file to the Trash once you’re done."
             }
         }
     }
@@ -491,14 +539,15 @@ struct VaultSettings: View {
 struct DropExport: ViewModifier {
     let on: Bool
     @Binding var dropping: Bool
-    let dropped: (URL) -> Void
+    @Binding var busy: Bool
+    let dropped: (URL?) -> Void
 
     func body(content: Content) -> some View {
         if on {
             content.onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
-                guard let provider = providers.first else { return false }
+                guard !busy, let provider = providers.first else { return false }
+                busy = true
                 _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    guard let url else { return }
                     DispatchQueue.main.async { MainActor.assumeIsolated { dropped(url) } }
                 }
                 return true
@@ -569,6 +618,7 @@ struct VaultEditor: View {
     @State private var problem: String?
     /// A save on its way to the Keychain: the editor stays open, with what was typed, until it's there.
     @State private var saving = false
+    @State private var deleting = false
     /// The version of the item this editor opened on (`Vault.openedRevision`): Save writes only over that one.
     @State private var opened: Int?
     /// The item changed in the vault since this editor opened (an import, Petal AI): nothing was saved, and Reload
@@ -577,10 +627,10 @@ struct VaultEditor: View {
     /// Delete was pressed: it asks first.
     @State private var confirmingDelete = false
 
-    init(item: VaultItem, isNew: Bool, close: @escaping () -> Void) {
-        _item = State(initialValue: item)
+    init(item: VaultItem, isNew: Bool, sortingAs: VaultKind? = nil, close: @escaping () -> Void) {
+        _item = State(initialValue: sortingAs.map { Vault.sort(item, as: $0) } ?? item)
         _sites = State(initialValue: item.sites.joined(separator: ", "))
-        _opened = State(initialValue: isNew ? nil : Vault.openedRevision(VaultModel.shared.items.first { $0.id == item.id } ?? item))
+        _opened = State(initialValue: isNew ? nil : Vault.openedRevision(item))
         self.isNew = isNew
         self.close = close
     }
@@ -619,27 +669,33 @@ struct VaultEditor: View {
                 row("Notes") { entry(.notes) }
                 if let problem {
                     HStack(spacing: 8) {
-                        Text(problem).font(.system(size: TextSize.callout)).foregroundStyle(.secondary)
+                        Text(problem).font(.system(size: TextSize.callout))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .onChange(of: problem, initial: true) { _, value in
+                                if !Headless.on { AccessibilityNotification.Announcement(value).post() }
+                            }
                         if stale { Button("Reload") { reload() }.buttonStyle(.glass) }
                     }
                 }
                 HStack(spacing: 8) {
                     if !isNew {
-                        Button("Delete", role: .destructive) { confirmingDelete = true }.buttonStyle(.glass).disabled(saving)
+                        Button(deleting ? "Deleting…" : "Delete", role: .destructive) { confirmingDelete = true }.buttonStyle(.glass).disabled(stale)
                             .confirmationDialog("Delete “\(model.items.first { $0.id == item.id }?.title ?? item.title)”?", isPresented: $confirmingDelete) {
-                                Button("Delete", role: .destructive) { model.remove(item.id); close() }
+                                Button("Delete", role: .destructive) { remove() }
                                 Button("Cancel", role: .cancel) {}
                             } message: {
                                 Text("It can’t be brought back.")
                             }
                     }
                     Spacer()
-                    Button("Cancel") { close() }.buttonStyle(.glass).keyboardShortcut(.cancelAction).disabled(saving)
+                    Button("Cancel") { close() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
                     Button(saving ? "Saving…" : "Save") { save() }.buttonStyle(.glassProminent).tint(Color(nsColor: app.accent))
-                        .disabled(saving || stale)
+                        .disabled(stale)
                 }
             }
         }
+        .disabled(saving || deleting)
+        .interactiveDismissDisabled(saving || deleting)
     }
 
     private var titleLabel: String {
@@ -748,9 +804,14 @@ struct VaultEditor: View {
     private func reveal(_ field: VaultField) {
         if showing.contains(field) { showing.remove(field); return }
         // Saved as another kind (an unsorted secret being sorted): its secret moved fields, and still asks.
-        let saved = model.items.first { $0.id == item.id }.map { !$0[field].isEmpty || $0.kind != item.kind } ?? false
+        let current = model.items.first { $0.id == item.id }
+        let saved = !isNew && (Vault.editConflict(opened: opened, stored: current)
+            || current?.kind != item.kind || current?[field].isEmpty != true)
         guard saved else { showing.insert(field); return }
-        model.unlock("show your \(field.words)") { ok in if ok { showing.insert(field) } }
+        let revision = opened
+        model.unlock("show your \(field.words)") { ok in
+            if ok, revision == opened, !stale { showing.insert(field) }
+        }
     }
 
     /// The item as the vault has it now, from the save that found it changed.
@@ -768,7 +829,28 @@ struct VaultEditor: View {
         problem = nil
     }
 
+    private func changed(_ now: VaultItem?) {
+        reloaded = now
+        stale = true
+        problem = now == nil ? "This item was deleted since you opened it." : "This item changed since you opened it. Reload to discard your edits."
+    }
+
+    private func remove() {
+        guard let opened, !stale, !saving, !deleting else { return }
+        deleting = true
+        problem = nil
+        model.remove(item.id, ifStill: opened) { outcome in
+            deleting = false
+            switch outcome {
+            case .committed: close()
+            case .failed: problem = "Petal couldn’t delete this item. Check that your Mac is unlocked and try again."
+            case .changed(let now): changed(now)
+            }
+        }
+    }
+
     private func save() {
+        guard !stale, !saving, !deleting else { return }
         var item = item
         item.title = item.title.trimmingCharacters(in: .whitespaces)
         let typed = sites.split(whereSeparator: { $0 == "," || $0 == " " }).compactMap { VaultSite.site(String($0)) }
@@ -783,7 +865,7 @@ struct VaultEditor: View {
         model.save(item, ifStill: opened) { outcome in
             saving = false
             switch outcome {
-            case .saved: break
+            case .committed: break
             case .failed:
                 // The Keychain refused it: nothing typed is lost, and Save tries again.
                 problem = "Petal couldn't save this to your Keychain. Your changes are still here: try Save again."
@@ -791,9 +873,7 @@ struct VaultEditor: View {
             case .changed(let now):
                 // Saved meanwhile (an import): saving would write this editor's older copy over it. What was typed
                 // stays on screen until Reload.
-                reloaded = now
-                stale = true
-                problem = now == nil ? "This item was deleted since you opened it." : "This item changed since you opened it."
+                changed(now)
                 return
             }
             // One contact is the person themselves (only once this one is saved as them).
