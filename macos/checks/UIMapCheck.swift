@@ -164,6 +164,35 @@ struct UIMapCheck {
             UIOutline.make(nodes.enumerated().map { pair in var node = pair.element; node.order = pair.offset; return node },
                            window: window, title: "Mail", find: find, rows: rows, cap: cap, redact: redact)
         }
+        var picker = [at("AXGroup", 0, 0, 800, 600, subrole: "AXDialog")]
+        for i in 1...175 {
+            picker.append(at("AXCheckBox", 10, CGFloat(i), 20, in: 0, title: "Item \(i)", value: "1"))
+        }
+        picker += [at("AXButton", 50, 550, 60, in: 0, title: "Cancel"),
+                   at("AXButton", 120, 550, 60, in: 0, title: "Next", enabled: false)]
+        let pickerView = made(picker)
+        expect(pickerView.controls.count == 150 && pickerView.text.contains("Cancel") && pickerView.text.contains("Next") && pickerView.text.contains("greyed out"), "dialog actions survive a long list")
+        let both = UIOutline.make(picker, window: window, find: "next", alternatives: ["Cancel", "Done"])
+        expect(both.controls.map(\.name) == ["Cancel", "Next"], "find alternatives share a single set of ids")
+        let gone = UIOutline.Wait(["waitGone": "Next", "timeout": 300])!
+        expect(gone.seconds == 30 && !gone.matches(both, partial: false) && !gone.matches(UIOutline(), partial: true)
+               && gone.matches(UIOutline(), partial: false), "disappearance requires a complete read and waits are bounded")
+        expect(UIOutline.Wait(["waitFor": "NEXT"])?.matches(both, partial: false) == true &&
+               UIOutline.Wait(["waitGone": "a", "waitFor": "b"]) == nil, "appearance is case insensitive and unambiguous")
+        var pricing = [at("AXHeading", 10, 10, 100, title: "Desktop"), at("AXCheckBox", 10, 40, 20, title: "Available"),
+                       at("AXHeading", 10, 80, 100, title: "Tablet"), at("AXCheckBox", 10, 110, 20, title: "Available")]
+        for i in pricing.indices { pricing[i].web = true }
+        let same = made(pricing, find: "Available")
+        expect(same.text.contains("Desktop") && same.text.contains("Tablet") && same.controls.allSatisfy { !$0.alone }, "heading context never promotes duplicate names to unique")
+        pricing.insert(at("AXStaticText", 34, 40, 120, value: "Use on desktop"), at: 2)
+        let labeled = made(pricing, find: "Available")
+        expect(labeled.text.contains("beside “Use on desktop”") && labeled.told.contains(2), "adjacent text is shown and checked with the label")
+        let on = UIMap.Meaning(role: "AXCheckBox", title: "Updates", state: "1")
+        var off = on
+        off.state = "0"
+        expect(UIMap.checkboxChange(from: on, to: off) == "off", "a changed checkbox reports its state")
+        off.title = "Other"
+        expect(UIMap.checkboxChange(from: on, to: off) == nil, "a different checkbox still requires a full read")
         let form = made([at("AXStaticText", 10, 5, 60, title: "", value: "Mail"),
                          at("AXHeading", 10, 40, 200, title: "Account"),
                          at("AXStaticText", 10, 80, 60, value: "Email:"), at("AXTextField", 90, 80, 200, value: "ada@example.com"),

@@ -96,13 +96,17 @@
         "display": {
           "type": "boolean",
           "description": "your own window on your hidden display (the one you opened last, or app's)"
+        },
+        "tabId": {
+          "type": "string",
+          "description": "Your open_tab id. The tab must be showing."
         }
       }
     }
   },
   {
     "name": "petal_apps",
-    "description": "Open, quit, hide or bring forward an app (by name or bundle id); open with `open` set opens that address or file (in `app` if given). open_tab (address, optional app and background): opens an https:// (or http://) web address directly in a new tab in the user's own browser on their screen (frontmost browser, named app, or default browser) without touching the address bar or using a hidden display. Quitting asks the user first (not for an app you started on your own display, which they never saw). When the user has turned on hidden displays (runDisplays), open can put its window on a display of your own that the user doesn't see: on: \"display\" (what a helper in a note and an AI session outside Petal get when they don't say; the first one may wait its turn for a display), on: \"screen\" for the user's own screen (what Petal's quick chat gets; say it whenever the user asked to see or open something for themselves). The reply says where it went. Nothing is activated or brought forward for your own display, and only a window that open made is ever moved there: an address in a browser the user already has open would land as a tab in their window, and an app they already have open shows nothing new, so those say so and open nothing. An app your open started (it wasn't open) is yours: when you're done Petal quits it, unless the user used it meanwhile, you showed it to them (petal_windows, action: show) or it has unsaved changes. Two runs take turns on one app: while another helper uses an app on its display, your open in it waits (\"Waiting for TextEdit\") until that helper is done or lets it go, and its app is never quit, hidden or brought forward from here. For the web on your own display, use petal_browser: a browser of your own.",
+    "description": "Open, focus, hide or quit an app by name or bundle id. open takes a web address or document path. With runDisplays, on: display gives a hidden window (default for helpers and outside agents), on: screen uses the person's screen (default for quick chat). Only new windows move. Runs wait their turn. Quit asks except for an unseen app you started there. Use petal_browser for your own browser.\nopen_tab opens a web address in the person's browser. With Automation in an open Chromium window it can return tabId for petal_ui, petal_look and petal_act. Background opens are untracked. list_tabs lists your tracked tabs. close_tab (tabId) always asks and needs that tab showing in front.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -113,7 +117,9 @@
             "open_tab",
             "quit",
             "hide",
-            "focus"
+            "focus",
+            "list_tabs",
+            "close_tab"
           ]
         },
         "app": {
@@ -138,6 +144,10 @@
             "screen"
           ],
           "description": "open: your own hidden display, or the user's screen (only matters while runDisplays is on)"
+        },
+        "tabId": {
+          "type": "string",
+          "description": "Your open_tab id. The tab must be showing."
         }
       }
     }
@@ -368,7 +378,7 @@
   },
   {
     "name": "petal_ui",
-    "description": "Reads a window as text: everything it shows, in reading order, with an id on whatever can be used, so you can work in it without seeing it. A line like [e4] text field \"Email\" = \"ada@example.com\" is a control for petal_act; # starts a heading; ▸ starts a sheet, a page or an open menu, with what's in it a step in; a row says what's in it. A control with no name of its own goes by the words beside it. Password fields never tell their value, and a secret saved in the vault shows as (hidden). Up to 150 controls, visible ones first; it says what it left out. Reads the window in front (in a sticky note's chat, the note's own window; a note on a tab only while its tab is the one showing). app: another app's front window. front: true: in a sticky note, what's in front now. find: only what has this word, for a big window. With a hidden display of your own (runDisplays), app reads your window there when you opened one in that app, and display: true the window you opened last. The ids last until the next petal_ui, a petal_act reply that shows the window again, or 5 minutes. Apps the user keeps private give only their name.",
+    "description": "Read a window as text with headings, nested dialogs and control ids for petal_act. Defaults to the note's window or the front window. app names another app, front uses what's in front, display uses your hidden window. tabId from open_tab binds the read and later acts to that tab while showing. find matches any given phrase. waitFor or waitGone waits for text to appear or disappear. Up to 150 controls, dialog buttons first. A new view replaces ids. They expire after 5 minutes. Private apps, passwords and vault secrets stay hidden.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -379,19 +389,49 @@
           "type": "boolean"
         },
         "find": {
-          "type": "string",
-          "description": "a word in what the window shows"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "maxItems": 20
+            }
+          ],
+          "description": "Match any phrase in one read."
         },
         "display": {
           "type": "boolean",
           "description": "your own window on your hidden display (the one you opened last, or app's)"
+        },
+        "tabId": {
+          "type": "string",
+          "description": "Your open_tab id. The tab must be showing."
+        },
+        "waitFor": {
+          "type": "string",
+          "description": "Wait for this text."
+        },
+        "waitGone": {
+          "type": "string",
+          "description": "Wait until this text disappears."
+        },
+        "timeout": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 30,
+          "description": "Seconds to wait, default 10."
         }
       }
     }
   },
   {
     "name": "petal_act",
-    "description": "Uses a control of the window petal_ui read, by its id. After press, choose, menu, key, or type with submit: true, the reply shows the window as it is now with fresh ids: go on with those, no petal_ui needed (read: false skips it). action:\npress (id): a button, link, checkbox, tab, row or menu item. On a pop-up menu it says what the menu offers.\ntype (id, text): puts text in a field, in place of what's there (replace: false inserts at the cursor; submit: true presses Return after); a slider or stepper takes a number.\nchoose (id, text): picks the item called text in a pop-up menu or menu button.\nfocus (id). scroll (id; direction up, down, left or right scrolls its area by most of a page; none brings the control into view).\nmenu (path, like \"File > Export…\"): a menu bar item. key (key, like cmd-s, return, escape, tab, down; id focuses that control first). Both go to the window petal_ui read.\nIf the window changed in a way that matters, nothing is done and the reply says why, with the window as it is now: choose again from that. The first use of an app in a reply asks the user (in an AI session outside Petal, the first in a task: name it in task; a new task, two quiet minutes or a Stop asks again). It works through Accessibility with a pointer of Petal's own. What Accessibility can't press, Petal clicks for real when the user has let it click in that app (it asks once for the reply or task), only while they aren't using the mouse or keyboard. In a sticky note's own window, and on your own hidden display (runDisplays), it works in the background: nothing comes forward and the user isn't disturbed. What can't be done there (menus and keys while they use that app, copying and pasting, the vault, something that opens another app, a tab that isn't showing) does nothing and says so. In a note, then ask the user in one line to click that window, don't bring it forward yourself; on your display, try another way or wait, and only if it must be done in front of them ask them to press Show me (in what's at work, in Petal's menu). An act may wait up to two minutes for the user to leave an app it needs keys in, and for its turn in an app another helper is using. Never for password fields (petal_vault fills saved passwords), private apps, or a one-time code (2FA, verification or sign-in code) while signing in for the user is off (aiSignIn): ask them to enter it.",
+    "description": "Use an id from petal_ui. press, focus, scroll (direction or into view), choose (text), type (text, replace by default, submit for Return), menu (path) or key (e.g. cmd-s). After a press, choice, menu, key or submit, use the fresh ids returned. A checkbox may return just its new state. read: true requests the full view, false skips it. Check changed controls before retrying. With tabId use page controls and direct field writes only, no Return, shortcuts, menus or real clicks.\nFirst use asks per app and reply (outside Petal keep the same task, renewed after two idle minutes or Stop). Real clicks require separate permission and an idle pointer. Notes on their window, hidden windows and browser typing use background safeguards. If a window must be in front, ask the person to show it. Never use private apps, password fields or one-time codes with aiSignIn off. Use petal_vault for saved passwords.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -451,6 +491,10 @@
         "task": {
           "type": "string",
           "description": "a few words for the task this act is part of (sessions outside Petal's own chat): keep it the same across the task's acts"
+        },
+        "tabId": {
+          "type": "string",
+          "description": "Your open_tab id. The tab must be showing."
         }
       }
     }

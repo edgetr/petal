@@ -142,23 +142,23 @@ enum UIMap {
     /// The controls the AI is told about, at most `cap`: actionable ones only, visible before hidden, enabled before
     /// greyed out, each in reading order; a control repeating the one around it (same place, same name) once.
     /// `find` keeps only those whose name, label or value has that text. `left` is how many more there were.
-    static func select(_ nodes: [UINode], window: CGRect, find: String = "", cap: Int = cap) -> (shown: [UINode], left: Int) {
-        let wanted = tidy(find).lowercased()
+    static func select(_ nodes: [UINode], window: CGRect, find: String = "", alternatives: [String] = [], priority: Set<Int> = [], cap: Int = cap) -> (shown: [UINode], left: Int) {
+        let wanted = ([find] + alternatives).map { tidy($0).lowercased() }.filter { !$0.isEmpty }
         var seen = Set<String>()
         var picked: [(node: UINode, visible: Bool)] = []
         for node in nodes.sorted(by: { $0.order < $1.order }) where isActionable(node) {
             if !wanted.isEmpty {
                 let words = [node.title, node.label, node.placeholder, node.help, isSecure(node) ? "" : node.value].joined(separator: " ").lowercased()
-                guard words.contains(wanted) else { continue }
+                guard wanted.contains(where: { words.contains($0) }) else { continue }
             }
             let key = "\(Int(node.frame.minX)),\(Int(node.frame.minY)),\(Int(node.frame.width)),\(Int(node.frame.height))|\(name(node))"
-            if node.frame != .zero, !name(node).isEmpty, !seen.insert(key).inserted { continue }
+            if !priority.contains(node.order), node.frame != .zero, !name(node).isEmpty, !seen.insert(key).inserted { continue }
             picked.append((node, isVisible(node, window: window)))
         }
         // Visible before offscreen, enabled before greyed out, web page controls before browser toolbar/sidebar chrome
         // so a big tab strip never crowds out the page itself.
         func rank(_ item: (node: UINode, visible: Bool)) -> Int {
-            (item.visible ? 0 : 4) + (item.node.enabled ? 0 : 2) + (item.node.web ? 0 : 1)
+            (priority.contains(item.node.order) ? -8 : 0) + (item.visible ? 0 : 4) + (item.node.enabled ? 0 : 2) + (item.node.web ? 0 : 1)
         }
         let kept = picked.enumerated().sorted { a, b in
             rank(a.element) != rank(b.element) ? rank(a.element) < rank(b.element) : a.offset < b.offset
@@ -1317,6 +1317,13 @@ enum UIMap {
         var label = ""
         /// A checkbox's, radio button's, switch's or toggle's value ("1", "0", "2"); empty for every other control.
         var state = ""
+    }
+
+    static func checkboxChange(from old: Meaning, to new: Meaning) -> String? {
+        var expected = old
+        expected.state = new.state
+        guard old.role == "AXCheckBox", old.state != new.state, expected == new else { return nil }
+        return ["0": "off", "1": "on", "2": "mixed"][new.state]
     }
 
     /// A control that is on or off: a checkbox, radio button, switch or toggle (its value is its state).

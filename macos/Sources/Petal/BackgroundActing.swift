@@ -99,6 +99,10 @@ extension Acting {
         /// shared helpers (focus, insert, typing, scrolling) do their reads first and take the gate for their changes.
         var changed = false
         func clear() -> Background.Verdict {
+            if let pin = map.pin, !pin.showing(in: map.windowID) {
+                outcome.error = OpenedTab.switched
+                return .no
+            }
             // The situation read first; a Stop, steering, a new turn or the app made private (which stops `cancel`)
             // during that read is heard after it, right before the change (Background.check).
             guard let behind = Background.check(stopped: { cancel.stopped }, read: { situation(map) },
@@ -271,7 +275,9 @@ extension Acting {
                 if outcome.error != nil { break }
                 if isSecure(element) { outcome.error = password; break }
                 if UIMap.takesNumber(node) { setNumber(options.text, in: element, name: name, gate: gate, outcome: &outcome); break }
-                if case .setValue(let keysAfter) = step {
+                // A pinned field must take a direct write. Keys can reach a different tab.
+                let method: Background.Step = map.pin == nil ? step : .setValue(keysAfter: false)
+                if case .setValue(let keysAfter) = method {
                     // insert reads the field first, then the gate and the value together.
                     switch insert(options.text, into: element, replace: options.replace, cancel: cancel, gate: gate) {
                     case .done: break

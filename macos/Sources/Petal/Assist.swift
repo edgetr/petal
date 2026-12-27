@@ -332,18 +332,25 @@ final class Assist {
     /// A sticky note (`place`) looks at its own window instead, wherever the person is now, unless it asks for an app
     /// or for what's in front (`front`).
     private func look(_ args: [String: Any], place: NotePlace? = nil, note: String? = nil, _ send: @escaping (Any) -> Void) {
+        let pin = openedTab(args, caller: note)
+        if args["tabId"] != nil {
+            guard pin != nil else { return send(["error": OpenedTab.missing]) }
+            if args["screenshot"] as? String == "screen" || args["front"] as? Bool == true || args["display"] as? Bool == true {
+                return send(["error": "Use a window screenshot and tabId alone."])
+            }
+        }
         let named = args["app"] as? String ?? ""
         let wantsFront = args["front"] as? Bool == true
         let wantsDisplay = args["display"] as? Bool == true
         // The run's own window on its hidden display (RunDisplays): asked for (display: true), or the app named has
         // one there. Never with front: true, which is what the person has in front.
-        let own = wantsFront ? nil : app.displays.window(for: note, app: named, newest: wantsDisplay)
+        let own = wantsFront || pin != nil ? nil : app.displays.window(for: note, app: named, newest: wantsDisplay)
         let ownDisplay = wantsFront ? nil : app.displays.display(for: note)
         if wantsDisplay, own == nil, (args["screenshot"] as? String) != "screen" {
             return send(["note": ownDisplay == nil ? "You have no display of your own now. petal_apps open (on: \"display\") puts a window on one."
                                                    : "None of your windows\(named.isEmpty ? "" : " of \(named)") is on your display. petal_apps open puts one there."])
         }
-        let place = own == nil && named.isEmpty && !wantsFront ? place : nil
+        let place = pin?.place ?? (own == nil && named.isEmpty && !wantsFront ? place : nil)
         let stuck = place?.running
         let front = own.flatMap { NSRunningApplication(processIdentifier: $0.pid) } ?? (place == nil ? frontApp(named: named) : stuck)
         let placed: CGWindowID? = if case .window(let number)? = place?.target { number } else { nil }
@@ -410,6 +417,7 @@ final class Assist {
             let state = tabPlace.map { ClaudePanel.tabState($0) }
             let before = state?.showing
             if let tabPlace, let state, before == nil {
+                if pin != nil { return DispatchQueue.main.async { send(["error": OpenedTab.switched]) } }
                 return DispatchQueue.main.async { send(["note": ClaudePanel.tabWords(state, browser: tabPlace.appName)]) }
             }
             let element = AXUIElementCreateApplication(pid)
@@ -477,7 +485,7 @@ final class Assist {
                             if self.neverLook(front.bundleIdentifier) { return refuse(privately) }
                             // Its tab, seen showing: the note follows it (a chat kept from before Petal restarted
                             // takes the tab's button from now on).
-                            if let tabPlace, let before, let note { self.app.claude.tabSeen(note: note, was: tabPlace, tab: before.tab, window: before.window) }
+                            if pin == nil, let tabPlace, let before, let note { self.app.claude.tabSeen(note: note, was: tabPlace, tab: before.tab, window: before.window) }
                             let told = {
                                 if words?["text"] != nil { self.did("Read the words in \(named: front.localizedName ?? "", else: "a window")") }
                                 if picture != nil {
@@ -507,7 +515,15 @@ final class Assist {
                                     && now.tab.count == before.tab.count && now.tab.url == before.tab.url
                             } ?? false
                             DispatchQueue.main.async {
-                                MainActor.assumeIsolated { same ? tell() : refuse(["note": ClaudePanel.tabWords(state, browser: tabPlace.appName)]) }
+                                MainActor.assumeIsolated {
+                                    if let pin {
+                                        guard same, pin.current else { return refuse(["error": OpenedTab.switched]) }
+                                        result["note"] = nil
+                                        result["noteTab"] = nil
+                                        result["tabId"] = pin.handle
+                                    }
+                                    same ? tell() : refuse(["note": ClaudePanel.tabWords(state, browser: tabPlace.appName)])
+                                }
                             }
                         }
                     }
@@ -734,7 +750,7 @@ final class Assist {
     /// a picture of the screen, and a picture of one of them alone is never taken.
     nonisolated private static func capture(_ window: CGWindowID?, screen: Bool, display wanted: CGDirectDisplayID? = nil, hiding: Set<pid_t>,
                                             excluding: Set<Int> = []) async -> (path: String?, note: String?, moved: Bool) {
-        guard screen || window != nil else { return (nil, nil, false) }
+        guard screen || window != nil else { return (nil, "No window was selected for the picture.", false) }
         if !screen, let window, !NotePrivacy.mayCapture(window: Int(window), excluded: excluding) {
             return (nil, "That window shows a note from a Private notebook: Petal takes no picture of it.", false)
         }
@@ -742,9 +758,9 @@ final class Assist {
         if VaultIndex.current().unreadable {
             return (nil, VaultStore.unreadableText + " Petal can't hide its secrets in a picture, so it takes none: try again in a moment.", false)
         }
-        guard CGPreflightScreenCaptureAccess(),
-              // One window may be behind others or on another Desktop (a note's): every window is listed then.
-              let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: window == nil) else { return (nil, nil, false) }
+        guard CGPreflightScreenCaptureAccess() else { return (nil, nil, false) }
+        // One window may be behind others or on another Desktop (a note's): every window is listed then.
+        guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: window == nil) else { return (nil, "macOS couldn’t list windows for capture.", false) }
         let filter: SCContentFilter
         let area: CGRect
         var note: String?
@@ -752,7 +768,7 @@ final class Assist {
         var watched: [(window: SCWindow, element: AXUIElement, pid: pid_t, visible: CGRect, before: Sensitive.Scan)] = []
         var rects: [CGRect] = []
         if !screen {
-            guard let window, let match = content.windows.first(where: { $0.windowID == window }), let pid = match.owningApplication?.processID else { return (nil, nil, false) }
+            guard let window, let match = content.windows.first(where: { $0.windowID == window }), let pid = match.owningApplication?.processID else { return (nil, "macOS no longer lists that window for capture. Read the window again.", false) }
             guard let element = Sensitive.window(pid: pid, id: window) else {
                 return (nil, "Petal couldn't read that window through Accessibility, so it can't hide what may be secret in it: no picture.", false)
             }
@@ -813,7 +829,7 @@ final class Assist {
         configuration.height = Int(area.height * scale)
         configuration.showsCursor = false
         configuration.ignoreShadowsSingleWindow = true
-        guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration) else { return (nil, note, false) }
+        guard let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration) else { return (nil, "macOS couldn’t capture the image. Try again with the window visible.", false) }
         // Read again now, each part matched to itself in the read before: one that moved while the picture was taken
         // is covered from where it was to where it is. On the screen, a window that can't be read whole again, or
         // where something secret appeared, went or scrolled far meanwhile, is covered completely; a window alone is
@@ -834,7 +850,7 @@ final class Assist {
             // again (nothing is written).
             guard still(item.window) else { return (nil, nil, true) }
         }
-        guard let clean = Sensitive.blackOut(image, rects, origin: area.origin, scale: CGFloat(image.width) / max(1, area.width)) else { return (nil, note, false) }
+        guard let clean = Sensitive.blackOut(image, rects, origin: area.origin, scale: CGFloat(image.width) / max(1, area.width)) else { return (nil, "Petal couldn’t cover private fields in the picture.", false) }
         let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appending(path: "Petal/look")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // Only the newest few are kept.
@@ -843,11 +859,37 @@ final class Assist {
         // Its own name (two notes looking in the same second never share a picture), in time order for the above.
         let url = folder.appending(path: "look-\(Int(Date().timeIntervalSince1970 * 1000))-\(UUID().uuidString.prefix(8)).png")
         let rep = NSBitmapImageRep(cgImage: clean)
-        guard let data = rep.representation(using: .png, properties: [:]), (try? data.write(to: url, options: .atomic)) != nil else { return (nil, note, false) }
+        guard let data = rep.representation(using: .png, properties: [:]), (try? data.write(to: url, options: .atomic)) != nil else { return (nil, "Petal couldn’t save the PNG in its cache.", false) }
         return (url.path, note, false)
     }
 
     // MARK: Apps
+
+    @ObservationIgnored private var tabs: [String: OpenedTab] = [:]
+
+    func openedTab(_ args: [String: Any], caller: String?) -> OpenedTab? {
+        guard let id = args["tabId"] as? String, let tab = tabs[id], tab.owner == caller, tab.current,
+              !neverLook(tab.bundle), app.displays.owner(of: tab.browser.processIdentifier, for: caller) == .persons else { return nil }
+        return tab
+    }
+
+    private func askToClose(_ tab: OpenedTab, caller: String, token: Acting.Cancel, live: @escaping @Sendable () -> Bool,
+                            _ send: @escaping (Any) -> Void, _ fail: @escaping (String) -> Void) {
+        ask("close", "Close the selected tab in \(tab.place.appName)?", detail: "You could lose unsaved changes. Save anything you need first.",
+            always: true, warn: true, owner: caller) { allowed in
+            guard allowed, self.openedTab(["tabId": tab.handle], caller: caller) != nil, self.computer.live(caller, token) else { return fail("Tab left open.") }
+            Self.queue.async {
+                let sent = tab.close { !token.stopped && live() }
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard sent else { return fail(OpenedTab.switched) }
+                        self.did("Asked to close a tab in \(named: tab.place.appName, else: "the browser")")
+                        send(["requested": tab.handle, "note": "The browser may ask you to confirm."])
+                    }
+                }
+            }
+        }
+    }
 
     private func apps(_ args: [String: Any], caller: String?, label: String = "", live: @escaping @Sendable () -> Bool, _ send: @escaping (Any) -> Void,
                       _ fail: @escaping (String) -> Void) {
@@ -855,6 +897,38 @@ final class Assist {
         let name = args["app"] as? String ?? ""
         let target = args["open"] as? String ?? ""
         switch action {
+        case "list_tabs":
+            tabs = tabs.filter { $0.value.current }
+            let mine = tabs.values.filter { openedTab(["tabId": $0.handle], caller: caller) != nil }.sorted { $0.created < $1.created }
+            Self.queue.async {
+                let checked = mine.map { ($0, live() ? $0.exists() : nil) }
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard live() else { return }
+                        let rows = checked.compactMap { tab, exists -> [String: String]? in
+                            if exists == false { self.tabs[tab.handle] = nil; return nil }
+                            guard self.openedTab(["tabId": tab.handle], caller: caller) != nil else { return nil }
+                            return ["tabId": tab.handle, "app": tab.place.appName, "status": exists == true ? "open" : "unknown"]
+                        }
+                        send(["tabs": rows])
+                    }
+                }
+            }
+        case "close_tab":
+            guard let tab = openedTab(args, caller: caller), let caller else { return fail(OpenedTab.missing) }
+            if let error = computer.refusal(for: tab.bundle, name: tab.place.appName) { return fail(error) }
+            guard tab.browser.isActive else { return fail(OpenedTab.switched) }
+            guard let token = computer.token(caller, task: args["task"] as? String ?? "", gone: { !live() }) else { return fail("Stopped.") }
+            Self.queue.async {
+                let shown = !token.stopped && tab.current && ClaudePanel.tabShowing(tab.place) != nil
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard shown, tab.browser.isActive, self.openedTab(args, caller: caller) != nil,
+                              self.computer.live(caller, token) else { return fail(OpenedTab.switched) }
+                        self.askToClose(tab, caller: caller, token: token, live: live, send, fail)
+                    }
+                }
+            }
         case "open_tab":
             let raw = (args["address"] as? String ?? args["url"] as? String ?? target).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !raw.isEmpty else { return fail("Give an address (https://…) to open in a new tab in the user's browser.") }
@@ -895,7 +969,15 @@ final class Assist {
                     return fail("The user keeps \(opener.app) private: Petal doesn't open tabs in it.")
                 }
                 let bundle = opener.bundle, browserName = opener.app
+                let track = !background && NSRunningApplication.persons(withBundleIdentifier: bundle).allSatisfy {
+                    self.app.displays.owner(of: $0.processIdentifier, for: caller) == .persons
+                }
                 Self.off(live, {
+                    guard live() else { return }
+                    if track, let caller {
+                        opener.tab = OpenedTab.open(url, bundle: bundle, owner: caller, live: live)
+                        guard case .unsupported = opener.tab else { return }
+                    }
                     guard live() else { return }
                     let configuration = NSWorkspace.OpenConfiguration()
                     configuration.activates = !background
@@ -903,9 +985,18 @@ final class Assist {
                     NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: configuration)
                 }) { [weak self] opened in
                     guard let self, opened else { return }
+                    if case .uncertain = opener.tab { return fail("The browser didn't confirm the new tab. Check before opening it again.") }
                     self.app.displays.handedOver(bundle: bundle)
                     self.did("Opened \(named: url.host ?? "", else: "a page") in \(named: browserName, else: "the browser")")
-                    send(["opened": url.absoluteString, "app": browserName, "tab": true])
+                    var reply: [String: Any] = ["opened": url.absoluteString, "app": browserName, "tab": true]
+                    if case .opened(let tab) = opener.tab, tab.current, !self.neverLook(bundle) {
+                        self.tabs = self.tabs.filter { $0.value.current }
+                        self.tabs[tab.handle] = tab
+                        reply["tabId"] = tab.handle
+                    } else {
+                        reply["tabNote"] = "Untracked. Tab ids need an open Chromium window, Automation permission and background off."
+                    }
+                    send(reply)
                 }
             }
         case "open":
@@ -1002,7 +1093,7 @@ final class Assist {
                 }
             }
         default:
-            fail("action is open, open_tab, quit, hide or focus")
+            fail("action is open, open_tab, list_tabs, close_tab, quit, hide or focus")
         }
     }
 
@@ -1381,5 +1472,6 @@ final class OpenedOnDisplay: @unchecked Sendable {
     var app = ""
     var bundle = ""
     var appURL: URL?
+    var tab = OpenedTab.Result.unsupported
     var opened = RunDisplays.Opened()
 }

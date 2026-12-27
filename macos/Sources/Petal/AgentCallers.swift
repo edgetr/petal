@@ -82,6 +82,8 @@ enum AgentCallers {
 
     // MARK: Processes
 
+    nonisolated static func startedAt(_ pid: Int32) -> UInt64? { bsdInfo(pid)?.start }
+
     private struct Info { let parent: Int32; let start: UInt64 }
 
     nonisolated private static func bsdInfo(_ pid: Int32) -> Info? {
