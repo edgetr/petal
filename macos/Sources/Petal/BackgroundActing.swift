@@ -279,7 +279,7 @@ extension Acting {
                 let method: Background.Step = map.pin == nil ? step : .setValue(keysAfter: false)
                 if case .setValue(let keysAfter) = method {
                     // insert reads the field first, then the gate and the value together.
-                    switch insert(options.text, into: element, replace: options.replace, cancel: cancel, gate: gate) {
+                    switch insert(options.text, into: element, replace: options.replace, cancel: cancel, gate: gate, pinned: map.pin != nil) {
                     case .done: break
                     case .unsure:
                         // Never counted as done, and never sent.

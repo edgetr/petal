@@ -981,7 +981,9 @@ final class ComputerUse {
             var outcome = Acting.Outcome()
             if let tabPlace = map.tabPlace, case let state = ClaudePanel.tabState(tabPlace), state.showing == nil {
                 // Another tab showing: the note waits for its tab. Petal can't tell which: said so, never "switch tabs".
-                if state == .another { outcome.needs = .tab } else { outcome.error = ClaudePanel.tabWords(state, browser: tabPlace.appName) }
+                if map.pin != nil { outcome.error = OpenedTab.switched }
+                else if state == .another { outcome.needs = .tab }
+                else { outcome.error = ClaudePanel.tabWords(state, browser: tabPlace.appName) }
             } else if !cancel.stopped {
                 let checked = Acting.prepare(job.action, entry: job.entry, map: map, options: job.options)
                 if let error = checked.error {
@@ -1082,7 +1084,7 @@ final class ComputerUse {
             // A tab note's tab must still be the one its window shows.
             if let tabPlace = map.tabPlace, case let state = ClaudePanel.tabState(tabPlace), state.showing == nil {
                 return DispatchQueue.main.async {
-                    MainActor.assumeIsolated { self.cursor.rest(); job.fail(ClaudePanel.tabWords(state, browser: tabPlace.appName)); self.finished() }
+                    MainActor.assumeIsolated { self.cursor.rest(); job.fail(map.pin == nil ? ClaudePanel.tabWords(state, browser: tabPlace.appName) : OpenedTab.switched); self.finished() }
                 }
             }
             let prepared = Acting.prepare(job.action, entry: job.entry, map: map, options: job.options)
@@ -1103,7 +1105,7 @@ final class ComputerUse {
                                 // Right before the change: a tab note's tab still showing, then the window (its title
                                 // is the tab's), what's selected in it, what has the keyboard and the control, again.
                                 if let tabPlace = map.tabPlace, case let state = ClaudePanel.tabState(tabPlace), state.showing == nil {
-                                    outcome.error = ClaudePanel.tabWords(state, browser: tabPlace.appName)
+                                    outcome.error = map.pin == nil ? ClaudePanel.tabWords(state, browser: tabPlace.appName) : OpenedTab.switched
                                 } else {
                                     let checked = Acting.prepare(job.action, entry: job.entry, map: map, options: job.options, known: prepared)
                                     // A note's act, decided while its window was in front: still so, and the person
@@ -1330,7 +1332,7 @@ final class ComputerUse {
                     stable = next?.outline.marked == settled?.outline.marked ? stable + 1 : 0
                     settled = next
                     guard let next, !next.vaultUnreadable, !next.gone else { break }
-                    if stable >= (next.outline.marked.contains("greyed out") ? 5 : 2) { break }
+                    if stable >= 2, !next.outline.disabledDialogAction { break }
                 }
             }
             let finalReading = settled
@@ -2650,12 +2652,16 @@ enum Acting {
                 // A native field takes its new value directly; a web page's needs keys, so its page hears them.
                 // A pinned tab only takes element-addressed writes. Posted keys target a process.
                 if !node.web || map.pin != nil, UIMap.isText(node) {
-                    switch insert(options.text, into: element, replace: options.replace, cancel: cancel, gate: gate) {
+                    switch insert(options.text, into: element, replace: options.replace, cancel: cancel, gate: gate, pinned: map.pin != nil) {
                     case .done:
                         typed = true
                         sent = options.text.utf16.count
                     case .unsure:
                         // Never typed a second time: it may be there already.
+                        if map.pin != nil {
+                            outcome.error = "Petal couldn’t confirm the field changed. Read the tab before typing again."
+                            return
+                        }
                         typed = true
                         say("Petal may not have typed it (the field didn't say what it holds now): call petal_ui to see \(name) before typing again.")
                     case .no: break
@@ -3087,7 +3093,7 @@ enum Acting {
     /// selected), then reads back what changed: `done` when the text is there, `no` when nothing changed (keys may
     /// type it), `unsure` when it can't tell, which is never typed again. `stopped`: the gate refused it (a Stop, or the
     /// person), nothing set; its reads all come before the gate, and the value is set right after it.
-    static func insert(_ text: String, into element: AXUIElement, replace: Bool, cancel: Cancel, gate: Background.Gate) -> Insertion {
+    static func insert(_ text: String, into element: AXUIElement, replace: Bool, cancel: Cancel, gate: Background.Gate, pinned: Bool = false) -> Insertion {
         let attribute = replace ? kAXValueAttribute : kAXSelectedTextAttribute
         var settable: DarwinBoolean = false
         guard AXUIElementIsAttributeSettable(element, attribute as CFString, &settable) == .success, settable.boolValue else { return .no }
@@ -3096,8 +3102,21 @@ enum Acting {
         let count = characters(element)
         let selection = selectedRange(element)
         guard let set = gate.mutate({ AXUIElementSetAttributeValue(element, attribute as CFString, text as CFString) }) else { return .stopped }
-        guard set == .success else { return .no }
-        let after: String? = Windows.value(element, kAXValueAttribute)
+        guard set == .success else { return pinned && set == .cannotComplete ? .unsure : .no }
+        var after: String? = Windows.value(element, kAXValueAttribute)
+        // Chromium may acknowledge a write before its renderer updates the Accessibility tree.
+        // Read the same element again, never repeat the write or send keys on an uncertain result.
+        if pinned {
+            for _ in 0..<10 where after == before || after == nil {
+                guard !cancel.stopped else { return .stopped }
+                usleep(40_000)
+                after = Windows.value(element, kAXValueAttribute)
+            }
+            guard let after, let before, replace || selection != nil else { return .unsure }
+            let confirmed = Background.typed(before: before, after: after, text: text, replace: replace,
+                                             at: selection?.location, replaced: selection?.length ?? 0)
+            return confirmed == .done ? .done : .unsure
+        }
         if replace {
             guard let after else { return .unsure }
             // Only the whole value as asked is done: the old text merely holding it ("Send the invoice today" for

@@ -64,7 +64,9 @@ struct OpenedTab {
               NSRunningApplication.persons(withBundleIdentifier: bundle).count == 1 else { return nil }
         let answer = Self.script(bundle, """
             repeat with w in windows
-                if exists (tab id \(number) of w) then return "open"
+                repeat with tabID in (get id of tabs of w)
+                    if (tabID as text) is "\(number)" then return "open"
+                end repeat
             end repeat
             return "closed"
             """)
@@ -83,8 +85,9 @@ struct OpenedTab {
               current, live() else { return false }
         return Self.script(bundle, """
             set w to front window
-            if (id of active tab of w) as text is not "\(number)" then return "changed"
-            close tab id \(number) of w
+            set tabID to id of active tab of w
+            if (tabID as text) is not "\(number)" then return "changed"
+            close tab id tabID of w
             return "requested"
             """) == "requested"
     }

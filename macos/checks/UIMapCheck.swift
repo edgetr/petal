@@ -172,6 +172,12 @@ struct UIMapCheck {
                    at("AXButton", 120, 550, 60, in: 0, title: "Next", enabled: false)]
         let pickerView = made(picker)
         expect(pickerView.controls.count == 150 && pickerView.text.contains("Cancel") && pickerView.text.contains("Next") && pickerView.text.contains("greyed out"), "dialog actions survive a long list")
+        picker[0].subrole = "AXApplicationDialog"
+        let chromium = made(picker)
+        expect(chromium.text.contains("▸ dialog") && chromium.text.contains("Next") && chromium.text.contains("Cancel")
+               && chromium.disabledDialogAction, "Chromium dialog buttons survive the cap and signal pending work")
+        picker[0].subrole = ""
+        expect(!made(picker).disabledDialogAction, "a disabled button elsewhere does not hold up the reply")
         let both = UIOutline.make(picker, window: window, find: "next", alternatives: ["Cancel", "Done"])
         expect(both.controls.map(\.name) == ["Cancel", "Next"], "find alternatives share a single set of ids")
         let gone = UIOutline.Wait(["waitGone": "Next", "timeout": 300])!

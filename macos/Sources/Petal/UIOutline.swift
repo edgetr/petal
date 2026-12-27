@@ -62,6 +62,10 @@ struct UIOutline {
 
     /// Roles whose words are what's in them, when they have no name of their own.
     static let holders: Set<String> = ["AXRow", "AXCell", "AXGroup", "AXLink", "AXButton", "AXTab", "AXMenuItem", "AXImage", "AXUnknown", "AXGenericElement"]
+    /// Native and browser dialogs, including Chromium’s HTML dialog role.
+    static let dialogs: Set<String> = ["AXDialog", "AXSystemDialog", "AXAlertDialog", "AXApplicationDialog", "AXApplicationAlertDialog"]
+    var disabledDialogAction = false
+
     /// What holds other things and is worth saying, as its line says it.
     static let marks: [String: String] = ["AXSheet": "sheet", "AXPopover": "popover", "AXMenu": "open menu", "AXToolbar": "toolbar", "AXWebArea": "page",
                                           "AXDrawer": "drawer"]
@@ -254,7 +258,7 @@ struct UIOutline {
                 guard nodes[at].role == "AXButton" else { return false }
                 var parent = tree.up(at)
                 while let i = parent {
-                    if nodes[i].role == "AXSheet" || ["AXDialog", "AXSystemDialog", "AXAlertDialog"].contains(nodes[i].subrole) { return true }
+                    if nodes[i].role == "AXSheet" || UIOutline.dialogs.contains(nodes[i].subrole) { return true }
                     parent = tree.up(i)
                 }
                 return false
@@ -264,6 +268,7 @@ struct UIOutline {
             for top in tree.tops { walk(top, depth: 0, under: [], inside: nil, shown: shown) }
 
             var out = UIOutline()
+            out.disabledDialogAction = buttons.contains { !nodes[$0].enabled }
             var kept = [Bool](repeating: false, count: lines.count)
             var told = 0, controlled = 0, textLeft = 0, controlsLeft = picked.left
             // Two budgets, what's visible first in each, so a long page's end never crowds out what's on the screen.
@@ -324,14 +329,14 @@ struct UIOutline {
         func mark(_ at: Int) -> String {
             let node = nodes[at]
             let name = UIMap.name(node)
-            let kind = UIOutline.marks[node.role] ?? (["AXDialog", "AXSystemDialog"].contains(node.subrole) ? "dialog" : "")
+            let kind = UIOutline.marks[node.role] ?? (UIOutline.dialogs.contains(node.subrole) ? "dialog" : "")
             if kind.isEmpty { return name }
             return kind + (name.isEmpty ? "" : " “\(name)”")
         }
 
         func isMark(_ at: Int) -> Bool {
             let node = nodes[at]
-            if UIOutline.marks[node.role] != nil || (["AXDialog", "AXSystemDialog"].contains(node.subrole) && node.role != "AXWindow") { return true }
+            if UIOutline.marks[node.role] != nil || (UIOutline.dialogs.contains(node.subrole) && node.role != "AXWindow") { return true }
             // A named box (a group with a title, a landmark), when it holds something.
             return ["AXGroup", "AXTabGroup", "AXRadioGroup", "AXList", "AXTable", "AXOutline"].contains(node.role) && !node.pressable
                 && !UIMap.name(node).isEmpty && !tree.children[at].isEmpty
@@ -354,7 +359,7 @@ struct UIOutline {
                 let repeats = Dictionary(grouping: usable, by: { names[$0]?.lowercased() ?? "" })
                 for at in nodes.indices {
                     let node = nodes[at]
-                    if node.role == "AXWebArea" || node.subrole == "AXDialog" { heading = nil }
+                    if node.role == "AXWebArea" || UIOutline.dialogs.contains(node.subrole) { heading = nil }
                     if node.role == "AXHeading" {
                         let own = UIMap.name(node)
                         let source = own.isEmpty ? tree.inside(at).first { !tree.words($0).isEmpty } : at
@@ -362,7 +367,7 @@ struct UIOutline {
                     }
                     guard let name = names[at], !name.isEmpty, node.web, !UIMap.isText(node) else { continue }
                     let toggle = node.role == "AXCheckBox" || node.role == "AXRadioButton"
-                    if let heading, heading.text != name, toggle || (repeats[name.lowercased()]?.count ?? 0) > 1 {
+                    if let heading, heading.text != name, (repeats[name.lowercased()]?.count ?? 0) > 1 {
                         context[at] = heading.text
                         sources[at, default: []].append(heading.order)
                     }
