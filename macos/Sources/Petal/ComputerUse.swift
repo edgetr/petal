@@ -1381,7 +1381,9 @@ final class ComputerUse {
                        let value = UIMap.checkboxChange(from: old.meaning, to: current.value.meaning) {
                         reply["id"] = current.key
                         reply["value"] = value
-                        reply["next"] = "Use petal_ui for the full view and fresh ids."
+                        let actions = reading.outline.dialogActions(from: first)
+                        if !actions.isEmpty { reply["dialogActions"] = actions }
+                        reply["next"] = "Only the new ids apply. Use petal_ui for the full view."
                         return job.send(reply)
                     }
                     reply["window"] = reading.title
@@ -1585,8 +1587,8 @@ enum Reader {
         var entries: [ComputerUse.Entry?] = []
         /// Out of time: what holds an element that wasn't read, by order. Those can't be compared later.
         fileprivate var cut: Set<Int> = []
-        /// Its words couldn't all be checked for a secret shown in pieces, so only its controls are told.
         var matched = false
+        /// Its words couldn't all be checked for a secret shown in pieces, so only its controls are told.
         var wordless = false
         /// What `view` makes those from: every element read, redacted and as read, and how many rows a list has when
         /// it shows only some.

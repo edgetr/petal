@@ -14,8 +14,17 @@ enum RunApps {
     /// A run's copy of this app is going now (the person's own needs opening as a new one).
     static func running(bundle: String) -> Bool { lock.withLock { pids.values.contains(bundle) } }
 
-    /// From before it has a window until it's ended.
-    static func register(_ pid: pid_t, bundle: String) { lock.withLock { pids[pid] = bundle } }
+    /// macOS can report the child to an observer before posix_spawn returns its pid.
+    /// Keep tab lookups and app events out until that pid belongs to the run.
+    static func spawn(bundle: String?, _ start: (inout pid_t) -> Int32) -> pid_t? {
+        lock.withLock {
+            var pid: pid_t = 0
+            guard start(&pid) == 0, pid > 0 else { return nil }
+            if let bundle { pids[pid] = bundle }
+            return pid
+        }
+    }
+
     static func forget(_ pid: pid_t) { lock.withLock { pids[pid] = nil } }
 }
 

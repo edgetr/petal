@@ -34,6 +34,7 @@ struct UIOutline {
         var name: String
         /// No other control of the window is called the same and of the same kind.
         var alone = true
+        var dialogButton = false
     }
 
     /// The text, with `mark` where each control's id goes (`numbered`).
@@ -52,6 +53,18 @@ struct UIOutline {
         return parts.dropFirst().enumerated().reduce(into: parts[0]) { $0 += "[e\(first + $1.offset)] " + $1.element }
     }
     var text: String { numbered(from: 1) }
+
+    /// Use the final redacted lines and the very same ids as the full view.
+    func dialogActions(from first: Int) -> String {
+        guard controls.contains(where: \.dialogButton) else { return "" }
+        let lines = marked.components(separatedBy: Self.mark).dropFirst()
+        guard lines.count == controls.count else { return "" }
+        return zip(controls, lines).enumerated().compactMap { index, pair in
+            guard pair.0.dialogButton, let line = pair.1.split(separator: "\n", omittingEmptySubsequences: false).first,
+                  !line.isEmpty else { return nil }
+            return "[e\(first + index)] \(line)"
+        }.joined(separator: "\n")
+    }
 
     /// The most of the window's own words told, and the most its controls' lines may come to, in characters.
     static let textCap = 12_000
@@ -297,7 +310,7 @@ struct UIOutline {
                 var text = plain(line.text)
                 out.told.formUnion(line.of)
                 if let control = line.control {
-                    out.controls.append(Control(order: control, name: redact(names[control] ?? "")))
+                    out.controls.append(Control(order: control, name: redact(names[control] ?? ""), dialogButton: buttons.contains(control)))
                     text = UIOutline.mark + text
                 }
                 said.append(String(repeating: "  ", count: line.depth) + text)

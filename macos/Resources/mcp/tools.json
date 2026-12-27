@@ -378,7 +378,7 @@
   },
   {
     "name": "petal_ui",
-    "description": "Read a window as text with headings, nested dialogs and control ids for petal_act. Defaults to the note's window or the front window. app names another app, front uses what's in front, display uses your hidden window. tabId from open_tab binds the read and later acts to that tab while showing. find matches any given phrase. waitFor or waitGone waits for text to appear or disappear. Up to 150 controls, dialog buttons first. A new view replaces ids. They expire after 5 minutes. Private apps, passwords and vault secrets stay hidden.",
+    "description": "Read a window as text with headings, nested dialogs and control ids for petal_act. Defaults to the note's window or the front window. app names another app, front uses what's in front, display uses your hidden window. tabId from open_tab binds the read and later acts to that tab while showing. find narrows the reply to any matching phrase, leaving waits unchanged. waitFor or waitGone waits for text to appear or disappear. Up to 150 controls, dialog buttons first. A new view replaces ids. They expire after 5 minutes. Private apps, passwords and vault secrets stay hidden.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -431,7 +431,7 @@
   },
   {
     "name": "petal_act",
-    "description": "Use an id from petal_ui. press, focus, scroll (direction or into view), choose (text), type (text, replace by default, submit for Return), menu (path) or key (e.g. cmd-s). After a press, choice, menu, key or submit, use the fresh ids returned. A checkbox may return just its new state. read: true requests the full view, false skips it. Check changed controls before retrying. With tabId use page controls and direct field writes only, no Return, shortcuts, menus or real clicks.\nFirst use asks per app and reply (outside Petal keep the same task, renewed after two idle minutes or Stop). Real clicks require separate permission and an idle pointer. Notes on their window, hidden windows and browser typing use background safeguards. If a window must be in front, ask the person to show it. Never use private apps, password fields or one-time codes with aiSignIn off. Use petal_vault for saved passwords.",
+    "description": "Use an id from petal_ui. press, focus, scroll (direction or into view), choose (text), type (text, replace by default, submit for Return), menu (path) or key (e.g. cmd-s). After a press, choice, menu, key or submit, use the fresh ids returned. A checkbox may return its new state and fresh dialog button ids. read: true requests the full view, false skips it. Check changed controls before retrying. With tabId use page controls and direct field writes only, no Return, shortcuts, menus or real clicks.\nFirst use asks per app and reply (outside Petal keep the same task, renewed after two idle minutes or Stop). Real clicks require separate permission and an idle pointer. Notes on their window, hidden windows and browser typing use background safeguards. If a window must be in front, ask the person to show it. Never use private apps, password fields or one-time codes with aiSignIn off. Use petal_vault for saved passwords.",
     "inputSchema": {
       "type": "object",
       "properties": {

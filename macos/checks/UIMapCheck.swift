@@ -176,6 +176,12 @@ struct UIMapCheck {
         let chromium = made(picker)
         expect(chromium.text.contains("▸ dialog") && chromium.text.contains("Next") && chromium.text.contains("Cancel")
                && chromium.disabledDialogAction, "Chromium dialog buttons survive the cap and signal pending work")
+        let actions = chromium.dialogActions(from: 20)
+        expect(actions.contains("[e168]") && actions.contains("[e169]") && actions.contains("greyed out")
+               && !actions.contains("Item") && actions.split(separator: "\n").count == 2, "compact reply keeps fresh dialog button ids")
+        let masked = made(picker, redact: { $0.replacingOccurrences(of: "Next", with: "(hidden)") })
+        expect(!masked.dialogActions(from: 1).contains("Next") && masked.dialogActions(from: 1).contains("(hidden)"),
+               "compact action lines use the final redaction")
         picker[0].subrole = ""
         expect(!made(picker).disabledDialogAction, "a disabled button elsewhere does not hold up the reply")
         let both = UIOutline.make(picker, window: window, find: "next", alternatives: ["Cancel", "Done"])

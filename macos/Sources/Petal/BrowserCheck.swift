@@ -1266,6 +1266,8 @@ private final class BrowserChecker {
             opening = begin("petal_browser", ["action": "open", "address": base() + "/two"], task: "starting two")
             expect(pump(8, answer: .once) { !self.runProcesses().isEmpty } && opening.reply == nil, "a second launch is under way")
             let second = runProcesses().first ?? 0
+            expect(RunApps.isRun(second) && RunApps.running(bundle: "org.chromium.headless-shell"),
+                   "a second launch also blocks tab lookups from the moment its process appears")
             began = Date()
             app.config.set("runDisplays", false)
             expect(pump(4, answer: .no) { opening.reply != nil && !self.alive(second) && self.profileFolders().isEmpty },
