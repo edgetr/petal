@@ -18,20 +18,20 @@ The newest release. Petal updates itself, so a fix reaches people as a new relea
 
 ## What Petal keeps, and where
 
-Petal has no server and no analytics. Everything below is on the person's own Mac.
+Petal has no server and no analytics. The notes folder can sync through iCloud Drive.
 
 | What | Where | Notes |
 | --- | --- | --- |
 | The vault: logins, contact info, addresses, payment info, API keys | The Mac's Keychain, service `tech.edgetr.petal.vault`, one item each | Never in a file. Readable only while the Mac is unlocked. Petal doesn't sync it anywhere. Showing a saved secret, or exporting, asks for Touch ID or the Mac's password. |
 | An API key for Petal's own AI runs | The Keychain, service `tech.edgetr.petal.api` | Handed only to the AI app Petal starts, in its environment. |
 | Settings, what Petal AI remembers, routines | Plain files in `~/.config/petal/` | Not secrets, and not encrypted. |
-| Notes | Markdown files in iCloud Drive (`Petal Notes`) | Protected as any file there is; Petal doesn't encrypt them. |
+| Notes | Markdown files in the chosen folder. The default is `Petal Notes` in iCloud Drive when available, otherwise `~/Library/Application Support/Petal/Notes` | Protected as any file there is; Petal doesn't encrypt them. |
 | Chats, what Petal AI did | `~/Library/Application Support/Petal/` | What Petal AI did is put through the vault's redaction before it's kept. |
 | Agents' grants, and what the person last set for how far Petal AI may go | The Keychain, service `tech.edgetr.petal.own` | A grant holds no secret. Kept there, not in a file, so another program can't grant itself a key or turn on Allow everything by writing a file. |
 
 The AI never sees a password, a card number, a security code or a key. Petal fills those itself, decides from what it reads of the page or app (never from what the AI says) whether a login belongs there, asks first anywhere else, and takes every vault secret out of what the AI is shown.
 
-AI features talk to Anthropic or OpenAI through the person's own Claude Code or Codex, under that app's own sign-in.
+AI features talk to Anthropic or OpenAI through the person's own Claude Code or Codex, using that app's sign-in or the person's own API key.
 
 ## What macOS lets Petal do
 

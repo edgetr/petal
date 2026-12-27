@@ -101,6 +101,15 @@ struct NoteStoreCheck {
         defer { try? fm.removeItem(at: top) }
         try? fm.createDirectory(at: root.appending(path: "Work"), withIntermediateDirectories: true)
 
+        // Settings names the folder Show in Finder selects. These are paths only, with no iCloud access.
+        let drive = NoteStore.iCloudDrive
+        func label(_ url: URL) -> String { NoteStore(root: url).folderLabel }
+        expect(label(drive) == "iCloud Drive", "the drive itself")
+        expect(label(drive.appending(path: "Petal Notes", directoryHint: .isDirectory)) == "iCloud Drive › Petal Notes", "default notes folder")
+        expect(label(drive.appending(path: "Work/Research", directoryHint: .isDirectory)) == "iCloud Drive › Work › Research", "a custom folder in iCloud Drive")
+        let local = top.appending(path: "Mobile Documents/Archive", directoryHint: .isDirectory)
+        expect(label(local) == (local.path as NSString).abbreviatingWithTildeInPath, "a local folder with the same name")
+
         // Saving: over the file as the edit began, else both kept.
         let file = root.appending(path: "Work/Talk.md")
         expect(NoteStore.create("A", at: file, root: root), "a new file is made")

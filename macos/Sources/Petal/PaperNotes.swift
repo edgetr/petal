@@ -414,19 +414,32 @@ final class NoteStore {
         return Config.supportFolder.appending(path: "Notes")
     }
 
+    nonisolated static var iCloudDrive: URL {
+        URL(filePath: NSHomeDirectory(), directoryHint: .isDirectory)
+            .appending(path: "Library/Mobile Documents/com~apple~CloudDocs", directoryHint: .isDirectory)
+    }
+
     /// Where notes live: `PETAL_NOTES`; else the `notesFolder` setting; else iCloud Drive's "Petal Notes" when iCloud
     /// Drive is there; else Application Support's Notes. Never Documents or the Desktop.
     nonisolated static func rootFolder(setting: String) -> URL {
         if let dir = ProcessInfo.processInfo.environment["PETAL_NOTES"], !dir.isEmpty { return URL(fileURLWithPath: dir) }
         let chosen = (setting as NSString).expandingTildeInPath
         if !chosen.isEmpty, chosen.hasPrefix("/") { return URL(fileURLWithPath: chosen) }
-        let drive = URL(fileURLWithPath: NSHomeDirectory()).appending(path: "Library/Mobile Documents/com~apple~CloudDocs")
+        let drive = iCloudDrive
         var folder: ObjCBool = false
         if FileManager.default.fileExists(atPath: drive.path, isDirectory: &folder), folder.boolValue { return drive.appending(path: "Petal Notes") }
         return Config.supportFolder.appending(path: "Notes")
     }
 
-    var inICloud: Bool { root.path.contains("/Mobile Documents/") }
+    /// The folder Show in Finder reveals, including any custom path inside iCloud Drive.
+    var folderLabel: String {
+        let drive = Self.iCloudDrive.path
+        if root.path == drive { return "iCloud Drive" }
+        if let path = NoteShelf.within(root.path, drive) {
+            return "iCloud Drive › " + path.replacingOccurrences(of: "/", with: " › ")
+        }
+        return (root.path as NSString).abbreviatingWithTildeInPath
+    }
 
     private func touch(_ key: String) {
         clock += 1
