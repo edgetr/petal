@@ -239,6 +239,7 @@ echo "socket: only the functions weighed"
 n=$(grep -nE '[^ ]\.- [`*A-Za-z]|[^#]\.##+ ' ../AGENTS.md ../docs/agents/*.md Resources/skill/SKILL.md || true)
 if [ -n "$n" ]; then echo "docs: a list item or heading ran onto the line before it:"; echo "$n"; exit 1; fi
 echo "docs: every list item and heading on its own line"
+python3 checks/SiteIdentityCheck.py
 # Quitting answers later (notes are saved first), and AppKit waits for the answer inside `terminate`. Called from a
 # block of the main dispatch queue (a signal's handler, an asyncAfter), that wait stops the queue, the answer never
 # arrives and Petal never quits. So the one call to terminate is PetalApp.quit's, from the run loop, and the answer
