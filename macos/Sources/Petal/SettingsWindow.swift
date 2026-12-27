@@ -402,7 +402,6 @@ struct PageScroll<Content: View>: View {
                 .frame(maxWidth: SettingsLook.column, alignment: .leading)
                 .frame(maxWidth: .infinity)
         }
-        .scrollIndicators(.never)
     }
 }
 
