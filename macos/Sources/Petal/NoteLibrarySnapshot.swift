@@ -92,6 +92,15 @@ extension Snapshot {
                 .environment(\.colorScheme, dark ? .dark : .light)
             write(render(AnyView(view), app: app, size: nil), name: name, folder: folder)
         }
+        // The first notebook, before a paper has been made.
+        let inbox = notes.filter { $0.notebook == "Inbox" && $0.file.cover }
+        var first = books[0]
+        first.count = 0
+        app.paper.store.preview(inbox, notebooks: [first])
+        model.shelf = .notebook(first.name)
+        windowShot("notes-window-first", size: CGSize(width: 820, height: 560))
+        app.paper.store.preview(notes, notebooks: books)
+
         _ = gardenCover
         model.query = ""
         model.shelf = .notebook("Garden")

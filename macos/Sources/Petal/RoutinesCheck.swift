@@ -60,6 +60,16 @@ enum RoutinesCheck {
               && !Routines.due(at, now: monday.addingTimeInterval(-3600), last: nil) && !Routines.due(at, now: monday.addingTimeInterval(5 * 86400), last: nil),
               "times: due once after its time, on its days")
 
+        // A run can still put files back even when forty newer events push it out of the first list.
+        let opened = Routines.Entry(id: "opened", routine: "1", name: "Planner", text: "Opened", at: monday, moves: [], made: [])
+        var moved = Routines.Entry(id: "moved", routine: "2", name: "Tidy", text: "Moved", at: monday,
+                                   moves: [.init(from: "a", to: "b")], made: [])
+        let history = Array(repeating: opened, count: 40) + [moved]
+        check(RoutineLog.entries(history, onlyMoves: false).count == 40 && RoutineLog.entries(history, onlyMoves: true) == [moved],
+              "history filters moves before taking the latest forty runs")
+        moved.undone = true
+        check(RoutineLog.entries([moved], onlyMoves: true).isEmpty, "a move already put back leaves the filter")
+
         // Files there before the routine.
         write("old photo.png", 300)
         write("notes.txt", 120)

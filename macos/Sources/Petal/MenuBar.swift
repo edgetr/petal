@@ -82,6 +82,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         if let work = MainMenu.atWork() { menu.addItem(work) }
         menu.addItem(.separator())
         menu.addItem(ActionItem("Petal Notes") { app.notesWindow.show() })
+        menu.addItem(ActionItem("Routines…") { app.settings.show(.routines) })
         menu.addItem(ActionItem("Settings…") { app.settings.show() })
         if app.updater.ready == nil, app.updater.available == nil {
             // Its answer shows in Settings › About as it comes: the menu is gone by then.

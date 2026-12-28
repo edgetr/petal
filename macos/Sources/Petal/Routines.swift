@@ -125,6 +125,8 @@ final class Routines {
             return o
         }
 
+        var displayTitle: String { words.isEmpty ? name : words }
+
         /// The folder its file actions take files from.
         func source(_ action: Action) -> String { action.folder.isEmpty ? trigger.folder : action.folder }
 
@@ -189,6 +191,13 @@ final class Routines {
         /// Sorted by what they are, with no AI to ask and no answer learned for names like theirs: left where they are.
         var waitingForAI: [String] = []
         let at = Date()
+    }
+
+    /// Snapshots only. No files, watches, or actions.
+    func preview(_ routines: [Routine], history: [Entry]) {
+        guard Headless.on else { return }
+        list = routines
+        log = history
     }
 
     private(set) var list: [Routine] = []
@@ -1754,17 +1763,24 @@ extension SettingsList {
     static let routines: [SettingsBlock] = [
         SettingsBlock([
             SettingsEntry(SettingToggle(key: "routines", title: "Run my routines", tip: "Files are only moved, never deleted, and can be put back."),
-                          words: "automation rules"),
-            SettingsEntry("newRoutine", "Make a routine", words: "new add create tidy downloads") { title in
+                          words: "automation rules schedule pause"),
+            SettingsEntry("newRoutine", "Make a routine", words: "new add create tidy downloads schedule time weekday app opens folder files") { title in
                 WithApp { app in
                     SettingRow(title: title, tip: "For example: Keep my Downloads tidy") {
                         if app.chatProvider == nil {
                             // Routines are made by Petal AI: with none chosen, the way to one.
                             Button("Choose an AI") { SettingsBench.commands.send(.select(.ai)) }.buttonStyle(.glass)
                         } else {
-                            Button("Ask Petal AI") { app.claude.open(asking: "Make a routine: ", send: false) }.buttonStyle(.glass)
+                            RoutineDraftButton()
                         }
                     }
+                }
+            },
+        ]),
+        SettingsBlock("Start with an example", when: { $0.chatProvider != nil && $0.routines.list.isEmpty }, [
+            SettingsEntry("routineExamples", "Routine examples", words: "schedule weekday time app opens downloads files folder") { _ in
+                ForEach(RoutineExample.allCases, id: \.self) { example in
+                    RoutineDraftButton(example: example)
                 }
             },
         ]),
@@ -1775,6 +1791,63 @@ extension SettingsList {
             SettingsEntry("routineLog", "What your routines did", words: "routines log history put back undo") { _ in RoutineLog() },
         ]),
     ]
+}
+
+/// Each kind of trigger gets an editable example. Choosing one never sends a message.
+private enum RoutineExample: String, CaseIterable {
+    case time, app, file
+
+    var words: String {
+        switch self {
+        case .time: "Every weekday at 9, open Calendar"
+        case .app: "When I open Xcode, hide Messages"
+        case .file: "Sort new files in Downloads by kind"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .time: "clock"
+        case .app: "macwindow"
+        case .file: "folder"
+        }
+    }
+}
+
+private struct RoutineDraftButton: View {
+    @Environment(PetalApp.self) private var app
+    var example: RoutineExample? = nil
+    @State private var hasDraft = false
+
+    private func draft() {
+        guard app.claude.loose.draft.isEmpty else { hasDraft = true; return }
+        app.claude.open(asking: "Make a routine: " + (example?.words ?? ""), send: false)
+    }
+
+    var body: some View {
+        Group {
+            if let example {
+                Button(action: draft) {
+                    HStack(spacing: 10) {
+                        Image(systemName: example.symbol).frame(width: 18).foregroundStyle(Part.routines.color)
+                        Text(example.words)
+                        Spacer()
+                        Image(systemName: "arrow.up.forward").foregroundStyle(.secondary)
+                    }
+                    .font(.system(size: TextSize.body)).frame(minHeight: SettingsLook.row).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .help("Edit this example in Petal AI before sending it.")
+                .accessibilityHint("Opens an editable draft in Petal AI")
+            } else {
+                Button("Ask Petal AI", action: draft).buttonStyle(.glass)
+            }
+        }
+        .confirmationDialog("You have an unsent draft in Petal AI.", isPresented: $hasDraft, titleVisibility: .visible) {
+            Button("Show draft") { app.claude.open(asking: nil) }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
 }
 
 /// The person's routines: each in their own words, what it does, its switch and a way to remove it.
@@ -1788,23 +1861,32 @@ struct RoutineList: View {
         let _ = BodyCount.hit("RoutinesSettings")
         let routines = app.routines
         ForEach(routines.list) { routine in
+            let title = routine.displayTitle
+            let skipped = Routines.skipped(routine)
             HStack(alignment: .center, spacing: 10) {
+                let symbol = RoutineExample(rawValue: routine.trigger.on)?.symbol ?? "repeat"
+                Image(systemName: symbol).frame(width: 18)
+                    .foregroundStyle(skipped == nil && routine.on && routines.isOn ? Part.routines.color : Color.secondary)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(routine.words).font(.system(size: TextSize.body)).fixedSize(horizontal: false, vertical: true)
+                    Text(title).font(.system(size: TextSize.body)).fixedSize(horizontal: false, vertical: true)
                     Text(routines.summary(routine)).font(.system(size: TextSize.small)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    if let why = Routines.skipped(routine) {
+                    if let why = skipped {
                         Text(why).font(.system(size: TextSize.small)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    } else if routine.on && !routines.isOn {
+                        Text("Paused until you turn on Run my routines").font(.system(size: TextSize.small)).foregroundStyle(.secondary)
                     }
                 }
                 Spacer(minLength: 8)
                 RoundButton(symbol: "trash") { deleting = routine }.help("Delete this routine")
+                    .accessibilityLabel("Delete “\(title)”")
                 // The switch last, in the column every page's switches are in; none for a routine that can't run.
-                Toggle(routine.words, isOn: Binding(get: { routine.on }, set: { routines.setOn(routine.id, $0) }))
+                Toggle(title, isOn: Binding(get: { routine.on }, set: { routines.setOn(routine.id, $0) }))
                     .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(tint)
-                    .opacity(Routines.skipped(routine) == nil ? 1 : 0).disabled(Routines.skipped(routine) != nil)
+                    .opacity(skipped == nil ? 1 : 0).disabled(skipped != nil)
             }
         }
-        .confirmationDialog("Delete “\(deleting?.words ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+        .confirmationDialog("Delete “\(deleting?.displayTitle ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button("Delete", role: .destructive) { if let deleting { routines.delete(deleting.id) }; deleting = nil }
             Button("Cancel", role: .cancel) { deleting = nil }
         }
@@ -1815,10 +1897,27 @@ struct RoutineList: View {
 struct RoutineLog: View {
     @Environment(PetalApp.self) private var app
     @State private var all = false
+    @State private var onlyMoves = false
+
+    static func entries(_ history: [Routines.Entry], onlyMoves: Bool) -> ArraySlice<Routines.Entry> {
+        (onlyMoves ? history.filter(\.canUndo) : history).prefix(40)
+    }
 
     var body: some View {
         let routines = app.routines
-        let log = routines.log.prefix(40)
+        // Filter before limiting the history so a recent burst of other events never hides a move.
+        let log = Self.entries(routines.log, onlyMoves: onlyMoves)
+        if onlyMoves || (routines.log.contains(where: \.canUndo) && routines.log.contains { !$0.canUndo }) {
+            Picker("Show", selection: $onlyMoves) {
+                Text("All runs").tag(false)
+                Text("Files to put back").tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .onChange(of: onlyMoves) { all = false }
+        }
+        if onlyMoves && log.isEmpty {
+            Text("No files to put back").font(.system(size: TextSize.body)).foregroundStyle(.secondary)
+        }
         ForEach(all ? log : log.prefix(AIHistory.few)) { entry in
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {

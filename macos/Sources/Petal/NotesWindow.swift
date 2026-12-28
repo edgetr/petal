@@ -114,7 +114,9 @@ final class NotesModel {
         var made = Index()
         made.papers = notes.filter { $0.version == nil }
         made.items = made.papers.map { NoteLibrary.Item(notebook: $0.notebook, file: $0.file) }
-        made.folded = made.items.map(NoteLibrary.searched)
+        made.folded = made.items.map { item in
+            NoteLibrary.searched(item, requests: item.file.asks.map(\.words))
+        }
         made.modified = made.items.map(\.file.modified)
         kept = (session, version, made)
         return made
@@ -464,6 +466,19 @@ struct NotesWindowView: View {
             }
             .buttonStyle(.plain)
             Spacer(minLength: 0)
+            Button { app.settings.show(.routines) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "repeat").foregroundStyle(Part.routines.color).frame(width: 16)
+                    Text("Routines")
+                    Spacer()
+                    Image(systemName: "arrow.up.forward").font(.system(size: TextSize.small)).foregroundStyle(look.dim)
+                }
+                .font(.system(size: TextSize.body)).foregroundStyle(look.text)
+                .padding(.horizontal, 8).frame(height: 32).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help("Make and manage routines in Settings")
+            .accessibilityLabel("Open Routines in Settings")
         }
         .padding(.top, 50).padding(.horizontal, 12).padding(.bottom, 12)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -690,12 +705,32 @@ struct NotebookMenuItems: View {
 struct NewNoteButton: View {
     @Environment(PetalApp.self) private var app
     let book: Notebook
+    var first = false
 
     var body: some View {
         Button { app.paper.newOnDesktop(in: book.name) } label: {
-            Label("New note", systemImage: "plus")
+            if first {
+                let color = app.paper.store.color(of: book.name)
+                let tint = PaperLook.rgb(color)
+                VStack(spacing: 8) {
+                    Image(systemName: "plus").font(.system(size: TextSize.title, weight: .medium))
+                        .foregroundStyle(PaperLook.color(NoteInk.letterhead(tint)))
+                    Text("New note").font(.system(size: TextSize.body, weight: .semibold)).foregroundStyle(PaperLook.words)
+                }
+                .frame(width: NotesGrid.cell, height: NotesGrid.cell)
+                .background(PaperLook.color(NoteInk.paper(tint)))
+                .overlay(alignment: .top) { Rectangle().fill(Color(nsColor: color)).frame(height: 5) }
+                .overlay(alignment: .bottomTrailing) { FoldCorner().fill(.black.opacity(0.15)).frame(width: 24, height: 24) }
+                .clipShape(.rect(cornerRadius: Radius.tile))
+                .modifier(PaperShadow(glass: false))
+                .contentShape(.rect)
+            } else {
+                Label("New note", systemImage: "plus")
+            }
         }
-        .help("Click to write on the Desktop, or drag a paper to where you want it")
+        .accessibilityLabel("New note")
+        .accessibilityHint("Click to write on the Desktop, or drag to a window to stick it there.")
+        .help("Click for a Desktop note. Drag to a window to stick it there. Hold Option while dragging to keep it on screen.")
         .simultaneousGesture(DragGesture(minimumDistance: 6, coordinateSpace: .global)
             .onChanged { _ in app.paper.dragPaper(ended: false) }
             .onEnded { _ in app.paper.dragPaper(ended: true) })
@@ -703,16 +738,13 @@ struct NewNoteButton: View {
 }
 
 struct FirstNote: View {
-    @Environment(PetalApp.self) private var app
     let book: Notebook
     let look: NotesLook
 
     var body: some View {
         VStack(spacing: 12) {
-            NewNoteButton(book: book)
-                .buttonStyle(.glassProminent).tint(Color(nsColor: app.accent)).controlSize(.large)
-            Text(book.view == .canvas ? "Drag notes to arrange them here. Grid shows the same notes." :
-                    "Click Petal in the Dock to find your notes here.")
+            NewNoteButton(book: book, first: true).buttonStyle(.plain)
+            Text("Click to write on the Desktop.\nDrag to a window to stick it there.")
                 .font(.system(size: TextSize.body)).foregroundStyle(look.dim)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
@@ -1108,7 +1140,7 @@ struct GridPaper: View, Equatable {
             VStack(alignment: .leading, spacing: 3) {
                 if titled { Text(paper.file.title).font(.system(size: TextSize.heading, weight: .semibold)).lineLimit(2) }
                 // (No more of its words than a paper this size can show: the rest would be laid out only to be cut off.)
-                Text(String((titled ? paper.file.preview : [paper.file.title, paper.file.preview].filter { !$0.isEmpty }.joined(separator: " ")).prefix(Self.shownWords)))
+                Text(String((titled ? paper.file.preview : [paper.file.paperTitle, paper.file.preview].filter { !$0.isEmpty }.joined(separator: " ")).prefix(Self.shownWords)))
                     .font(.system(size: words, weight: .medium)).lineLimit(Self.shownLines)
             }
             // The sketch's line pitch for a paper's words.

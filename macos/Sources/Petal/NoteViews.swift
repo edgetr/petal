@@ -2,6 +2,16 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension NoteFile {
+    /// Sending the only line moves it to a bubble. Keep the paper recognizable without changing its
+    /// filename, the title used by tools, or the names that @ binds to.
+    var paperTitle: String {
+        let heading = title
+        guard heading.isEmpty, let request = asks.first else { return heading }
+        return String(request.words.prefix(80))
+    }
+}
+
 /// Petal Notes' paper: its sizes, type and colors, as the sketch has them (notes-round2.html). A note is a square
 /// of paper folded at 170 points; open it grows to 360 wide and as tall as its writing. Paper is an opaque warm
 /// paper with 15% of its notebook's color and a 5-point strip of it on top; glass is macOS's own Liquid Glass.
@@ -115,9 +125,9 @@ struct PaperView: View {
         }
     }
 
-    /// The folded corner (flip to the back) and the @ that starts a request.
+    /// The folded corner and, on the smaller faces, the @ that starts a request.
     private var corner: some View {
-        let hideAsk = (face == .folded && paper.file.watch != nil) || conflict
+        let hideAsk = face == .open || (face == .folded && paper.file.watch != nil) || conflict
         return HStack(alignment: .bottom, spacing: 0) {
             // A folded watcher's line takes the room (the sketch's watchers carry no @).
             // A button: a new "@Petal " line to write a request on (the paper opens for it first).
@@ -151,10 +161,65 @@ struct PaperView: View {
                 .padding(.bottom, 9)
             switch face {
             case .folded: foldedBody
-            case .open: openBody
+            case .open:
+                openBody
+                if !conflict { actions }
             case .back: back
             }
         }
+    }
+
+    /// The open paper keeps its actions clear of the fold, below the editor and any confirmation.
+    private var actions: some View {
+        HStack(spacing: 8) {
+            if let date = paper.file.back {
+                let when = NoteLibrary.backWords(date, now: Date())
+                let time = width < PaperLook.openWidth ? when : "Back " + when
+                if snapshotting {
+                    reminderLabel(time)
+                } else {
+                    Menu {
+                        Button("Change time…") { desk?.draftReturn(paper) }
+                        Button("Show in Coming back") { desk?.app.notesWindow.show(.comingBack) }
+                        Divider()
+                        Button("Cancel reminder") { desk?.cancelReturn(paper) }
+                    } label: { reminderLabel(time) }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .help(date.formatted(date: .long, time: .shortened))
+                }
+            } else {
+                Button { desk?.draftReturn(paper) } label: {
+                    Label("Bring back…", systemImage: "alarm").frame(height: 22).contentShape(.rect)
+                }
+                .help("Start a reminder in this note. Add a day or time, then press Return.")
+            }
+            Spacer(minLength: 0)
+            Button {
+                guard let desk, desk.store.paper(paper.key)?.holder == paper.holder else { return }
+                // The viewer's margin has its own editor and never opens a second paper on the desk.
+                if flipped != nil { desk.editors[paper.key]?.startPetal() }
+                else { desk.askPetal(paper.key) }
+            } label: {
+                Label(paper.file.asks.isEmpty && paper.file.ink.isEmpty ? "Ask Petal AI" : "Follow up", systemImage: "at")
+                    .frame(height: 22).contentShape(.rect)
+            }
+            .help("Write a request in this note, then press Return to send it to Petal AI.")
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: TextSize.callout, weight: .medium))
+        .foregroundStyle(glass ? Color.primary.opacity(0.8) : PaperLook.color(NoteInk.letterhead(tint)))
+        .lineLimit(1)
+        .padding(.trailing, 16)
+        .padding(.bottom, -8)
+    }
+
+    private func reminderLabel(_ time: String) -> some View {
+        HStack(spacing: 4) {
+            Label(time, systemImage: "alarm.fill").fixedSize()
+            Image(systemName: "chevron.down").font(.system(size: TextSize.micro))
+        }
+        .frame(height: 22).contentShape(.rect)
+        .accessibilityLabel("Reminder, " + time)
     }
 
     private var foldedBody: some View {
@@ -162,7 +227,7 @@ struct PaperView: View {
             watchCorner
             Group {
                 let titled = NoteBlock.blocks(paper.file.body).first { !$0.words.trimmingCharacters(in: .whitespaces).isEmpty }.map { if case .heading = $0 { true } else { false } } ?? false
-                let title = paper.file.title
+                let title = paper.file.paperTitle
                 let preview = paper.file.preview
                 // The sketch's folded note: a title, 3 points above medium words at the paper's line pitch.
                 VStack(alignment: .leading, spacing: 3) {
@@ -190,7 +255,8 @@ struct PaperView: View {
                     .allowsHitTesting(grab == nil)
                 // A watcher's Pause (or Go on), on the folded note.
                 if !unsaved, let watch = paper.file.watch {
-                    Button(watch.paused ? "Go on" : "Pause") { desk?.helpers.pause(paper.noteID) }.buttonStyle(.plain)
+                    Button(watch.paused ? "Go on" : "Pause") { desk?.toggleWatcher(paper) }.buttonStyle(.plain)
+                        .disabled(conflict || desk?.helpers.runs[paper.noteID] != nil)
                         .font(.system(size: TextSize.small)).foregroundStyle(glass ? .secondary : PaperLook.footer).underline()
                 }
             }
@@ -205,7 +271,7 @@ struct PaperView: View {
     private var heights: (editor: CGFloat, ink: CGFloat) {
         let screen = Screens.main?.visibleFrame.height ?? 800
         // (The watcher's corner, when it has one, takes its room above the words.)
-        let corner: CGFloat = NoteHelp.corner(paper.file.watch) == nil ? 0 : 44
+        let corner: CGFloat = paper.file.watch == nil ? 0 : 44
         return NoteHelp.paperHeights(screen: screen, chrome: 110 + corner, editor: PaperLook.maxOpen - 70, ink: .greatestFiniteMagnitude, controls: max(controlsHeight, 40))
     }
 
@@ -217,15 +283,34 @@ struct PaperView: View {
 
     /// The helper's ink and its controls, the controls measured (a form's buttons too) so the paper keeps their room.
     private var helperFront: some View {
-        HelperFront(paper: paper, tint: tint, glass: glass, desk: desk, inkRoom: heights.ink).padding(.bottom, 18)
+        HelperFront(paper: paper, tint: tint, glass: glass, desk: desk, inkRoom: heights.ink)
+            .padding(.bottom, conflict ? 18 : 6)
             .onPreferenceChange(HelperControlsHeight.self) { controlsHeight = $0 }
     }
 
     /// A watcher's newest value in the corner, the old ones struck (the sketch's .num): on the open paper as on the
     /// folded one, so a crossing it's told is seen whichever face shows.
     @ViewBuilder private var watchCorner: some View {
-        if let watch = paper.file.watch, NoteHelp.corner(watch) != nil {
-            WatchCorner(watch: watch, tint: tint, glass: glass).frame(maxWidth: .infinity, alignment: .trailing).padding(.top, -4).padding(.bottom, 2)
+        if let watch = paper.file.watch {
+            HStack(spacing: 8) {
+                if face == .open && !conflict {
+                    Button { desk?.app.notesWindow.show(.watching) } label: {
+                        Label(watch.paused ? "Watching paused" : "Watching", systemImage: "eye")
+                    }
+                    .help("Show all watched notes")
+                    if desk?.helpers.runs[paper.noteID] == nil {
+                        Button(watch.paused ? "Resume" : "Pause") { desk?.toggleWatcher(paper) }
+                            .underline().accessibilityLabel(watch.paused ? "Resume watching" : "Pause watching")
+                    }
+                }
+                if NoteHelp.corner(watch) != nil {
+                    WatchCorner(watch: watch, tint: tint, glass: glass).frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: TextSize.small, weight: .medium))
+            .foregroundStyle(glass ? Color.primary : PaperLook.color(NoteInk.letterhead(tint)))
+            .padding(.top, -4).padding(.bottom, 2)
         }
     }
 
@@ -331,20 +416,23 @@ struct Letterhead: View {
         HStack(spacing: 8) {
             Button(action: tapPlace) {
                 HStack(spacing: 3) {
-                    Text(place).fontWeight(.semibold)
+                    if menus { Image(systemName: "pin.fill") }
+                    Text(place + (others.isEmpty ? "" : ", also on " + others)).fontWeight(.semibold)
                     if menus { chevron }
                 }
             }
             .buttonStyle(.plain)
-            .help("Change where it's stuck")
+            .help(place + (others.isEmpty ? "" : ", also on " + others) + "\nMove this note, stick it in another place or keep it on screen.")
+            if menus { Spacer(minLength: 0) }
             Button(action: tapNotebook) {
                 HStack(spacing: 3) {
-                    Text(notebook + (others.isEmpty ? "" : ", also on " + others)).fontWeight(.medium)
+                    if menus { Image(systemName: "book.closed") }
+                    Text(notebook).fontWeight(.medium)
                     if menus { chevron }
                 }
             }
             .buttonStyle(.plain)
-            .help("Change its notebook")
+            .help(notebook + "\nShow this notebook in Petal Notes, move the note or change the notebook’s color.")
         }
         .font(.system(size: TextSize.small))
         .tracking(0.1)

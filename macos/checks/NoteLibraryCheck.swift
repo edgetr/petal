@@ -150,6 +150,8 @@ struct NoteLibraryCheck {
         expect(NoteLibrary.footer(items[1].file, place: "example.com", now: now).text == "example.com", "else where it's stuck")
         expect(NoteLibrary.footer(items[1].file, place: nil, now: now).text == "Not stuck anywhere", "else that it's on no place")
         expect(NoteLibrary.footer(items[7].file, place: nil, now: now).text == "Petal needs you", "a helper waiting for the person")
+        let paused = item("Work", "Waiting", modified: -10, extra: [("helper", ["helper: { state: waiting, step: Paused }"])])
+        expect(NoteLibrary.footer(paused.file, place: nil, now: now).text == "Paused", "a paused helper isn't asking for permission")
 
         // MARK: Private notebooks
 
