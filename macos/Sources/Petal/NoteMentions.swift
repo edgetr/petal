@@ -176,7 +176,10 @@ extension NoteTextView {
         let typed = text.substring(with: NSRange(location: index + 1, length: selection.location - index - 1))
         guard !typed.contains("]"), !typed.contains("  "), typed.split(separator: " ").count <= 3 else { return closeMentionMenu() }
         let names = mentionNames()
-        let choices = MentionChoice.choices(typed.hasPrefix("[") ? String(typed.dropFirst()) : typed, notes: names.notes, notebooks: names.notebooks)
+        let fresh = typed.isEmpty && (index == 0 || text.character(at: index - 1) == 10) &&
+            (selection.location == text.length || text.character(at: selection.location) == 10)
+        let choices = MentionChoice.choices(typed.hasPrefix("[") ? String(typed.dropFirst()) : typed,
+                                            notes: names.notes, notebooks: names.notebooks, starters: fresh)
         guard !choices.isEmpty else { return closeMentionMenu() }
         if mentions.start != index || mentions.choices != choices { mentions.selected = 0 }
         mentions.start = index
@@ -216,7 +219,7 @@ extension NoteTextView {
         let end = selectedRange().location
         closeMentionMenu()
         guard end >= start else { return true }
-        insertText(NoteHelp.mention(choice.name) + " ", replacementRange: NSRange(location: start, length: end - start))
+        insertText(choice.insertion, replacementRange: NSRange(location: start, length: end - start))
         if choice.kind == .petal { petalPicked() }
         return true
     }
@@ -239,16 +242,31 @@ extension NoteTextView {
 
 /// What the @ menu offers: Petal first, then notes and notebooks whose names start with (or hold) what's typed.
 struct MentionChoice: Equatable, Identifiable {
-    enum Kind { case petal, note, notebook }
+    enum Kind { case petal, note, notebook, reminder, summary }
     let kind: Kind
     let name: String
     var id: String { "\(kind)" + name }
 
-    static func choices(_ typed: String, notes: [String], notebooks: [String]) -> [MentionChoice] {
+    static let reminder = MentionChoice(kind: .reminder, name: "Bring this back…")
+    static let summary = MentionChoice(kind: .summary, name: "Summarize this note")
+
+    var isReference: Bool { kind == .note || kind == .notebook }
+
+    var insertion: String {
+        switch kind {
+        case .reminder: NoteHelp.mention(NoteHelp.petal) + " bring this back "
+        case .summary: NoteHelp.mention(NoteHelp.petal) + " summarize this note"
+        default: NoteHelp.mention(name) + " "
+        }
+    }
+
+    static func choices(_ typed: String, notes: [String], notebooks: [String], starters: Bool = false) -> [MentionChoice] {
         let query = typed.lowercased()
         let fits = { (name: String) in query.isEmpty || name.lowercased().hasPrefix(query) || name.lowercased().contains(" " + query) || name.lowercased().contains(query) }
         var out: [MentionChoice] = []
         if fits(NoteHelp.petal) { out.append(MentionChoice(kind: .petal, name: NoteHelp.petal)) }
+        // Only a bare @ on a line of its own. A reference inside a request keeps all its usual choices.
+        if starters && typed.isEmpty { out += [summary, reminder] }
         out += notes.filter(fits).prefix(6).map { MentionChoice(kind: .note, name: $0) }
         out += notebooks.filter(fits).prefix(3).map { MentionChoice(kind: .notebook, name: $0) }
         return out
@@ -265,7 +283,7 @@ struct MentionMenuView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
-                if index > 0, choices[index - 1].kind == .petal {
+                if index > 0, choice.isReference, !choices[index - 1].isReference {
                     Rectangle().fill(.black.opacity(0.1)).frame(height: 0.5).padding(.vertical, 4).padding(.horizontal, 8)
                 }
                 Button { pick(index) } label: {
@@ -273,7 +291,8 @@ struct MentionMenuView: View {
                         Image(systemName: symbol(choice.kind)).frame(width: 14)
                         Text(choice.name).lineLimit(1)
                         Spacer(minLength: 6)
-                        if choice.kind == .petal { Text("Ask, then press Return").opacity(0.6) }
+                        if choice.kind == .petal { Text("Ask, then press Return").opacity(0.85) }
+                        if choice.kind == .reminder { Text("Add a time").opacity(0.7) }
                     }
                     .font(.system(size: TextSize.callout))
                     .foregroundStyle(index == selected ? Color.white : Color(white: 0.11))
@@ -293,7 +312,13 @@ struct MentionMenuView: View {
     }
 
     private func symbol(_ kind: MentionChoice.Kind) -> String {
-        switch kind { case .petal: "bubble.left.fill"; case .note: "note.text"; case .notebook: "book.closed" }
+        switch kind {
+        case .petal: "bubble.left.fill"
+        case .summary: "text.alignleft"
+        case .reminder: "alarm"
+        case .note: "note.text"
+        case .notebook: "book.closed"
+        }
     }
 }
 

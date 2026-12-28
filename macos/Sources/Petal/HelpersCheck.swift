@@ -378,10 +378,39 @@ private final class HelpersChecker {
         twentyNinth()
         thirtieth()
         thirtyFirst()
+        reminderActions()
         if ai { real() }
         settle()
         print(failures == 0 ? "helpers-check: all passed" : "helpers-check: \(failures) failed")
         return failures
+    }
+
+    func reminderActions() {
+        step("32", "reminder drafts and a note with only a question") {
+            let id = note("")
+            guard let paper = helpers.paper(id), let editor = editors[id]?.text else { expect(false, "missing editor"); return "" }
+            app.paper.draftReturn(paper)
+            expect(editor.string == "@Petal bring this back ", "a reminder starts an editable line")
+            expect(helpers.paper(id)?.file.back == nil && helpers.paper(id)?.file.asks.isEmpty == true, "nothing sent before Return")
+            typeKeys(id, "tomorrow at 9")
+            pressReturn(id)
+            expect(wait(5) { self.disk(id)?.back != nil }, "Return schedules the note")
+            guard let scheduled = helpers.paper(id), let when = scheduled.file.back else { return "No reminder" }
+            expect(scheduled.file.paperTitle.contains("tomorrow"), "the sent question labels the paper")
+            expect(app.notesWindow.model.found("tomorrow").contains { $0.noteID == id }, "the request is searchable after sending")
+            let later = when.addingTimeInterval(3600)
+            helpers.write(id) { $0.back = later }
+            app.paper.cancelReturn(scheduled)
+            expect(wait(5) { self.disk(id)?.back == later }, "a stale menu cannot cancel the new time")
+            if let changed = helpers.paper(id) {
+                typeKeys(id, "Keep the tickets")
+                app.paper.cancelReturn(changed)
+                expect(wait(5) { self.disk(id).map { $0.back == nil && $0.body.contains("Keep the tickets") && $0.asks.count == 1 } == true },
+                       "cancel preserves the question and pending typing")
+            }
+            expect(calls().isEmpty, "no AI app for a reminder")
+            return "draft, Return, search, changed time, cancellation with typing intact"
+        }
     }
 
     /// 1. A plain "@Petal …" line.

@@ -175,6 +175,20 @@ enum Snapshot {
             write(settingsPage(SettingsView(selection: section), app: app), name: "settings-\(section.rawValue)", folder: folder)
         }
         write(settingsPage(SettingsView(selection: .notes, asking: "color"), app: app), name: "settings-search", folder: folder)
+        // A schedule, a paused rule and one file move that can be put back.
+        let morning = Routines.Routine(id: "morning", name: "Morning", words: "Open my planner on weekday mornings", on: true,
+                                       trigger: .init(["on": "time", "at": "09:00", "days": [1, 2, 3, 4, 5]]),
+                                       actions: [.init(["do": "open", "apps": ["https://planner.example"]])])
+        let tidy = Routines.Routine(id: "tidy", name: "Downloads", words: "Keep my Downloads tidy", on: false,
+                                    trigger: .init(["on": "file", "folder": "~/Downloads"]),
+                                    actions: [.init(["do": "sort", "by": "kind"])])
+        app.routines.preview([morning, tidy], history: [
+            .init(id: "1", routine: tidy.id, name: tidy.name, text: "Moved one file into PDFs", at: Date(),
+                  moves: [.init(from: "~/Downloads/Plan.pdf", to: "~/Downloads/PDFs/Plan.pdf")], made: []),
+            .init(id: "2", routine: morning.id, name: morning.name, text: "Opened planner.example", at: Date(), moves: [], made: []),
+        ])
+        write(settingsPage(SettingsView(selection: .routines), app: app), name: "settings-routines-list", folder: folder)
+        app.routines.preview([], history: [])
         // The Petal AI page with the notes changed elsewhere while the person typed: their typing kept, and the
         // line under the editor to pick theirs or mine.
         app.instructions.preview(changedElsewhere: true)

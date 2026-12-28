@@ -89,7 +89,15 @@ extension Snapshot {
         }
         func scene<V: View>(_ view: V) -> AnyView { AnyView(view.padding(40).background(desk).environment(\.colorScheme, .light)) }
 
+        // A short note with long names, at the viewer margin's narrower width.
+        var narrow = other
+        narrow.file.body = "Bring the slides."
+        narrow.file.back = Calendar.current.date(byAdding: .day, value: 1, to: Date()).map { Calendar.current.startOfDay(for: $0).addingTimeInterval(18 * 3600) }
+        let short = PaperView(paper: narrow, color: .systemBlue, glass: false, face: .open,
+                              place: "talks.example/programme/autumn/venues/the-glasshouse", notebook: "Garden talks and workshops",
+                              others: "Programme.pdf", footer: "", width: 310)
         let shots: [(String, AnyView)] = [
+            ("note-short", scene(short)),
             ("note-folded", scene(paper(folded, .folded))),
             ("note-open", scene(paper(open, .open))),
             ("note-back", scene(paper(open, .back))),
@@ -148,7 +156,7 @@ extension Snapshot {
         plan.ink = [NoteHelp.Ink(who: "✦ Petal", text: "Forty seated, with a screen and a clicker at the desk.")]
         plan.helper = NoteHelp.Helper(state: .done, who: "✦ Petal", step: "", asked: summary.words, at: now)
         let planned = PaperNote(file: plan, url: root.appending(path: "Work/Garden talk.md"), notebook: "Work")
-        let menu = MentionMenuView(choices: MentionChoice.choices("", notes: ["Slides", "Venue"], notebooks: ["Work", "Home"]), selected: 0,
+        let menu = MentionMenuView(choices: MentionChoice.choices("", notes: ["Slides", "Venue"], notebooks: ["Work", "Home"], starters: true), selected: 0,
                                    accent: NSColor(hex: "#007aff") ?? .systemBlue, pick: { _ in })
         var draft = plan
         draft.ink = []

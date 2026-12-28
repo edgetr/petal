@@ -66,6 +66,13 @@ struct NoteRichCheck {
         let folder = URL(fileURLWithPath: "/tmp/petal-rich/Inbox")
         let storage = NSTextStorage(), layout = NSLayoutManager()
         storage.addLayoutManager(layout)
+        let starters = MentionChoice.choices("", notes: ["Plan"], notebooks: ["Home"], starters: true)
+        expect(starters.map(\.insertion) == ["@Petal ", "@Petal summarize this note", "@Petal bring this back ", "@Plan ", "@Home "],
+               "on an empty line the @ menu offers drafts before references")
+        expect(MentionChoice.choices("", notes: ["Plan"], notebooks: []).map(\.kind) == [.petal, .note],
+               "an inline @ offers only references")
+        expect(MentionChoice.choices("Plan", notes: ["Plan"], notebooks: [], starters: true).map(\.kind) == [.note],
+               "typing a name narrows the menu")
         let container = NSTextContainer(size: NSSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
         layout.addTextContainer(container)
         let view = NoteTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 400), textContainer: container)

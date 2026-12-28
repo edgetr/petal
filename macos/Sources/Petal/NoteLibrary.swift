@@ -226,11 +226,13 @@ enum NoteLibrary {
     /// The person's own search: every note's words, its title and notebook, plain (this is the person's view; what
     /// reaches a tool is searched only on redacted text, NoteShield.search).
     static func search(_ query: String, _ items: [Item]) -> [Int] {
-        search(query, folded: items.map(searched), modified: items.map(\.file.modified))
+        search(query, folded: items.map { searched($0) }, modified: items.map(\.file.modified))
     }
 
     /// What of a note the person's search looks through (its words and its notebook's name), folded once.
-    static func searched(_ item: Item) -> NoteText.Folded { NoteText.folded(item.file.body + "\n" + item.notebook) }
+    static func searched(_ item: Item, requests: [String] = []) -> NoteText.Folded {
+        NoteText.folded(([item.file.body, item.notebook] + requests).joined(separator: "\n"))
+    }
 
     /// The same search over notes already folded (`searched`): what the window keeps while the notes don't change,
     /// so a character typed only looks for the words, never folds every note again.
@@ -306,6 +308,7 @@ enum NoteLibrary {
     static func footer(_ file: NoteFile, place: String?, now: Date) -> Footer {
         if let helper = NoteContract.helper(file), helper.state != .done {
             let who = helper.who.isEmpty ? "A helper" : helper.who
+            if helper.state == .waiting && helper.step == "Paused" { return Footer(text: "Paused") }
             return Footer(text: helper.state == .waiting ? "\(who) needs you" : helper.step.isEmpty ? "\(who) is at work" : helper.step)
         }
         if let back = NoteContract.back(file), back >= now { return Footer(text: "Back " + backWords(back, now: now)) }

@@ -1709,10 +1709,35 @@ final class NoteDesk {
 
     @ObservationIgnored private var petalWanted: Set<String> = []
 
+    /// A shortcut on an open paper only drafts a line. Return in its own editor is still what sends it.
+    func draftReturn(_ paper: PaperNote) {
+        guard takesChanges(), let current = store.paper(paper.key), current.holder == paper.holder,
+              !store.readOnly(current), let editor = editors[paper.key] else { return }
+        editor.putBack(MentionChoice.reminder.insertion)
+        askHint(paper.key, words: "Add a time like “Friday at 9”, then press Return.")
+    }
+
+    /// Don't let a watcher's Pause button pause a helper that started after the paper was drawn.
+    func toggleWatcher(_ paper: PaperNote) {
+        guard takesChanges(), let watch = paper.file.watch, let current = store.paper(paper.key),
+              current.holder == paper.holder, current.file.watch == watch, !store.readOnly(current),
+              helpers.runs[current.noteID] == nil else { return }
+        helpers.pause(current.noteID)
+    }
+
+    /// Only cancel the return the person saw, even if the menu stayed up through an outside change.
+    func cancelReturn(_ paper: PaperNote) {
+        guard takesChanges(), let date = paper.file.back, let current = helpers.paper(paper.noteID),
+              current.key == paper.key, current.holder == paper.holder, current.file.back == date,
+              !store.readOnly(current) else { return }
+        helpers.write(current.noteID, { $0.back = nil }) { [weak self] saved in
+            if !saved { self?.say("Couldn’t cancel the reminder. Check the note in Petal Notes.") }
+        }
+    }
+
     /// "@Petal " was put in: the paper says what to do next, until a run says more.
-    func askHint(_ key: String) {
+    func askHint(_ key: String, words: String = "Write what you want, then press Return.") {
         guard let id = store.paper(key)?.noteID else { return }
-        let words = "Write what you want, then press Return."
         helpers.hints[id] = words
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { MainActor.assumeIsolated { if self.helpers.hints[id] == words { self.helpers.hints[id] = nil } } }
     }
@@ -3141,6 +3166,12 @@ final class NoteDesk {
     func notebookMenu(_ key: String) {
         guard let paper = store.paper(key) else { return }
         let menu = NSMenu()
+        menu.addItem(ActionItem("Show in Petal Notes") { [weak self] in
+            guard let self, let current = self.store.paper(key), current.holder == paper.holder else { return }
+            self.app.notesWindow.show(.notebook(current.notebook))
+        })
+        menu.addItem(.separator())
+        menu.addItem(.sectionHeader(title: "Move to notebook"))
         for book in store.notebooks {
             let item = ActionItem(book.name) { [weak self] in self?.move(key, to: book.name) }
             item.state = book.name == paper.notebook ? .on : .off
