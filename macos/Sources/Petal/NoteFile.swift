@@ -762,9 +762,10 @@ enum NoteBlock: Equatable, Sendable {
             let mark = String(repeating: "#", count: level) + " "
             if line.hasPrefix(mark) { return .heading(level, String(line.dropFirst(mark.count))) }
         }
-        let lower = line.lowercased()
-        if lower.hasPrefix("- [ ] ") { return .check(false, String(line.dropFirst(6))) }
-        if lower.hasPrefix("- [x] ") { return .check(true, String(line.dropFirst(6))) }
+        // The first scalar of a label can combine with the marker's last space.
+        if line.utf8.starts(with: "- [ ] ".utf8) || line.utf8.starts(with: "- [x] ".utf8) || line.utf8.starts(with: "- [X] ".utf8) {
+            return .check(!line.utf8.starts(with: "- [ ] ".utf8), String(decoding: line.utf8.dropFirst(6), as: UTF8.self))
+        }
         if line.hasPrefix("- ") || line.hasPrefix("* ") { return .bullet(String(line.dropFirst(2))) }
         if line.hasPrefix("> ") { return .ink(String(line.dropFirst(2))) }
         if line == ">" { return .ink("") }
@@ -791,6 +792,11 @@ enum NoteBlock: Equatable, Sendable {
     }
 
     static func body(_ blocks: [NoteBlock]) -> String { blocks.map(\.markdown).joined(separator: "\n") }
+
+    var plainWords: String {
+        if case .check(_, let text) = self, let label = NoteText.literalTask(text) { return label }
+        return NoteText.plain(words)
+    }
 
     /// The words of the line, without its marks.
     var words: String {
@@ -878,6 +884,28 @@ enum NoteText {
     /// What a copied picture whose bytes aren't in memory (it never loaded) becomes in the copy.
     static let uncopied = "(A picture couldn't be copied.)"
 
+    /// A literal task label that could otherwise become a mention or link when the Markdown is reopened.
+    /// Use an ordinary Markdown code span with a longer fence than any backticks inside the label.
+    static func taskMarkdown(_ label: String) -> String {
+        guard label.unicodeScalars.contains("@") || label.contains("](") || label.contains("://")
+            || label.hasPrefix("``") || label.contains("\u{fffc}") else { return label }
+        var longest = 1, run = 0
+        for byte in label.utf8 {
+            run = byte == 96 ? run + 1 : 0
+            longest = max(longest, run)
+        }
+        let fence = String(repeating: "`", count: longest + 1)
+        return fence + " " + label + " " + fence
+    }
+
+    static func literalTask(_ markdown: String) -> String? {
+        guard markdown.hasPrefix("``") else { return nil }
+        let count = markdown.utf8.prefix { $0 == 96 }.count + 1
+        guard markdown.utf8.count > count * 2 else { return nil }
+        let label = String(decoding: markdown.utf8.dropFirst(count).dropLast(count), as: UTF8.self)
+        return taskMarkdown(label) == markdown ? label : nil
+    }
+
     static func plain(_ text: String) -> String {
         guard text.contains("](") else { return text }
         return text.replacingOccurrences(of: #"\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
@@ -922,7 +950,7 @@ enum NoteText {
         }
         for block in blocks {
             if case .image = block { continue }
-            let words = plain(block.words).trimmingCharacters(in: .whitespaces)
+            let words = block.plainWords.trimmingCharacters(in: .whitespaces)
             if !words.isEmpty { return words.count > 80 ? String(words.prefix(79)) + "…" : words }
         }
         return ""
@@ -932,7 +960,7 @@ enum NoteText {
         var lines: [String] = []
         var skipped = false
         for block in blocks {
-            let words = plain(block.words).trimmingCharacters(in: .whitespaces)
+            let words = block.plainWords.trimmingCharacters(in: .whitespaces)
             if words.isEmpty { continue }
             if !skipped, words == title || title.hasPrefix(words.prefix(60)) { skipped = true; continue }
             switch block {

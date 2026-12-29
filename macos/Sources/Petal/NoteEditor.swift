@@ -463,7 +463,7 @@ enum NoteRich {
     }
 
     /// The same, its pictures reading their links through `folder` (the editor's own: a move rebinds them all).
-    @MainActor static func attributed(_ blocks: [NoteBlock], folder: NoteFolder, style: Style) -> NSAttributedString {
+    @MainActor static func attributed(_ blocks: [NoteBlock], folder: NoteFolder, style: Style, literalChecks: Bool = false) -> NSAttributedString {
         let result = NSMutableAttributedString()
         for (index, block) in blocks.enumerated() {
             if index > 0 { result.append(NSAttributedString(string: "\n", attributes: attributes(kind(of: blocks[index - 1]), style))) }
@@ -472,9 +472,11 @@ enum NoteRich {
                 result.append(inline(text, attributes(["h1", "h2", "h3"][min(2, max(0, level - 1))], style)))
             case .check(let done, let text):
                 let attrs = attributes(done ? "check1" : "check0", style)
-                result.append(attachment(CheckCell(done: done, color: style.accent), attrs))
+                let literal = literalChecks ? text : NoteText.literalTask(text)
+                result.append(attachment(CheckCell(done: done, color: style.accent, literal: literal != nil), attrs))
                 result.append(NSAttributedString(string: " ", attributes: attrs))
-                result.append(inline(text, attrs))
+                if let literal { result.append(NSAttributedString(string: literal, attributes: attrs)) }
+                else { result.append(inline(text, attrs)) }
             case .link(let url):
                 result.append(attachment(LinkCell(url: url), attributes("link", style)))
             case .image(let path, let caption):
@@ -530,7 +532,30 @@ enum NoteRich {
         return result
     }
 
-    /// The editor's text back as the note's lines.
+    /// Sayzen's plain-text checklist. Validate every line before touching the selection.
+    static func followUps(_ text: String) -> [NoteBlock]? {
+        let heading = "Follow-ups from Sayzen"
+        let marker = "- [ ] "
+        // At most 100 CRs plus an optional final CRLF beyond the canonical LF byte limit.
+        guard text.hasPrefix(heading), text.utf8.count <= 32_768 + 102 else { return nil }
+        var body = text.replacingOccurrences(of: "\r\n", with: "\n")
+        if body.hasSuffix("\n") { body.removeLast() }
+        guard body.utf8.count <= 32_768 else { return nil }
+        let lines = body.split(separator: "\n", omittingEmptySubsequences: false)
+        guard (2...101).contains(lines.count), lines[0] == heading else { return nil }
+        var tasks: [NoteBlock] = []
+        for line in lines.dropFirst() {
+            // Read the ASCII marker by byte so even a combining mark can start a label.
+            guard line.utf8.starts(with: marker.utf8) else { return nil }
+            let label = String(decoding: line.utf8.dropFirst(marker.utf8.count), as: UTF8.self)
+            guard label.unicodeScalars.contains(where: { !$0.properties.isWhitespace && $0 != "\u{feff}" }),
+                  !label.unicodeScalars.contains(where: { $0.value < 32 || (127...159).contains($0.value) || $0 == "\u{2028}" || $0 == "\u{2029}" })
+            else { return nil }
+            tasks.append(.check(false, label))
+        }
+        return tasks
+    }
+
     /// A note's own pasteboard type: a selection copied or cut from a note, as the note's Markdown (cards as their
     /// link lines, pictures as their picture lines) with the note's folder and id, so a paste into a note rebuilds
     /// them. Other apps get plain text (`plainText`) beside it.
@@ -636,8 +661,9 @@ enum NoteRich {
         var words = range
         if let check = cell as? CheckCell {
             words = NSRange(location: range.location + 1, length: max(0, range.length - 1))
-            let string = text.attributedSubstring(from: words).string
-            if string.hasPrefix(" ") { words = NSRange(location: words.location + 1, length: words.length - 1) }
+            let ns = text.string as NSString
+            if words.length > 0, ns.character(at: words.location) == 32 { words.location += 1; words.length -= 1 }
+            if check.literal { return .check(check.done, NoteText.taskMarkdown(ns.substring(with: words))) }
             return .check(check.done, markdown(text, words))
         }
         let written = markdown(text, words)
@@ -680,8 +706,10 @@ private extension NoteBlock {
 final class CheckCell: NSTextAttachmentCell {
     var done: Bool
     let color: NSColor
+    let literal: Bool
 
-    init(done: Bool, color: NSColor) {
+    init(done: Bool, color: NSColor, literal: Bool = false) {
+        self.literal = literal
         self.done = done
         self.color = color
         super.init(textCell: "")
@@ -876,7 +904,7 @@ final class NoteTextView: NSTextView {
     private var sending = false
     /// Inside an automatic correction (spelling, quotes, dashes): not the person's typing.
     private var correcting = false
-    /// Inside a change made through Accessibility (another program setting this editor's text or its selection's):
+    /// Inside a change made through Accessibility or a literal checklist import:
     /// not the person's typing, so it never makes a line one Return runs.
     private var setFromOutside = 0
     var mentionNames: () -> (notes: [String], notebooks: [String], place: String) = { ([], [], "") }
@@ -941,10 +969,18 @@ final class NoteTextView: NSTextView {
         }
     }
 
+    func literalTask(at index: Int) -> Bool {
+        guard let storage = textStorage, index >= 0, index < storage.length else { return false }
+        let start = (storage.string as NSString).lineRange(for: NSRange(location: index, length: 0)).location
+        let attachment = storage.attribute(.attachment, at: start, effectiveRange: nil) as? NSTextAttachment
+        return (attachment?.attachmentCell as? CheckCell)?.literal == true
+    }
+
     override func handleTextCheckingResults(_ results: [NSTextCheckingResult], forRange range: NSRange, types checkingTypes: NSTextCheckingTypes,
                                             options: [NSSpellChecker.OptionKey: Any] = [:], orthography: NSOrthography, wordCount: Int) {
+        let allowed = results.filter { !literalTask(at: $0.range.location) }
         asCorrection {
-            super.handleTextCheckingResults(results, forRange: range, types: checkingTypes, options: options, orthography: orthography, wordCount: wordCount)
+            super.handleTextCheckingResults(allowed, forRange: range, types: checkingTypes, options: options, orthography: orthography, wordCount: wordCount)
         }
     }
 
@@ -1560,13 +1596,41 @@ final class NoteTextView: NSTextView {
     }
 
     override func paste(_ sender: Any?) {
-        if pasteNote(from: .general) { return }
-        if pastePictures(NSPasteboard.general) { return }
-        if let text = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), NoteText.isAddress(text), !text.contains("\n") {
-            insertCard(text)
-            return
+        if !pasteSpecial(from: .general) { pasteAsPlainText(sender) }
+    }
+
+    /// False leaves the paste to AppKit's plain-text path. A richer item never opts into a checklist.
+    func pasteSpecial(from board: NSPasteboard) -> Bool {
+        if pasteNote(from: board) || pastePictures(board) { return true }
+        guard let text = board.string(forType: .string) else { return false }
+        if isEditable, selectedRanges.count == 1, let tasks = NoteRich.followUps(text),
+           let items = board.pasteboardItems, items.count == 1, items[0].types == [.string] {
+            insertFollowUps(tasks)
+            return true
         }
-        pasteAsPlainText(sender)
+        let address = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard NoteText.isAddress(address), !address.contains("\n") else { return false }
+        insertCard(address)
+        return true
+    }
+
+    /// One attributed edit, bounded by line breaks only where a neighbour would otherwise join a task.
+    /// Treat it as imported text so it can never authorize a helper on Return.
+    private func insertFollowUps(_ tasks: [NoteBlock]) {
+        let range = selectedRange()
+        let ns = string as NSString
+        let content = NSMutableAttributedString()
+        let newline = NSAttributedString(string: "\n", attributes: NoteRich.attributes("text", style))
+        if range.location > 0, ns.character(at: range.location - 1) != 10 { content.append(newline) }
+        content.append(NoteRich.attributed(tasks, folder: folderRef, style: style, literalChecks: true))
+        let caret = range.location + content.length
+        if NSMaxRange(range) < ns.length, ns.character(at: NSMaxRange(range)) != 10 { content.append(newline) }
+        breakUndoCoalescing()
+        fromOutside { insertText(content, replacementRange: range) }
+        breakUndoCoalescing()
+        guard selectedRange().location == range.location + content.length else { return }
+        setSelectedRange(NSRange(location: caret, length: 0))
+        typingAttributes = NoteRich.attributes("check0", style)
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {

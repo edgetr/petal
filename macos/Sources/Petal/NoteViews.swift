@@ -500,11 +500,11 @@ struct NoteBodyView: View {
                 case .heading(let level, let text):
                     Text(text).font(.system(size: NoteRich.Style.headingSize(level), weight: .semibold)).tracking(-0.17).foregroundStyle(words)
                         .padding(.bottom, 4)
-                case .check(let done, let text):
+                case .check(let done, _):
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Image(systemName: done ? "checkmark.square.fill" : "square").font(.system(size: TextSize.body))
                             .foregroundStyle(done ? Color(nsColor: accent) : words.opacity(0.4))
-                        Text(NoteText.plain(text)).font(.system(size: TextSize.body)).foregroundStyle(words)
+                        Text(block.plainWords).font(.system(size: TextSize.body)).foregroundStyle(words)
                     }
                     .lineSpacing(PaperLook.openSpacing)
                 case .link(let url):
