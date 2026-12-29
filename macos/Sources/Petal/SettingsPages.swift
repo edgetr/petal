@@ -342,8 +342,10 @@ struct AIHistory: View {
                 if let undo = done.undo, !done.undone {
                     if case .open = undo {
                         Button("Open") { app.assist.undo(done) }.buttonStyle(.glass).controlSize(.small)
+                            .accessibilityLabel("Open: \(done.text)")
                     } else {
                         Button("Undo") { app.assist.undo(done) }.buttonStyle(.glass).controlSize(.small)
+                            .accessibilityLabel("Undo: \(done.text)")
                     }
                 }
             }

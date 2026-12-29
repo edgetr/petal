@@ -1927,6 +1927,7 @@ struct RoutineLog: View {
                 Spacer(minLength: 8)
                 if entry.canUndo {
                     Button("Put back") { routines.undo(entry.id) }.buttonStyle(.glass).controlSize(.small)
+                        .accessibilityLabel("Put back: \(entry.text), \(entry.at.formatted(date: .abbreviated, time: .shortened))")
                 } else if entry.undone {
                     Text("Put back").font(.system(size: TextSize.small)).foregroundStyle(.secondary)
                 }
