@@ -387,9 +387,12 @@ private final class DeskChecker {
             expect(wait(2) { text.history.canUndo && text.history.groupingLevel == 0 }, "prior typing wasn't undoable")
             let board = NSPasteboard.withUniqueName()
             defer { board.releaseGlobally() }
-            let tasks = "- [ ] Mira: Send the draft by Friday\n- [ ] İpek: Gözden geçir 👋\n- [ ] Confirm A & B < v2"
+            let labels = ["Mira: Send the draft by Friday", "İpek: Gözden geçir 👋", "Confirm A & B < v2"]
+            let tasks = labels.map { "- [ ] " + $0 }.joined(separator: "\n")
             let item = NSPasteboardItem()
-            item.setString("Follow-ups from Sayzen\n" + tasks, forType: .string)
+            item.setString(labels.joined(separator: "\n\n\n\n"), forType: .string)
+            let list = #"<ul data-type="taskList" data-pm-slice="3 3 []" class="sz-open-tasks-v1-3">"#
+            item.setString(list + "<li>Mira</li><li>İpek</li><li>Confirm</li></ul>", forType: .html)
             board.prepareForNewContents(with: .currentHostOnly)
             guard board.writeObjects([item]) else { expect(false, "no private pasteboard item"); return "" }
             text.setSelectedRange((text.string as NSString).range(of: "Add tasks here"))

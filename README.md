@@ -18,8 +18,6 @@ Gatekeeper warning.
   whatever is in front. Each note is a Markdown file and each notebook a folder. By default Petal uses
   iCloud Drive when available and saves locally on your Mac otherwise. The Petal Notes window holds
   them all, as a grid or a canvas.
-- **Follow-ups from Sayzen.** Copy the open tasks you want in Sayzen and press ⌘V in a note.
-  Each gets its own checkbox. Changes stay in Petal. Use Paste and Match Style (⌥⇧⌘V) to keep the original text.
 - **Helpers in notes.** Write `@Petal` and what you want on a line, then press Return. It works in
   the background and the answer comes back as ink on the note. A note takes its instructions in
   plain words: "bring this back Friday", "check this every morning".

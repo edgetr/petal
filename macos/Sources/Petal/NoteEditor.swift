@@ -532,28 +532,66 @@ enum NoteRich {
         return result
     }
 
-    /// Sayzen's plain-text checklist. Validate every line before touching the selection.
-    static func followUps(_ text: String) -> [NoteBlock]? {
-        let heading = "Follow-ups from Sayzen"
-        let marker = "- [ ] "
-        // At most 100 CRs plus an optional final CRLF beyond the canonical LF byte limit.
-        guard text.hasPrefix(heading), text.utf8.count <= 32_768 + 102 else { return nil }
-        var body = text.replacingOccurrences(of: "\r\n", with: "\n")
-        if body.hasSuffix("\n") { body.removeLast() }
+    /// Sayzen marks the first element of an ordinary Copy. Only the plain representation on that same
+    /// item supplies words. Don't render the HTML or search its contents for a marker.
+    static func followUps(_ item: NSPasteboardItem) -> [NoteBlock]? {
+        let allowed: Set<NSPasteboard.PasteboardType> = [.string, .html, .rtf,
+            .init("public.utf16-plain-text"), .init("public.utf16-external-plain-text"),
+            .init("com.apple.WebKit.custom-pasteboard-data")]
+        guard item.types.contains(.string), item.types.contains(.html), item.types.allSatisfy(allowed.contains),
+              let text = item.string(forType: .string), text.utf8.count <= 32_768 + 4 * 99,
+              let html = item.data(forType: .html), let count = followUpCount(html) else { return nil }
+        let body = text.replacingOccurrences(of: "\r\n", with: "\n", options: .literal)
         guard body.utf8.count <= 32_768 else { return nil }
-        let lines = body.split(separator: "\n", omittingEmptySubsequences: false)
-        guard (2...101).contains(lines.count), lines[0] == heading else { return nil }
-        var tasks: [NoteBlock] = []
-        for line in lines.dropFirst() {
-            // Read the ASCII marker by byte so even a combining mark can start a label.
-            guard line.utf8.starts(with: marker.utf8) else { return nil }
-            let label = String(decoding: line.utf8.dropFirst(marker.utf8.count), as: UTF8.self)
+        // Tiptap puts four line breaks between sibling task labels. Any other break invalidates the list.
+        // Split bytes so a leading combining mark cannot change the separator in an NSString.
+        let labels = body.utf8.split(separator: "\n\n\n\n".utf8, maxSplits: count, omittingEmptySubsequences: false)
+            .map { String(decoding: $0, as: UTF8.self) }
+        guard labels.count == count else { return nil }
+        for label in labels {
             guard label.unicodeScalars.contains(where: { !$0.properties.isWhitespace && $0 != "\u{feff}" }),
                   !label.unicodeScalars.contains(where: { $0.value < 32 || (127...159).contains($0.value) || $0 == "\u{2028}" || $0 == "\u{2029}" })
             else { return nil }
-            tasks.append(.check(false, label))
         }
-        return tasks
+        return labels.map { .check(false, $0) }
+    }
+
+    private static func followUpCount(_ html: Data) -> Int? {
+        // Accept the clipboard envelope, then just the opening tag emitted by the editor. Restrict its
+        // attributes so a quoted snippet, child element or second class can't stand in for the marker.
+        guard html.count <= 256 * 1024 else { return nil }
+        let prefix = String(decoding: html.prefix(2048), as: UTF8.self) as NSString
+        // Only HTML's ASCII whitespace can separate tags or attributes. Other spaces are content.
+        let gap = #"[ \t\n\f\r]*"#
+        let meta = #"(?i:<meta charset=(?:"utf-8"|'utf-8'|utf-8)\#(gap)/?>\#(gap))"#
+        let envelope = #"\A\x{FEFF}?\#(gap)(?i:<!doctype html>\#(gap))?(?:<html>\#(gap))?"#
+            + #"(?:<head>\#(gap)(?:\#(meta))?</head>\#(gap))?(?:<body>\#(gap))?"#
+            + #"(?:<!--StartFragment-->\#(gap))?(?:\#(meta))?"#
+        // The platform can reorder attributes and add a style. Never interpret it.
+        let root = #"<(ul|p)((?:[ \t\n\f\r]+(?:data-type|data-pm-slice|class|style)="[^"<>]*"){1,4})\#(gap)>"#
+        let range = NSRange(location: 0, length: prefix.length)
+        guard let match = NotePattern.kept(envelope + root)?.firstMatch(in: prefix as String, range: range) else { return nil }
+        let tag = prefix.substring(with: match.range(at: 1))
+        var attributes: [String: String] = [:]
+        guard let pairs = NotePattern.kept(#"\s+([a-z-]+)="([^"<>]*)""#) else { return nil }
+        for pair in pairs.matches(in: prefix as String, range: match.range(at: 2)) {
+            let name = prefix.substring(with: pair.range(at: 1))
+            guard attributes[name] == nil else { return nil }
+            attributes[name] = prefix.substring(with: pair.range(at: 2))
+        }
+        let marker = "sz-open-tasks-v1-"
+        guard let classes = attributes["class"] else { return nil }
+        let tokens = classes.split(whereSeparator: { $0.isASCII && $0.isWhitespace }).filter { $0.hasPrefix("sz-open-tasks-") }
+        guard tokens.count == 1, let count = Int(tokens[0].dropFirst(marker.count)), (1...100).contains(count),
+              tokens[0] == marker + String(count),
+              count == 1 ? tag == "p" && attributes["data-type"] == nil : tag == "ul" && attributes["data-type"] == "taskList"
+        else { return nil }
+        // After the first closing tag, only clipboard wrapping may remain. No second fragment.
+        let ending = #"\A\#(gap)(?:<!--EndFragment-->\#(gap))?(?:</body>\#(gap))?(?:</html>\#(gap))?\z"#
+        guard let fragment = String(data: html, encoding: .utf8),
+              let close = fragment.range(of: "</\(tag)>", options: .literal),
+              fragment[close.upperBound...].range(of: ending, options: .regularExpression) != nil else { return nil }
+        return count
     }
 
     /// A note's own pasteboard type: a selection copied or cut from a note, as the note's Markdown (cards as their
@@ -1599,17 +1637,16 @@ final class NoteTextView: NSTextView {
         if !pasteSpecial(from: .general) { pasteAsPlainText(sender) }
     }
 
-    /// False leaves the paste to AppKit's plain-text path. A richer item never opts into a checklist.
+    /// False leaves the paste to AppKit's plain-text path.
     func pasteSpecial(from board: NSPasteboard) -> Bool {
         if pasteNote(from: board) || pastePictures(board) { return true }
-        guard let text = board.string(forType: .string) else { return false }
-        if isEditable, selectedRanges.count == 1, let tasks = NoteRich.followUps(text),
-           let items = board.pasteboardItems, items.count == 1, items[0].types == [.string] {
+        if isEditable, selectedRanges.count == 1, board.types?.contains(.html) == true,
+           let items = board.pasteboardItems, items.count == 1, let tasks = NoteRich.followUps(items[0]) {
             insertFollowUps(tasks)
             return true
         }
-        let address = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard NoteText.isAddress(address), !address.contains("\n") else { return false }
+        guard let address = board.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              NoteText.isAddress(address), !address.contains("\n") else { return false }
         insertCard(address)
         return true
     }
