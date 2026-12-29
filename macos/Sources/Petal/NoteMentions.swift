@@ -72,7 +72,7 @@ extension NoteTextView {
             for line in (storage.string).components(separatedBy: "\n") {
                 let length = (line as NSString).length
                 defer { location += length + 1 }
-                guard line.contains("@") else { continue }
+                guard line.contains("@"), !literalTask(at: location) else { continue }
                 for binding in NoteHelp.bindings(line, notes: names.notes, notebooks: names.notebooks, now: now, place: names.place) {
                     let range = NSRange(location: location + binding.range.location, length: binding.range.length)
                     guard NSMaxRange(range) <= text.length else { continue }
@@ -146,7 +146,7 @@ extension NoteTextView {
         let line = text.lineRange(for: NSRange(location: min(selection.location, text.length), length: 0))
         var end = NSMaxRange(line)
         if end > line.location, end <= text.length, text.character(at: end - 1) == 10 { end -= 1 }
-        guard selection.location == end else { return nil }
+        guard selection.location == end, !literalTask(at: line.location) else { return nil }
         // The request is the line from its @Petal on (what's before it, a task's checkbox or words, stays writing).
         let content = text.substring(with: NSRange(location: line.location, length: end - line.location))
         let request = NoteHelp.request(in: content)
@@ -171,7 +171,7 @@ extension NoteTextView {
             if character == 10 { return closeMentionMenu() }
             index -= 1
         }
-        guard index >= 0, text.character(at: index) == 64 else { return closeMentionMenu() }
+        guard index >= 0, text.character(at: index) == 64, !literalTask(at: index) else { return closeMentionMenu() }
         if index > 0, let before = Unicode.Scalar(text.character(at: index - 1)), CharacterSet.alphanumerics.contains(before) { return closeMentionMenu() }
         let typed = text.substring(with: NSRange(location: index + 1, length: selection.location - index - 1))
         guard !typed.contains("]"), !typed.contains("  "), typed.split(separator: " ").count <= 3 else { return closeMentionMenu() }

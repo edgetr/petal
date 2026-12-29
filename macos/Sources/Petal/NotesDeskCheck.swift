@@ -239,6 +239,7 @@ private final class DeskChecker {
         openedToWrite()
         atItsSentence()
         followGridFocus()
+        pasteFollowUps()
         return failures
     }
 
@@ -367,6 +368,52 @@ private final class DeskChecker {
             expect(abs(now.minY - (frame.minY + 300)) < 60, "its sentence is \(300) down the window, the paper \(Int(now.minY - frame.minY))")
             desk.hide(paper.key)
             return "\(Int(now.minY - frame.minY)) points down, its sentence 300"
+        }
+    }
+
+    /// The note's own editor, pasteboard and files of the check's own. No copy or paste on the general board.
+    func pasteFollowUps() {
+        step("6", "paste Sayzen follow-ups, undo, redo and reopen") {
+            front(121, frame: CGRect(x: screen.minX + 60, y: screen.minY + 40, width: 700, height: 500))
+            let original = "# Project review\nAdd tasks here\n\nNext meeting on Monday"
+            guard let paper = desk.make(on: stick(121), body: String(original.dropLast())) else { expect(false, "no note was made"); return "" }
+            var saved: PaperNote? { desk.store.notes.first { $0.noteID == paper.noteID } }
+            var key: String { saved?.key ?? paper.key }
+            defer { desk.hide(key) }
+            // The paper gives its editor the keyboard asynchronously. Undo routes to it only once it has it.
+            guard wait(5, until: { self.editor(key).map { $0.window?.firstResponder === $0 } == true }),
+                  let text = editor(key), let panel = text.window else { expect(false, "no focused editor"); return "" }
+            text.insertText("y", replacementRange: NSRange(location: text.string.utf16.count, length: 0))
+            expect(wait(2) { text.history.canUndo && text.history.groupingLevel == 0 }, "prior typing wasn't undoable")
+            let board = NSPasteboard.withUniqueName()
+            defer { board.releaseGlobally() }
+            let labels = ["Mira: Send the draft by Friday", "İpek: Gözden geçir 👋", "Confirm A & B < v2"]
+            let tasks = labels.map { "- [ ] " + $0 }.joined(separator: "\n")
+            let item = NSPasteboardItem()
+            item.setString(labels.joined(separator: "\n\n\n\n"), forType: .string)
+            let list = #"<ul data-type="taskList" data-pm-slice="3 3 []" class="sz-open-tasks-v1-3">"#
+            item.setString(list + "<li>Mira</li><li>İpek</li><li>Confirm</li></ul>", forType: .html)
+            board.prepareForNewContents(with: .currentHostOnly)
+            guard board.writeObjects([item]) else { expect(false, "no private pasteboard item"); return "" }
+            text.setSelectedRange((text.string as NSString).range(of: "Add tasks here"))
+            WindowBench.capture(panel, "before")
+            let expected = original.replacingOccurrences(of: "Add tasks here", with: tasks)
+            @MainActor func body(_ view: NoteTextView) -> String { NoteBlock.body(NoteRich.blocks(view.textStorage!)) }
+            expect(text.pasteSpecial(from: board) && body(text) == expected, "tasks didn't replace the selection")
+            expect(wait(2) { text.history.groupingLevel == 0 }, "paste didn't finish")
+            expect(panel.firstResponder === text && text.tryToPerform(Selector(("undo:")), with: nil)
+                   && body(text) == original && text.history.canUndo, "one Undo didn't restore the selection and keep prior typing")
+            expect(text.tryToPerform(Selector(("redo:")), with: nil) && body(text) == expected, "Redo didn't restore the tasks")
+            guard wait(6, until: { saved?.file.body == expected && !self.desk.store.working }) else {
+                expect(false, "tasks were not saved")
+                return ""
+            }
+            WindowBench.capture(panel, "after")
+            desk.fold(key)
+            expect(wait(5) { self.editor(key) == nil }, "the editor didn't close")
+            desk.open(key)
+            expect(wait(5) { self.editor(key).map { $0 !== text && body($0) == expected } == true }, "the saved checklist didn't reopen")
+            return "three tasks in the original note, saved and reopened"
         }
     }
 

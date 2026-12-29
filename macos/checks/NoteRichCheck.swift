@@ -310,6 +310,150 @@ struct NoteRichCheck {
             return view
         }
         func body(_ view: NoteTextView) -> String { NoteBlock.body(NoteRich.blocks(view.textStorage!)) }
+        // One ordinary editor copy. The HTML identifies a complete selection, never the task words.
+        let labels = ["Mira: Send the draft by Friday", "İpek: Gözden geçir 👋", "Confirm A & B < v2"]
+        let tasks = labels.map { NoteBlock.check(false, $0) }
+        let separator = "\n\n\n\n"
+        let sample = labels.joined(separator: separator)
+        func marked(_ count: Int) -> String {
+            if count == 1 { return #"<p data-pm-slice="1 1 []" class="sz-open-tasks-v1-1">Ignored</p>"# }
+            return #"<ul data-type="taskList" data-pm-slice="3 3 []" class="sz-open-tasks-v1-\#(count)"><li>Ignored</li></ul>"#
+        }
+        func item(_ value: String?, _ html: String?) -> NSPasteboardItem {
+            let item = NSPasteboardItem()
+            if let value { item.setString(value, forType: .string) }
+            if let html { item.setString(html, forType: .html) }
+            return item
+        }
+        func supply(_ items: NSPasteboardItem...) {
+            board.prepareForNewContents(with: .currentHostOnly)
+            expect(board.writeObjects(items), "the private board accepted the copy")
+        }
+        let rich = marked(3)
+        let source = item(sample, rich)
+        source.setData(Data([0]), forType: .init("com.apple.WebKit.custom-pasteboard-data"))
+        supply(source)
+        let receiving = editor("beforeREPLACEafter", note: "N1", folder: inbox)
+        receiving.delegate = undoDelegate
+        receiving.allowsUndo = true
+        receiving.setSelectedRange(NSRange(location: 6, length: 7))
+        let handled = receiving.pasteSpecial(from: board)
+        let received = NoteRich.blocks(receiving.textStorage!)
+        expect(handled && received == [.text("before")] + tasks + [.text("after")], "the selection becomes three native tasks on separate lines")
+        expect(board.data(forType: .string) == Data(sample.utf8), "the source bytes are unchanged")
+        let endOfList = NSRange(location: (receiving.string as NSString).range(of: "\nafter").location, length: 0)
+        expect(receiving.selectedRange() == endOfList, "caret ends the last task")
+        receiving.history.undo()
+        expect(body(receiving) == "beforeREPLACEafter", "one undo restores the selection's contents")
+        receiving.history.redo()
+        expect(NoteRich.blocks(receiving.textStorage!) == received, "redo restores the whole checklist")
+
+        // Ambiguous, unmarked or incomplete copies are left in full to ordinary paste.
+        let hundred = Array(repeating: "Same", count: 100).joined(separator: separator)
+        let limit = String(repeating: "é", count: 16_381) + separator + "ok"
+        expect(limit.utf8.count == 32_768 && NoteRich.followUps(item(limit.replacingOccurrences(of: "\n", with: "\r\n"), marked(2)))?.count == 2,
+               "canonical byte limit with CRLF")
+        expect(NoteRich.followUps(item(hundred, marked(100)))?.count == 100, "one hundred tasks")
+        expect(NoteRich.followUps(item("one", "<meta charset=\"utf-8\">" + marked(1))) == [.check(false, "one")], "one complete task")
+        let wrapped = "<html><body><!--StartFragment-->" + rich + "<!--EndFragment--></body></html>"
+        expect(NoteRich.followUps(item(sample, wrapped)) == tasks, "clipboard wrapping")
+        let styled = #"<ul class="sz-open-tasks-v1-3" style="color: blue" data-pm-slice="3 3 []" data-type="taskList">"#
+        let platform = #"<html><body><!--StartFragment--><meta charset="utf-8">"# + styled + "<li>Ignored</li></ul><!--EndFragment--></body></html>"
+        expect(NoteRich.followUps(item(sample, platform)) == tasks, "platform style, reordered attributes and a UTF-8 declaration")
+        let paragraph = #"<p style="font-weight: 400" class="sz-open-tasks-v1-1" data-pm-slice="1 1 []">Ignored</p>"#
+        expect(NoteRich.followUps(item("one", paragraph)) == [.check(false, "one")], "styled single task")
+        for invalid in ["", " \u{a0}\u{feff} ", "one\ntwo", "one\n\ntwo", sample + "\n", sample + separator, sample + "\r",
+                        sample + separator + "extra", limit + "x"] +
+            ["\0", "\t", "\u{1f}", "\u{7f}", "\u{85}", "\u{9f}", "\u{2028}", "\u{2029}"].map({ sample + $0 + "bad" }) {
+            let count = invalid.utf8.count > 32_768 ? 2 : (invalid.contains(separator) ? 3 : 1)
+            expect(NoteRich.followUps(item(invalid, marked(count))) == nil, "invalid label, separator or size")
+        }
+        for html in ["\u{a0}" + rich, rich + "\u{a0}", styled, rich + "<img>", rich.replacingOccurrences(of: "class=", with: "style="),
+                     "<p>Text</p>", "<blockquote>" + rich + "</blockquote>", "<p>Other</p>" + rich, rich + "<p>extra</p>",
+                     "<p title='" + rich + "'>quoted</p>", rich.replacingOccurrences(of: "class=", with: "title="),
+                     rich.replacingOccurrences(of: "v1-3", with: "v1-03"), rich.replacingOccurrences(of: "v1-3", with: "v2-3"),
+                     rich.replacingOccurrences(of: "v1-3", with: "v1-3 sz-open-tasks-v1-3"), marked(0), marked(2), marked(101)] {
+            expect(NoteRich.followUps(item(sample, html)) == nil, "only a unique marker on the first content element qualifies")
+        }
+        supply(item(sample, nil))
+        expect(!receiving.pasteSpecial(from: board), "plain labels alone do not opt in")
+        supply(item(sample, nil), item(nil, rich))
+        expect(!receiving.pasteSpecial(from: board), "never combine representations across items")
+        for type in [NSPasteboard.PasteboardType.fileURL, .png, .init("com.example.unknown")] {
+            let mixed = item(sample, rich)
+            mixed.setData(Data([0]), forType: type)
+            supply(mixed)
+            expect(!receiving.pasteSpecial(from: board), "mixed clipboard does not become tasks")
+        }
+        expect(NoteRich.blocks(receiving.textStorage!) == received, "fallback leaves the editor alone")
+        supply(item(sample, rich))
+        let plain = editor("", note: "N2", folder: inbox)
+        expect(plain.readSelection(from: board, type: .string) && plain.string == sample, "AppKit still pastes the original text")
+
+        let accents = Array(repeating: "\u{301}e", count: 3)
+        supply(item(accents.joined(separator: separator), rich))
+        let accented = editor("", note: "N2", folder: inbox)
+        expect(accented.pasteSpecial(from: board) && body(accented).utf8.elementsEqual(NoteBlock.body(accents.map { .check(false, $0) }).utf8),
+               "a combining mark at every label start survives paste and serialization")
+
+        let same = "\u{301}A  e\u{301} 🇹🇷\u{feff}"
+        supply(item(same + "\r\n\r\n\r\n\r\n" + same, marked(2)))
+        let nearby = editor("![crop](p.png)\n\nhttps://example.com", note: "N3", folder: inbox)
+        nearby.setSelectedRange(NSRange(location: 2, length: 0))
+        expect(nearby.pasteSpecial(from: board), "four CRLF breaks")
+        let keptTasks = "![crop](p.png)\n- [ ] " + same + "\n- [ ] " + same + "\nhttps://example.com"
+        expect(body(nearby).utf8.elementsEqual(keptTasks.utf8), "no added blank lines, both attachments and both labels intact")
+        let reopened = editor(body(nearby), note: "N3", folder: inbox)
+        expect(body(reopened).utf8.elementsEqual(keptTasks.utf8), "even leading combining marks survive reopening")
+        reopened.toggleCheck(at: 2)
+        reopened.insertText("!", replacementRange: NSRange(location: reopened.string.utf16.count - 2, length: 0))
+        expect(body(reopened) == "![crop](p.png)\n- [x] " + same + "\n- [ ] " + same + "!\nhttps://example.com", "tick the first duplicate and edit the second independently")
+
+        let inert = ["\u{fffc}word", "`` @Petal ``", "Call @Petal with ``ticks``", "[Read](file:///tmp/example) https://example.com", "![local](p.png)", "<b>say ``hi``</b>", "@Petal bring this back Friday"]
+        supply(item(inert.joined(separator: separator), marked(inert.count)))
+        let literal = editor("", note: "N4", folder: inbox)
+        literal.isAutomaticLinkDetectionEnabled = true
+        expect(literal.pasteSpecial(from: board), "pasted literal tasks")
+        let lastBox = (literal.string as NSString).range(of: "@Petal bring this back Friday").location - 2
+        if lastBox >= 0 && lastBox < literal.string.utf16.count { literal.toggleCheck(at: lastBox) }
+        expect(body(literal).contains("- [x] `` @Petal bring this back Friday ``"), "the mention stays literal after a tick")
+        let reloaded = editor(body(literal), note: "N4", folder: inbox)
+        expect(NoteRich.blocks(reloaded.textStorage!).map(\.plainWords) == inert, "the literal labels survive in plain previews")
+        for view in [literal, reloaded] {
+            var links = 0, helpers = 0
+            view.textStorage!.enumerateAttribute(.link, in: NSRange(location: 0, length: view.string.utf16.count)) { link, _, _ in
+                if link != nil { links += 1 }
+            }
+            view.decorateMentions()
+            expect(links == 0 && view.mentions.chips.isEmpty && view.string == inert.map { "\u{fffc} " + $0 }.joined(separator: "\n"), "no link runs, cards, pictures or chips")
+            view.setSelectedRange(NSRange(location: view.string.utf16.count, length: 0))
+            view.helperReturn = { _, _ in helpers += 1; return true }
+            view.insertNewline(nil)
+            expect(helpers == 0 && view.string.hasSuffix("\n\u{fffc} "), "Return continues the checklist without asking a helper")
+        }
+        // A combining mark can join the last character of Markdown punctuation without hiding it from the link parser.
+        do {
+            let protected = ["[Click](\u{301}/tmp/a)", "https://\u{301}example.com", "``\u{301}code", "\u{fffc}\u{301}", "https://example.com"]
+            let controls = ["Plain task", "Cafe\u{301}"]
+            let words = protected + controls
+            supply(item(words.joined(separator: separator), marked(words.count)))
+            let pasted = editor("", note: "N6", folder: inbox)
+            expect(pasted.pasteSpecial(from: board), "pasted tasks with combining marks after punctuation")
+            let saved = NoteFile(id: "N6", body: body(pasted)).serialized()
+            let restored = NoteFile.parse(saved, fallbackID: "", fallbackDate: Date())
+            let opened = editor(restored.body, note: "N6", folder: inbox)
+            let expected = words.map { "\u{fffc} " + $0 }.joined(separator: "\n")
+            expect(opened.string.utf8.elementsEqual(expected.utf8), "reopening preserves every byte of the visible labels")
+            let lines = NoteRich.blocks(opened.textStorage!)
+            expect(lines.compactMap { NoteText.literalTask($0.words) } == protected && lines.suffix(controls.count).map(\.words) == controls,
+                   "link punctuation, leading backticks and attachment characters stay literal while plain labels stay plain")
+        }
+        let ordinary = "`` @Petal ``\n- [ ] `Code` and [a link](https://example.com)"
+        expect(body(editor(ordinary, note: "N5", folder: inbox)) == ordinary && NoteText.title(ordinary) == "`` @Petal ``", "ordinary Markdown keeps its backticks and links")
+        let manual = editor("- [ ] Task", note: "N5", folder: inbox)
+        manual.insertText(" @Petal summarize this", replacementRange: NSRange(location: manual.string.utf16.count, length: 0))
+        expect(manual.helperLine() != nil, "a request typed in an ordinary task still works")
+
         // Copy is synchronous: the pasteboard has it when it returns.
         func copy(_ view: NoteTextView) -> Bool { view.copySelection(to: board) == .copied }
         let carded = editor("hello\nhttps://example.com/page\nafter", note: "N1", folder: inbox)

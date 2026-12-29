@@ -821,7 +821,7 @@ enum ViewerComments {
     static func text(_ body: String) -> String {
         let lines = NoteBlock.blocks(body).map { block -> String in
             switch block {
-            case .check(let done, let words): (done ? "☑ " : "☐ ") + NoteText.plain(words)
+            case .check(let done, _): (done ? "☑ " : "☐ ") + block.plainWords
             case .image: "(picture)"
             case .bullet(let words): "• " + NoteText.plain(words)
             default: NoteText.plain(block.words)
