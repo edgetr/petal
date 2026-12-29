@@ -219,27 +219,36 @@ function examplesIn(section, name) {
     };
   });
   // A link opens on its own example, whichever the page came with.
-  const asked = new URLSearchParams(location.search).get(name);
-  const first = Math.max(
-    0,
-    buttons.findIndex((button) => button.dataset.show === asked),
-  );
+  const fromAddress = () => {
+    const asked = new URLSearchParams(location.search).get(name);
+    return Math.max(0, buttons.findIndex((button) => button.dataset.show === asked));
+  };
+  const first = fromAddress();
   reveal(first);
   choose(first);
   if (images[first].complete) {
     if (!images[first].naturalWidth) reveal(first, true);
     others();
   }
+  const show = (index) => {
+    const image = images[index];
+    image.loading = "eager";
+    if (image.complete && !image.naturalWidth) image.src = image.src; // it failed: asked for again
+    choose(index);
+  };
+  addEventListener("popstate", () => {
+    const index = fromAddress();
+    if (index !== chosen) show(index);
+  });
   buttons.forEach((button, index) => {
     button.onclick = () => {
-      const image = images[index];
-      image.loading = "eager";
-      if (image.complete && !image.naturalWidth) image.src = image.src; // it failed: asked for again
-      choose(index);
       const address = new URL(location);
       if (index) address.searchParams.set(name, button.dataset.show);
       else address.searchParams.delete(name);
-      history.replaceState(null, "", address);
+      // Retrying a picture or clearing a redundant default isn't another step in Back.
+      if (index !== chosen) history.pushState(null, "", address);
+      else if (address.href !== location.href) history.replaceState(history.state, "", address);
+      show(index);
     };
   });
 }

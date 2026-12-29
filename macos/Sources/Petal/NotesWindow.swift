@@ -623,7 +623,7 @@ struct NotesWindowView: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 Text(title).font(.system(size: TextSize.large, weight: .bold)).tracking(-0.26).foregroundStyle(look.dark ? Color.white : Color(white: 0.11))
-                    .lineLimit(1)
+                    .lineLimit(3).help(title)
                 Spacer()
                 if let book {
                     NotebookBar(model: model, book: book, look: look, layout: nil, empty: emptyNotebook)
@@ -782,7 +782,7 @@ struct NotebookBar: View {
                 }
             } label: { more }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("Notebook options").accessibilityLabel("Notebook options")
+            .help("Notebook options").accessibilityLabel("Notebook options for \(book.name)")
             }
         }
     }
@@ -831,7 +831,7 @@ struct NotebookRow: View, Equatable {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
-        .help(isDefault ? "New notes go here" : "")
+        .help(isDefault ? "\(book.name)\nNew notes go here" : book.name)
         .modifier(NoteDropTarget(on: droppable) { drop($0, into: book.name) })
         .contextMenu { menu }
     }
@@ -1321,23 +1321,30 @@ struct NotesCanvasView: View {
     var body: some View {
         let empty = papers.isEmpty && layout?.areas.isEmpty == true && layout?.texts.isEmpty == true
         VStack(spacing: 0) {
-            ZStack {
+            // Give the picker its own space, even when the notebook name wraps.
+            HStack(spacing: 10) {
                 HStack(spacing: 10) {
                     Button { model.sidebar.toggle() } label: { Image(systemName: "sidebar.left").font(.system(size: TextSize.body)) }
                         .buttonStyle(.plain).foregroundStyle(look.dim).padding(.leading, model.sidebar ? 16 : 84)
                         .accessibilityLabel(model.sidebar ? "Hide sidebar" : "Show sidebar")
                     Text(book.name).font(.system(size: TextSize.body, weight: .semibold)).foregroundStyle(look.text)
-                    // Edits kept and tried again (NoteStore.editCanvas): never lost quietly.
-                    if app.paper.store.canvasUnsaved.contains(book.name) {
-                        Text("Not saved yet: Petal keeps your changes and tries again").font(.system(size: TextSize.small))
-                            .foregroundStyle(Color(red: 0.7, green: 0.15, blue: 0.12))
-                    }
-                    Spacer()
-                    NotebookBar(model: model, book: book, look: look, layout: layout, empty: empty).padding(.trailing, 16)
+                        .lineLimit(3).help(book.name).padding(.vertical, 6)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 NotesViewToggle(view: .canvas, look: look) { model.setView(book, $0) }
+                    .fixedSize()
+                NotebookBar(model: model, book: book, look: look, layout: layout, empty: empty)
+                    .fixedSize().padding(.trailing, 16)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .frame(height: 44)
+            .frame(minHeight: 44)
+            // Edits kept and tried again (NoteStore.editCanvas): never lost quietly.
+            if app.paper.store.canvasUnsaved.contains(book.name) {
+                Text("Not saved yet: Petal keeps your changes and tries again").font(.system(size: TextSize.small))
+                    .foregroundStyle(look.dark ? Color.red : Color(red: 0.7, green: 0.15, blue: 0.12))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.bottom, 8)
+            }
             if let layout {
                 CanvasBoard(model: model, book: book, papers: papers, layout: layout, look: look)
                     .overlay {

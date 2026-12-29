@@ -308,6 +308,7 @@ struct NoteTile: View {
     @State private var hovering = false
 
     var body: some View {
+        let title = item.title.isEmpty ? (item.appName.isEmpty ? "Petal AI" : item.appName) : item.title
         VStack(alignment: .leading, spacing: 6) {
             ZStack {
                 RoundedRectangle(cornerRadius: Radius.tile).fill(.black.opacity(0.25))
@@ -333,16 +334,20 @@ struct NoteTile: View {
             .overlay(RoundedRectangle(cornerRadius: Radius.tile).strokeBorder(hovering ? Color(nsColor: app.accent) : .white.opacity(0.12),
                                                                     lineWidth: hovering ? 2 : 1))
             .overlay(alignment: .topTrailing) {
-                if item.working { RoundButton(symbol: "stop.fill", size: 22) { app.claude.stopFromPreview(item.id) }.padding(6).help("Stop") }
+                if item.working {
+                    RoundButton(symbol: "stop.fill", size: 22) { app.claude.stopFromPreview(item.id) }
+                        .accessibilityLabel("Stop “\(title)”").padding(6).help("Stop")
+                }
             }
             .overlay(alignment: .bottomLeading) {
                 if item.display != nil {
-                    ShowMeButton { done(); app.claude.showFromPreview(item.id) }.padding(6)
+                    ShowMeButton { done(); app.claude.showFromPreview(item.id) }
+                        .accessibilityLabel("Show me “\(title)”").padding(6)
                 }
             }
             HStack(spacing: 6) {
                 if item.attached { AppIconView(id: item.app, size: 14) }
-                Text(item.title.isEmpty ? (item.appName.isEmpty ? "Petal AI" : item.appName) : item.title)
+                Text(title)
                     .font(.system(size: TextSize.callout, weight: .medium)).lineLimit(1).truncationMode(.tail)
             }
             HStack(alignment: .firstTextBaseline, spacing: 5) {
