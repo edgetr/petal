@@ -431,6 +431,23 @@ struct NoteRichCheck {
             view.insertNewline(nil)
             expect(helpers == 0 && view.string.hasSuffix("\n\u{fffc} "), "Return continues the checklist without asking a helper")
         }
+        // A combining mark can join the last character of Markdown punctuation without hiding it from the link parser.
+        do {
+            let protected = ["[Click](\u{301}/tmp/a)", "https://\u{301}example.com", "``\u{301}code", "\u{fffc}\u{301}", "https://example.com"]
+            let controls = ["Plain task", "Cafe\u{301}"]
+            let words = protected + controls
+            supply(item(words.joined(separator: separator), marked(words.count)))
+            let pasted = editor("", note: "N6", folder: inbox)
+            expect(pasted.pasteSpecial(from: board), "pasted tasks with combining marks after punctuation")
+            let saved = NoteFile(id: "N6", body: body(pasted)).serialized()
+            let restored = NoteFile.parse(saved, fallbackID: "", fallbackDate: Date())
+            let opened = editor(restored.body, note: "N6", folder: inbox)
+            let expected = words.map { "\u{fffc} " + $0 }.joined(separator: "\n")
+            expect(opened.string.utf8.elementsEqual(expected.utf8), "reopening preserves every byte of the visible labels")
+            let lines = NoteRich.blocks(opened.textStorage!)
+            expect(lines.compactMap { NoteText.literalTask($0.words) } == protected && lines.suffix(controls.count).map(\.words) == controls,
+                   "link punctuation, leading backticks and attachment characters stay literal while plain labels stay plain")
+        }
         let ordinary = "`` @Petal ``\n- [ ] `Code` and [a link](https://example.com)"
         expect(body(editor(ordinary, note: "N5", folder: inbox)) == ordinary && NoteText.title(ordinary) == "`` @Petal ``", "ordinary Markdown keeps its backticks and links")
         let manual = editor("- [ ] Task", note: "N5", folder: inbox)

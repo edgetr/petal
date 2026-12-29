@@ -887,8 +887,10 @@ enum NoteText {
     /// A literal task label that could otherwise become a mention or link when the Markdown is reopened.
     /// Use an ordinary Markdown code span with a longer fence than any backticks inside the label.
     static func taskMarkdown(_ label: String) -> String {
-        guard label.unicodeScalars.contains("@") || label.contains("](") || label.contains("://")
-            || label.hasPrefix("``") || label.contains("\u{fffc}") else { return label }
+        // A following combining mark can join a delimiter into one Character. The link parser still sees it.
+        let scalars = label.unicodeScalars
+        guard scalars.contains("@") || scalars.contains("](".unicodeScalars) || scalars.contains("://".unicodeScalars)
+            || scalars.starts(with: "``".unicodeScalars) || scalars.contains("\u{fffc}") else { return label }
         var longest = 1, run = 0
         for byte in label.utf8 {
             run = byte == 96 ? run + 1 : 0
